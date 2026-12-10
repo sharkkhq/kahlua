@@ -38,8 +38,8 @@ test: | $(BUILD_DIR)
 
 # Dual-arch (x86_64 + aarch64) freestanding GEX1 smoke builds
 gex: | $(BUILD_DIR)
-	$(KYOGRE) build --emit gex --target sysv_x64 --prune -o $(BUILD_DIR)/kahlua_smoke_x64.gex tests/gex_smoke.asm
-	$(KYOGRE) build --emit gex --target aapcs64  --prune -o $(BUILD_DIR)/kahlua_smoke_arm64.gex tests/gex_smoke.asm
+	$(KYOGRE) build --emit gex --target sysv_x64 --prune -o $(BUILD_DIR)/kahlua_smoke_x64.exe tests/gex_smoke.asm
+	$(KYOGRE) build --emit gex --target aapcs64  --prune -o $(BUILD_DIR)/kahlua_smoke_arm64.exe tests/gex_smoke.asm
 
 # Static dual-arch Kyogre contract verification
 check:

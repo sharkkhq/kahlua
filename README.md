@@ -2,7 +2,7 @@
 
 **Kahlua** is a freestanding, zero-libc **Lua 5.5** virtual machine written in **Hydro** and portable dual-arch **Kyogre** assembly (`x86_64` + `aarch64`).
 
-Built originally as the embedded scripting and customization engine for the [Groudon](https://github.com/sharkkhq/groudon) bare-metal OS shell and AI harness, Kahlua compiles cleanly into standalone Linux ELF64 binaries and strict W^X `GEX1` executables with zero OS dependencies — the embedder simply hands Kahlua a contiguous heap buffer.
+Built originally as the embedded scripting and customization engine for the [Ruby](https://github.com/sharkkhq/ruby) bare-metal OS shell and AI harness, Kahlua compiles cleanly into standalone Linux ELF64 binaries and strict W^X `GEX1` executables (`.exe`) with zero OS dependencies — the embedder simply hands Kahlua a contiguous heap buffer.
 
 ---
 

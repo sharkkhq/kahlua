@@ -1,6 +1,6 @@
 // kahlua/kahlua_lib.asm — Kahlua Lua 5.5 VM Public Embedding API
 // Zero-byte-on-import (`region rodata` + `region text`).
-// Directly importable by Groudon userspace binaries (e.g. `shell.gex`) and Linux host tests!
+// Directly importable by Ruby userspace binaries (e.g. `shell.exe`) and Linux host tests!
 
 import "kahlua/kahlua_rt.asm" as rt
 import "kahlua/kahlua_core.asm" as core
