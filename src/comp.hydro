@@ -16,12 +16,20 @@ const KVAL_STR:     u32 = 4
 // ---- Error Kinds ----
 const ERR_OK:      u32 = 0
 const ERR_COMPILE: u32 = 1
+const ERR_OOM:     u32 = 4
 
 // ---- RT String IDs ----
-const RT_STR_ERR_SYNTAX: u32 = 38
-const RT_STR_ERR_CONST:  u32 = 39
-const RT_STR_ERR_BREAK:  u32 = 54
-const RT_STR_ERR_VARARG: u32 = 55
+const RT_STR_ERR_SYNTAX:          u32 = 38
+const RT_STR_ERR_CONST:           u32 = 39
+const RT_STR_ERR_OOM:             u32 = 50
+const RT_STR_ERR_BREAK:           u32 = 54
+const RT_STR_ERR_VARARG:          u32 = 55
+const RT_STR_ERR_TOO_MANY_LOCALS: u32 = 58
+const RT_STR_ERR_TOO_MANY_UPVALS: u32 = 59
+const RT_STR_ERR_NESTING:         u32 = 60
+const RT_STR_ERR_TOO_MANY_CONSTS: u32 = 61
+const RT_STR_ERR_JMP_RANGE:       u32 = 62
+const RT_STR_ERR_TYPE:            u32 = 63
 
 // ---- Proto Flags ----
 const PROTO_VARARG:       u32 = 1
@@ -237,11 +245,13 @@ struct Tok
     kind:   u32
     start:  u32
     len:    u32
+    line:   u32
     is_flt: u32
+    pad0:   u32
     ival:   i64
     fbits:  u64
 end
-const assert(sizeof(Tok) == 32)
+const assert(sizeof(Tok) == 40)
 
 struct Decl
     name_start:  u32
@@ -310,6 +320,8 @@ struct Compiler
     src:             *const u8
     src_len:         u64
     pos:             u64
+    line:            u32
+    pad_line:        u32
     cur:             Tok
     nxt:             Tok
     funcs:           *FuncState
@@ -355,9 +367,52 @@ function comp_err(c: *Compiler, str_id: u32)
         return
     end
     c.has_err = 1
-    c.vm.err_kind = ERR_COMPILE
-    local s: *u8 = core.kstr_new_rt(c.vm as *u8, str_id)
+    if str_id == RT_STR_ERR_OOM then
+        c.vm.err_kind = ERR_OOM
+    else
+        c.vm.err_kind = ERR_COMPILE
+    end
     local ev: *u8 = ((c.vm as u64) + 152) as *u8
+    // Format "line <N>: <msg>" into stack buffer
+    local buf: [96]u8
+    local n: u64 = 0
+    buf[0] = 108 // 'l'
+    buf[1] = 105 // 'i'
+    buf[2] = 110 // 'n'
+    buf[3] = 101 // 'e'
+    buf[4] = 32  // ' '
+    n = 5
+    local ln: u64 = c.cur.line as u64
+    if ln == 0 then ln = c.line as u64 end
+    if ln == 0 then ln = 1 end
+    local digits: [16]u8
+    local dn: u64 = 0
+    while ln > 0 and dn < 16 do
+        digits[dn] = (48 + (rt.rt_umod_u64(ln, 10) as u8))
+        ln = rt.rt_udiv_u64(ln, 10)
+        dn += 1
+    end
+    while dn > 0 do
+        dn -= 1
+        buf[n] = digits[dn]
+        n += 1
+    end
+    buf[n] = 58 // ':'
+    buf[n + 1] = 32 // ' '
+    n += 2
+    local mptr: *const u8 = rt.rt_str_ptr(str_id)
+    local mlen: u64 = rt.rt_str_len(str_id)
+    if n + mlen > 95 then
+        mlen = 95 - n
+    end
+    if mlen > 0 then
+        rt.rt_memcpy(((&buf[0] as u64) + n) as *u8, mptr, mlen)
+        n += mlen
+    end
+    local s: *u8 = core.kstr_new(c.vm as *u8, (&buf[0]) as *const u8, n)
+    if (s as u64) == 0 then
+        s = core.kstr_new_rt(c.vm as *u8, str_id)
+    end
     if (s as u64) ~= 0 then
         core.kval_set_str(ev, s)
     end
@@ -585,10 +640,13 @@ function skip_long_bracket(c: *Compiler, eqs: i64): (u64, bool)
     c.pos += (eqs as u64) + 2
     if c.pos < c.src_len and c.src[c.pos] == 10 then // skip initial '\n'
         c.pos += 1
+        c.line += 1
     end
     local bstart: u64 = c.pos
     while c.pos < c.src_len do
-        if c.src[c.pos] == 93 then // ']'
+        if c.src[c.pos] == 10 then
+            c.line += 1
+        elseif c.src[c.pos] == 93 then // ']'
             local p: u64 = c.pos + 1
             local k: i64 = 0
             while k < eqs and p < c.src_len and c.src[p] == 61 do
@@ -610,14 +668,19 @@ function lex_next(c: *Compiler, out: *Tok)
     out.kind = TOK_EOF
     out.start = c.pos as u32
     out.len = 0
+    out.line = c.line
     out.is_flt = 0
+    out.pad0 = 0
     out.ival = 0
     out.fbits = 0
 
     // Skip whitespace & comments
     while c.pos < c.src_len do
         local ch: u8 = c.src[c.pos]
-        if ch == 32 or ch == 9 or ch == 10 or ch == 13 or ch == 11 or ch == 12 then
+        if ch == 10 then
+            c.pos += 1
+            c.line += 1
+        elseif ch == 32 or ch == 9 or ch == 13 or ch == 11 or ch == 12 then
             c.pos += 1
         elseif ch == 45 and (c.pos + 1) < c.src_len and c.src[c.pos + 1] == 45 then // '--'
             c.pos += 2
@@ -638,6 +701,7 @@ function lex_next(c: *Compiler, out: *Tok)
         end
     end
 
+    out.line = c.line
     if c.pos >= c.src_len then
         out.kind = TOK_EOF
         out.start = c.pos as u32
@@ -809,6 +873,7 @@ function advance(c: *Compiler)
     c.cur.kind = c.nxt.kind
     c.cur.start = c.nxt.start
     c.cur.len = c.nxt.len
+    c.cur.line = c.nxt.line
     c.cur.is_flt = c.nxt.is_flt
     c.cur.ival = c.nxt.ival
     c.cur.fbits = c.nxt.fbits
@@ -1098,7 +1163,7 @@ function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_con
     local slot: u16 = 0
     if kind == DECL_LOCAL then
         if fs.num_locals >= MAX_LOCAL_SLOT then
-            comp_err(c, RT_STR_ERR_SYNTAX)
+            comp_err(c, RT_STR_ERR_TOO_MANY_LOCALS)
             return 0
         end
         slot = fs.num_locals as u16
@@ -1165,7 +1230,7 @@ function add_upval_to_fs(c: *Compiler, fs: *FuncState, is_local: u8, idx: u16, i
         end
     end
     if fs.num_upvals >= MAX_UPVAL_IDX then
-        comp_err(c, RT_STR_ERR_SYNTAX)
+        comp_err(c, RT_STR_ERR_TOO_MANY_UPVALS)
         return 0
     end
     if not ensure_fs_upvals(c, fs, fs.num_upvals + 1) then
@@ -1647,7 +1712,7 @@ end
 
 function parse_subexpr(c: *Compiler, min_prec: u32): bool
     if c.parse_depth >= MAX_PARSE_DEPTH then
-        comp_err(c, RT_STR_ERR_SYNTAX)
+        comp_err(c, RT_STR_ERR_NESTING)
         return false
     end
     c.parse_depth += 1
@@ -2477,7 +2542,7 @@ end
 
 function parse_block(c: *Compiler)
     if c.parse_depth >= MAX_PARSE_DEPTH then
-        comp_err(c, RT_STR_ERR_SYNTAX)
+        comp_err(c, RT_STR_ERR_NESTING)
         return
     end
     c.parse_depth += 1
@@ -2499,6 +2564,7 @@ function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
     comp.vm = vm
     comp.src = src
     comp.src_len = src_len
+    comp.line = 1
     comp.cur_fs = -1
     comp.last_multret_pc = -1
 

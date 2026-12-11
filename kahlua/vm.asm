@@ -6432,7 +6432,7 @@ kahlua_vm_eval:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l8: u64, l10: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l9: u64, l11: u64, l12: u64, e0: u64), align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
             mem64[stack + frame.l2] = a2
@@ -6510,23 +6510,39 @@ kahlua_vm_eval:
             t1 = 0
             if t0 == t1 then
             t0 := r_s0
+            t0 += 52
+            t0 = mem32[t0]
+            r_s2 := t0
+            t0 := r_s2
+            t1 = 0
+            if t0 == t1 then
+            t0 = 1
+            r_s2 := t0
+            t0 := r_s0
+            t0 += 52
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            end
+            t0 := r_s0
             a0 := t0
             t0 := r_s0
             t0 += 152
             a1 := t0
             invoke core.kval_tostring
             t0 := r0
-            r_s2 := t0
-            t0 := r_s2
+            r_s3 := t0
+            t0 := r_s3
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
+            t0 := r_s3
             t0 += 24
             t0 = mem64[t0]
             a1 := t0
-            t0 := r_s2
+            t0 := r_s3
             t0 += 16
             t0 = mem32[t0]
             a2 := t0
@@ -6536,7 +6552,7 @@ kahlua_vm_eval:
             t0 += 112
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = 1
+            t0 := r_s2
             t0 = sext32(t0)
             r1 := t0
             r0 = mem64[stack + frame.e0]
@@ -6553,13 +6569,13 @@ kahlua_vm_eval:
             a1 := t0
             invoke core.kclosure_new
             t0 := r0
-            mem64[stack + frame.l8] = t0
+            mem64[stack + frame.l9] = t0
             t0 := r_s0
             a0 := t0
             t0 = 1
             a1 := t0
             invoke core.gc_pop_roots
-            t0 = mem64[stack + frame.l8]
+            t0 = mem64[stack + frame.l9]
             t1 = 0
             if t0 == t1 then
             t0 := r_s0
@@ -6579,7 +6595,7 @@ kahlua_vm_eval:
             invoke slot
             t0 := r0
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l8]
+            t0 = mem64[stack + frame.l9]
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_closure
@@ -6616,17 +6632,17 @@ kahlua_vm_eval:
             a1 := t0
             invoke core.kval_tostring
             t0 := r0
-            r_s3 := t0
-            t0 := r_s3
+            r_s4 := t0
+            t0 := r_s4
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
+            t0 := r_s4
             t0 += 24
             t0 = mem64[t0]
             a1 := t0
-            t0 := r_s3
+            t0 := r_s4
             t0 += 16
             t0 = mem32[t0]
             a2 := t0
@@ -6650,7 +6666,7 @@ kahlua_vm_eval:
             a1 := t0
             invoke vm_run
             t0 := r0
-            mem64[stack + frame.l10] = t0
+            mem64[stack + frame.l11] = t0
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s0
@@ -6662,7 +6678,7 @@ kahlua_vm_eval:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke vm_close_upvals
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l11]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
@@ -6672,17 +6688,17 @@ kahlua_vm_eval:
             a1 := t0
             invoke core.kval_tostring
             t0 := r0
-            r_s4 := t0
-            t0 := r_s4
+            mem64[stack + frame.l12] = t0
+            t0 = mem64[stack + frame.l12]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l12]
             t0 += 24
             t0 = mem64[t0]
             a1 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l12]
             t0 += 16
             t0 = mem32[t0]
             a2 := t0
@@ -6900,9 +6916,9 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=12192fc78120aa890533b1ae14fc0844b1970b794387b3ea6b1b3500e30c7f51
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=da03c3d97438c362d4fb938bb085740f3a5ce79580b1f5e0d7d8573dda03d199
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=642925c82964e4348b38b12898f0f58a96565b6988e8596e76d78a74e7676ad4
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=ab752eca46c021df5eb4836b762d5f9662394dea20fa34803e0f2cc083a7c00e
-// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=e9f6c7825b17ee90228b8199c8ba9d84b80ef4bae2425793925d7c7e74a96ded
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=5814671951b13d7cfda5c9ff72e93a5e4c7a927f7eb83010935978bf70485913
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=c238477daf091d6a90a6828ecfce37423fe05b60404bdc9c344c258a9b6d59c0
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=4a4a5225b1bef64b92cb243ff7724dcce3bf01ce46f05ae2e63aba25f6fda8d0
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=a4a0361c0f6a67b2e1ac28d22f04b727030861378b550d11e2b48c6c7f399f27
+// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=8a8ce71781899735043decc27ef4b572eda57c11c1c2c89af2fa39e8a959ff6a
 // @hydro-provenance-end

@@ -1139,11 +1139,16 @@ function kahlua_vm_eval(vm: *VmState, src_ptr: *const u8, src_len: u64, fuel: u6
 
     local proto: *KProto = comp.kahlua_compile(vm as *u8, src_ptr, src_len) as *KProto
     if (proto as u64) == 0 then
+        local ek: u32 = vm.err_kind
+        if ek == ERR_OK then
+            ek = ERR_COMPILE
+            vm.err_kind = ERR_COMPILE
+        end
         local es: *KStr = core.kval_tostring(vm as *u8, ((vm as u64) + 152) as *u8) as *KStr
         if (es as u64) ~= 0 then
             core.vm_out_bytes(vm as *u8, es.ptr, es.len as u64)
         end
-        return vm.out_len, ERR_COMPILE as i32
+        return vm.out_len, ek as i32
     end
 
     core.gc_push_root(vm as *u8, proto as *u8)

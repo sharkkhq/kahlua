@@ -163,7 +163,7 @@ contract rt_host_call
     stack_net 0
 end
 
-RT_STR_COUNT = 58
+RT_STR_COUNT = 64
 
 region rodata
     align 8
@@ -225,6 +225,12 @@ region rodata
     rs_55: byte "cannot use '...' outside a vararg function", 0
     rs_56: byte "inf", 0
     rs_57: byte "nan", 0
+    rs_58: byte "too many local variables", 0
+    rs_59: byte "too many upvalues", 0
+    rs_60: byte "syntax nesting too deep", 0
+    rs_61: byte "too many constants", 0
+    rs_62: byte "jump offset too large", 0
+    rs_63: byte "type mismatch", 0
 
     align 8
     rs_offs:
@@ -242,7 +248,8 @@ region rodata
         dword rs_44 - rs_0,  rs_45 - rs_0,  rs_46 - rs_0,  rs_47 - rs_0
         dword rs_48 - rs_0,  rs_49 - rs_0,  rs_50 - rs_0,  rs_51 - rs_0
         dword rs_52 - rs_0,  rs_53 - rs_0,  rs_54 - rs_0,  rs_55 - rs_0
-        dword rs_56 - rs_0,  rs_57 - rs_0
+        dword rs_56 - rs_0,  rs_57 - rs_0,  rs_58 - rs_0,  rs_59 - rs_0
+        dword rs_60 - rs_0,  rs_61 - rs_0,  rs_62 - rs_0,  rs_63 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -252,7 +259,7 @@ region rodata
         byte 3, 5, 4, 1, 4, 1, 12, 35
         byte 22, 25, 45, 32, 34, 36, 36, 37
         byte 25, 26, 13, 14, 17, 12, 18, 42
-        byte 3, 3
+        byte 3, 3, 24, 17, 23, 18, 21, 13
 end
 
 region text
