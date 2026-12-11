@@ -24,8 +24,11 @@ const ERR_FUEL:    u32 = 3
 const ERR_OOM:     u32 = 4
 
 // ---- Limits ----
-const STACK_CAP: u32 = 512
-const FRAME_CAP: u32 = 64
+const STACK_CAP:     u32 = 512
+const FRAME_CAP:     u32 = 64
+const MAX_STACK_CAP: u32 = 8192
+const MAX_FRAME_CAP: u32 = 512
+const UPVAL_CLOSED:  u64 = 0xFFFFFFFFFFFFFFFF
 
 // ---- Native IDs ----
 const NATIVE_PCALL: u32 = 10
@@ -136,11 +139,12 @@ const assert(sizeof(KStr) == 32)
 
 struct KUpval
     gc:        GCHdr
-    loc:       *KVal
+    stack_idx: u64
     next_open: *KUpval
     closed:    KVal
+    gray_next: *u8
 end
-const assert(sizeof(KUpval) == 48)
+const assert(sizeof(KUpval) == 56)
 
 struct KProto
     gc:         GCHdr
@@ -205,9 +209,11 @@ struct VmState
     err_val:          KVal
     gc_count:         u64
     comp_proto_root:  *u8
-    pad0:             u64
-    pad1:             u64
-    pad2:             u64
+    gc_gray:          *u8
+    stack_cap:        u32
+    frame_cap:        u32
+    gc_root_cap:      u32
+    pad2_hi:          u32
     pad3:             u64
     pad4:             u64
     pad5:             u64
@@ -250,19 +256,85 @@ function vm_set_err_rt(vm: *VmState, kind: u32, str_id: u32)
     end
 end
 
-// ---- Upvalue Capture & Closing ----
+// ---- Upvalue Capture & Closing (Index-Based, Safe Across Stack Growth) ----
 
-function vm_capture_upval(vm: *VmState, loc: *KVal): *KUpval
+function upval_ptr(vm: *VmState, uv: *KUpval): *KVal
+    if uv.stack_idx == UPVAL_CLOSED then
+        return ((uv as u64) + 32) as *KVal
+    end
+    return slot(vm, uv.stack_idx as u32)
+end
+
+function vm_ensure_stack(vm: *VmState, need: u32): bool
+    if need <= vm.stack_cap then
+        return true
+    end
+    if need > MAX_STACK_CAP then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+        return false
+    end
+    local nc: u32 = vm.stack_cap * 2
+    if nc < STACK_CAP then nc = STACK_CAP end
+    while nc < need do nc = nc * 2 end
+    if nc > MAX_STACK_CAP then nc = MAX_STACK_CAP end
+    local nb: *u8 = core.heap_alloc_raw(vm as *u8, (nc as u64) * 16)
+    if (nb as u64) == 0 then
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return false
+    end
+    rt.rt_memset(nb, 0, (nc as u64) * 16)
+    if (vm.stack as u64) ~= 0 and vm.stack_top > 0 then
+        rt.rt_memcpy(nb, vm.stack as *const u8, (vm.stack_top as u64) * 16)
+        core.heap_free_raw(vm as *u8, vm.stack as *u8)
+    elseif (vm.stack as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, vm.stack as *u8)
+    end
+    vm.stack = nb as *KVal
+    vm.stack_cap = nc
+    return true
+end
+
+function vm_ensure_frames(vm: *VmState, need: u32): bool
+    if need <= vm.frame_cap then
+        return true
+    end
+    if need > MAX_FRAME_CAP then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+        return false
+    end
+    local nc: u32 = vm.frame_cap * 2
+    if nc < FRAME_CAP then nc = FRAME_CAP end
+    while nc < need do nc = nc * 2 end
+    if nc > MAX_FRAME_CAP then nc = MAX_FRAME_CAP end
+    local nb: *u8 = core.heap_alloc_raw(vm as *u8, (nc as u64) * 48)
+    if (nb as u64) == 0 then
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return false
+    end
+    rt.rt_memset(nb, 0, (nc as u64) * 48)
+    if (vm.frames as u64) ~= 0 and vm.frame_count > 0 then
+        rt.rt_memcpy(nb, vm.frames as *const u8, (vm.frame_count as u64) * 48)
+        core.heap_free_raw(vm as *u8, vm.frames as *u8)
+    elseif (vm.frames as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, vm.frames as *u8)
+    end
+    vm.frames = nb as *CallFrame
+    vm.frame_cap = nc
+    return true
+end
+
+function vm_capture_upval(vm: *VmState, sidx: u32): *KUpval
+    local sidx64: u64 = sidx as u64
     local prev: *KUpval = nil
     local cur: *KUpval = vm.open_upvals
-    while (cur as u64) ~= 0 and (cur.loc as u64) > (loc as u64) do
+    while (cur as u64) ~= 0 and cur.stack_idx > sidx64 do
         prev = cur
         cur = cur.next_open
     end
-    if (cur as u64) ~= 0 and (cur.loc as u64) == (loc as u64) then
+    if (cur as u64) ~= 0 and cur.stack_idx == sidx64 then
         return cur
     end
-    local uv: *KUpval = core.kupval_new(vm as *u8, loc as *u8) as *KUpval
+    local uv: *KUpval = core.kupval_new(vm as *u8, sidx64 as *u8) as *KUpval
     if (uv as u64) == 0 then
         return nil
     end
@@ -275,17 +347,18 @@ function vm_capture_upval(vm: *VmState, loc: *KVal): *KUpval
     return uv
 end
 
-function vm_close_upvals(vm: *VmState, min_loc: *KVal)
+function vm_close_upvals(vm: *VmState, min_idx: u32)
+    local min64: u64 = min_idx as u64
     while (vm.open_upvals as u64) ~= 0 do
         local uv: *KUpval = vm.open_upvals
-        if (uv.loc as u64) < (min_loc as u64) then
+        if uv.stack_idx < min64 then
             break
         end
         vm.open_upvals = uv.next_open
         uv.next_open = nil
         local closed_ptr: *KVal = ((uv as u64) + 32) as *KVal
-        core.kval_copy(closed_ptr as *u8, uv.loc as *u8)
-        uv.loc = closed_ptr
+        core.kval_copy(closed_ptr as *u8, slot(vm, uv.stack_idx as u32) as *u8)
+        uv.stack_idx = UPVAL_CLOSED
     end
 end
 
@@ -315,7 +388,7 @@ function vm_handle_error(vm: *VmState): bool
     end
     while vm.frame_count > 0 do
         local fr: *CallFrame = frame_at(vm, vm.frame_count - 1)
-        vm_close_upvals(vm, slot(vm, fr.base))
+        vm_close_upvals(vm, fr.base)
         if fr.is_pcall ~= 0 then
             local fslot: u32 = fr.func_slot
             local rwant: u32 = fr.ret_want
@@ -408,15 +481,37 @@ function vm_do_call(vm: *VmState, call_slot: u32, nargs: u32, ret_want: u32, is_
         return vm_handle_error(vm)
     end
 
-    if vm.frame_count >= FRAME_CAP then
-        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+    if not vm_ensure_frames(vm, vm.frame_count + 1) then
+        if vm.err_kind == ERR_OOM then
+            return false
+        end
+        if is_pcall ~= 0 then
+            core.kval_set_bool(slot(vm, pcall_slot) as *u8, 0)
+            core.kval_copy(slot(vm, pcall_slot + 1) as *u8, ((vm as u64) + 152) as *u8)
+            adjust_results(vm, pcall_slot, 2, ret_want)
+            vm.err_kind = ERR_OK
+            return true
+        end
         return vm_handle_error(vm)
     end
-
-    local cl: *KClosure = fn_val.data as *KClosure
+    // Re-fetch fn_val after potential frame realloc (safe) and ensure parameter slots
+    local cl: *KClosure = slot(vm, call_slot).data as *KClosure
     local p: *KProto = cl.proto
     local base: u32 = call_slot + 1
     local nparams: u32 = p.num_params
+    if not vm_ensure_stack(vm, base + nparams + 8) then
+        if vm.err_kind == ERR_OOM then
+            return false
+        end
+        if is_pcall ~= 0 then
+            core.kval_set_bool(slot(vm, pcall_slot) as *u8, 0)
+            core.kval_copy(slot(vm, pcall_slot + 1) as *u8, ((vm as u64) + 152) as *u8)
+            adjust_results(vm, pcall_slot, 2, ret_want)
+            vm.err_kind = ERR_OK
+            return true
+        end
+        return vm_handle_error(vm)
+    end
     local vtab: *u8 = nil
 
     if (p.flags & PROTO_VARARG) ~= 0 then
@@ -618,7 +713,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
         local base: u32 = fr.base
 
         if fr.pc >= p.code_len then
-            vm_close_upvals(vm, slot(vm, base))
+            vm_close_upvals(vm, base)
             local fslot: u32 = fr.func_slot
             local rwant: u32 = fr.ret_want
             local is_pc: u32 = fr.is_pcall
@@ -639,17 +734,24 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
         local b_u16: u32 = (instr >> 16) & 0xFFFF
         local b_i16: i32 = (((b_u16 as i32) << 16) >> 16)
 
+        // Ensure headroom for stack pushes
+        if vm.stack_top + 8 > vm.stack_cap then
+            if not vm_ensure_stack(vm, vm.stack_top + 8) then
+                if not vm_handle_error(vm) then return -1 end
+                continue
+            end
+        end
+
         if op == OP_NOP then
             // nothing
         elseif op == OP_LOAD_NIL then
             local cnt: u32 = a
             if cnt == 0 then cnt = 1 end
+            if not vm_ensure_stack(vm, vm.stack_top + cnt) then
+                if not vm_handle_error(vm) then return -1 end
+                continue
+            end
             for i in 0 ..< (cnt as u64) do
-                if vm.stack_top >= STACK_CAP then
-                    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
-                    if not vm_handle_error(vm) then return -1 end
-                    break
-                end
                 core.kval_set_nil(slot(vm, vm.stack_top) as *u8)
                 vm.stack_top += 1
             end
@@ -671,14 +773,14 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             core.kval_copy(slot(vm, base + b_u16) as *u8, slot(vm, vm.stack_top) as *u8)
         elseif op == OP_GET_UPVAL then
             local uv: *KUpval = cl.upvals[b_u16 as u64] as *KUpval
-            core.kval_copy(slot(vm, vm.stack_top) as *u8, uv.loc as *u8)
+            core.kval_copy(slot(vm, vm.stack_top) as *u8, upval_ptr(vm, uv) as *u8)
             vm.stack_top += 1
         elseif op == OP_SET_UPVAL then
             vm.stack_top -= 1
             local uv: *KUpval = cl.upvals[b_u16 as u64] as *KUpval
-            core.kval_copy(uv.loc as *u8, slot(vm, vm.stack_top) as *u8)
+            core.kval_copy(upval_ptr(vm, uv) as *u8, slot(vm, vm.stack_top) as *u8)
         elseif op == OP_CLOSE then
-            vm_close_upvals(vm, slot(vm, base + b_u16))
+            vm_close_upvals(vm, base + b_u16)
         elseif op == OP_GET_GLOBAL then
             local kv: *KVal = ((p.consts as u64) + (b_u16 as u64) * 16) as *KVal
             core.ktable_get(vm.env, kv as *u8, slot(vm, vm.stack_top) as *u8)
@@ -902,7 +1004,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 local is_loc: u32 = info & 0xFF
                 local uidx: u32 = (info >> 8) & 0xFFFF
                 if is_loc ~= 0 then
-                    local uv: *KUpval = vm_capture_upval(vm, slot(vm, base + uidx))
+                    local uv: *KUpval = vm_capture_upval(vm, base + uidx)
                     if (uv as u64) == 0 then
                         core.gc_pop_roots(vm as *u8, 1)
                         vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
@@ -933,7 +1035,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 nret = a + vm.last_nret
             end
             local src_base: u32 = vm.stack_top - nret
-            vm_close_upvals(vm, slot(vm, base))
+            vm_close_upvals(vm, base)
             local fslot: u32 = fr.func_slot
             local rwant: u32 = fr.ret_want
             local is_pc: u32 = fr.is_pcall
@@ -974,11 +1076,27 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 end
             end
             local want: u32 = b_u16
-            local count: u32 = n as u32
+            local count: u32 = 0
             if want ~= MULTRET then
                 count = want
+            else
+                if n > (MAX_STACK_CAP as i64) then
+                    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+                    if not vm_handle_error(vm) then return -1 end
+                    continue
+                end
+                count = n as u32
+            end
+            if not vm_ensure_stack(vm, vm.stack_top + count) then
+                if not vm_handle_error(vm) then return -1 end
+                continue
             end
             for i in 0 ..< (count as u64) do
+                if vm.fuel == 0 then
+                    vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+                    return -1
+                end
+                vm.fuel -= 1
                 if (i as i64) < n and (fr.vararg_tab as u64) ~= 0 then
                     core.ktable_get_int(fr.vararg_tab, (i as i64) + 1, slot(vm, vm.stack_top) as *u8)
                 else
@@ -987,7 +1105,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 vm.stack_top += 1
             end
             if want == MULTRET then
-                vm.last_nret = n as u32
+                vm.last_nret = count
             end
         elseif op == OP_POP then
             local cnt: u32 = b_u16
@@ -998,6 +1116,10 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             vm.stack_top += 1
         elseif op == OP_SET_STACK_TOP then
             local new_top: u32 = base + b_u16
+            if not vm_ensure_stack(vm, new_top + 8) then
+                if not vm_handle_error(vm) then return -1 end
+                continue
+            end
             while vm.stack_top < new_top do
                 core.kval_set_nil(slot(vm, vm.stack_top) as *u8)
                 vm.stack_top += 1
@@ -1043,7 +1165,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             end
         elseif op == OP_FOR_LOOP then
             // Per-iteration upvalue closing on loop control variable!
-            vm_close_upvals(vm, slot(vm, base + a + 3))
+            vm_close_upvals(vm, base + a + 3)
             local init_v: *KVal = slot(vm, base + a)
             local lim_v: *KVal = slot(vm, base + a + 1)
             local step_v: *KVal = slot(vm, base + a + 2)
@@ -1069,7 +1191,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             end
         elseif op == OP_TFOR_CALL then
             // Generic `for` step: close per-iteration upvalues, call iter(state, ctrl)
-            vm_close_upvals(vm, slot(vm, base + a + 3))
+            vm_close_upvals(vm, base + a + 3)
             local call_s: u32 = vm.stack_top
             core.kval_copy(slot(vm, call_s) as *u8, slot(vm, base + a) as *u8)
             core.kval_copy(slot(vm, call_s + 1) as *u8, slot(vm, base + a + 1) as *u8)
@@ -1171,7 +1293,7 @@ function kahlua_vm_eval(vm: *VmState, src_ptr: *const u8, src_len: u64, fuel: u6
     end
 
     local rc: i32 = vm_run(vm, 0)
-    vm_close_upvals(vm, slot(vm, 0))
+    vm_close_upvals(vm, 0)
     if rc ~= 0 then
         local es: *KStr = core.kval_tostring(vm as *u8, ((vm as u64) + 152) as *u8) as *KStr
         if (es as u64) ~= 0 then
