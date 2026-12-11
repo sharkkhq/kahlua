@@ -264,10 +264,19 @@ const assert(sizeof(UpvalDesc) == 4)
 struct LoopInfo
     scope_depth: u32
     base_slot:   u32
-    break_head:  i32
+    break_base:  u32
     pad:         u32
 end
 const assert(sizeof(LoopInfo) == 16)
+
+struct VarItem
+    name_start: u32
+    name_len:   u32
+    slot:       u16
+    is_const:   u8
+    pad:        u8
+end
+const assert(sizeof(VarItem) == 12)
 
 struct FuncState
     proto:            *KProto
@@ -282,6 +291,7 @@ struct FuncState
     num_upvals:       u32
     loop_base:        u32
     loop_depth:       u32
+    proto_cap:        u32
     is_vararg:        u8
     has_named_vararg: u8
     pad0:             u16
@@ -308,19 +318,33 @@ struct Compiler
     num_funcs:       i32
     has_err:         u32
     last_multret_pc: i32
+    parse_depth:     u32
     decls:           *Decl
     decls_cap:       u32
     decls_len:       u32
     loops:           *LoopInfo
     loops_cap:       u32
     loops_len:       u32
+    break_pcs:       *u32
+    break_cap:       u32
+    break_len:       u32
+    if_jmps:         *u32
+    if_jmps_cap:     u32
+    if_jmps_len:     u32
+    var_buf:         *VarItem
+    var_cap:         u32
+    var_len:         u32
+    lhs_buf:         *LhsTarget
+    lhs_cap:         u32
+    lhs_len:         u32
     str_buf:         *u8
     str_len:         u32
     str_cap:         u32
 end
 
-const MAX_LOCAL_SLOT: u32 = 65535
-const MAX_UPVAL_IDX:  u32 = 65535
+const MAX_LOCAL_SLOT:  u32 = 65535
+const MAX_UPVAL_IDX:   u32 = 65535
+const MAX_PARSE_DEPTH: u32 = 200
 
 region text
 
@@ -448,16 +472,23 @@ end
 function add_child_proto(c: *Compiler, parent_fs: *FuncState, child: *KProto): u32
     local p: *KProto = parent_fs.proto
     local old_n: u32 = p.proto_len
-    local np: *u8 = core.heap_alloc_raw(c.vm as *u8, ((old_n + 1) as u64) * 8)
-    if (np as u64) == 0 then
-        comp_err(c, RT_STR_ERR_SYNTAX)
-        return 0
+    if old_n >= parent_fs.proto_cap then
+        local nc: u32 = parent_fs.proto_cap * 2
+        if nc < 4 then nc = 4 end
+        local np: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 8)
+        if (np as u64) == 0 then
+            comp_err(c, RT_STR_ERR_SYNTAX)
+            return 0
+        end
+        if (p.protos as u64) ~= 0 and old_n > 0 then
+            rt.rt_memcpy(np, p.protos as *const u8, (old_n as u64) * 8)
+            core.heap_free_raw(c.vm as *u8, p.protos as *u8)
+        elseif (p.protos as u64) ~= 0 then
+            core.heap_free_raw(c.vm as *u8, p.protos as *u8)
+        end
+        p.protos = np as *u64
+        parent_fs.proto_cap = nc
     end
-    if (p.protos as u64) ~= 0 and old_n > 0 then
-        rt.rt_memcpy(np, p.protos as *const u8, (old_n as u64) * 8)
-        core.heap_free_raw(c.vm as *u8, p.protos as *u8)
-    end
-    p.protos = np as *u64
     p.protos[old_n as u64] = child as u64
     p.proto_len = old_n + 1
     return old_n
@@ -942,6 +973,121 @@ function ensure_fs_upvals(c: *Compiler, fs: *FuncState, need: u32): bool
     fs.upvals = nb as *UpvalDesc
     fs.upvals_cap = nc
     return true
+end
+
+function push_break_pc(c: *Compiler, pc: u32): bool
+    if c.break_len >= c.break_cap then
+        local nc: u32 = c.break_cap * 2
+        if nc < 16 then nc = 16 end
+        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 4)
+        if (nb as u64) == 0 then
+            comp_err(c, RT_STR_ERR_SYNTAX)
+            return false
+        end
+        if (c.break_pcs as u64) ~= 0 and c.break_len > 0 then
+            rt.rt_memcpy(nb, c.break_pcs as *const u8, (c.break_len as u64) * 4)
+            core.heap_free_raw(c.vm as *u8, c.break_pcs as *u8)
+        elseif (c.break_pcs as u64) ~= 0 then
+            core.heap_free_raw(c.vm as *u8, c.break_pcs as *u8)
+        end
+        c.break_pcs = nb as *u32
+        c.break_cap = nc
+    end
+    c.break_pcs[c.break_len as u64] = pc
+    c.break_len += 1
+    return true
+end
+
+function push_if_jmp(c: *Compiler, pc: u32): bool
+    if c.if_jmps_len >= c.if_jmps_cap then
+        local nc: u32 = c.if_jmps_cap * 2
+        if nc < 16 then nc = 16 end
+        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 4)
+        if (nb as u64) == 0 then
+            comp_err(c, RT_STR_ERR_SYNTAX)
+            return false
+        end
+        if (c.if_jmps as u64) ~= 0 and c.if_jmps_len > 0 then
+            rt.rt_memcpy(nb, c.if_jmps as *const u8, (c.if_jmps_len as u64) * 4)
+            core.heap_free_raw(c.vm as *u8, c.if_jmps as *u8)
+        elseif (c.if_jmps as u64) ~= 0 then
+            core.heap_free_raw(c.vm as *u8, c.if_jmps as *u8)
+        end
+        c.if_jmps = nb as *u32
+        c.if_jmps_cap = nc
+    end
+    c.if_jmps[c.if_jmps_len as u64] = pc
+    c.if_jmps_len += 1
+    return true
+end
+
+function var_item_ptr(c: *Compiler, idx: u32): *VarItem
+    return ((c.var_buf as u64) + (idx as u64) * (sizeof(VarItem) as u64)) as *VarItem
+end
+
+function push_var_item(c: *Compiler, ns: u32, nl: u32, is_const: u8): bool
+    if c.var_len >= c.var_cap then
+        local nc: u32 = c.var_cap * 2
+        if nc < 16 then nc = 16 end
+        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(VarItem) as u64))
+        if (nb as u64) == 0 then
+            comp_err(c, RT_STR_ERR_SYNTAX)
+            return false
+        end
+        if (c.var_buf as u64) ~= 0 and c.var_len > 0 then
+            rt.rt_memcpy(nb, c.var_buf as *const u8, (c.var_len as u64) * (sizeof(VarItem) as u64))
+            core.heap_free_raw(c.vm as *u8, c.var_buf as *u8)
+        elseif (c.var_buf as u64) ~= 0 then
+            core.heap_free_raw(c.vm as *u8, c.var_buf as *u8)
+        end
+        c.var_buf = nb as *VarItem
+        c.var_cap = nc
+    end
+    local vi: *VarItem = var_item_ptr(c, c.var_len)
+    vi.name_start = ns
+    vi.name_len = nl
+    vi.slot = 0
+    vi.is_const = is_const
+    vi.pad = 0
+    c.var_len += 1
+    return true
+end
+
+function lhs_item_ptr(c: *Compiler, idx: u32): *LhsTarget
+    return ((c.lhs_buf as u64) + (idx as u64) * (sizeof(LhsTarget) as u64)) as *LhsTarget
+end
+
+function ensure_lhs(c: *Compiler, need: u32): bool
+    if need <= c.lhs_cap then
+        return true
+    end
+    local nc: u32 = c.lhs_cap * 2
+    if nc < 16 then nc = 16 end
+    while nc < need do nc = nc * 2 end
+    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(LhsTarget) as u64))
+    if (nb as u64) == 0 then
+        comp_err(c, RT_STR_ERR_SYNTAX)
+        return false
+    end
+    if (c.lhs_buf as u64) ~= 0 and c.lhs_len > 0 then
+        rt.rt_memcpy(nb, c.lhs_buf as *const u8, (c.lhs_len as u64) * (sizeof(LhsTarget) as u64))
+        core.heap_free_raw(c.vm as *u8, c.lhs_buf as *u8)
+    elseif (c.lhs_buf as u64) ~= 0 then
+        core.heap_free_raw(c.vm as *u8, c.lhs_buf as *u8)
+    end
+    c.lhs_buf = nb as *LhsTarget
+    c.lhs_cap = nc
+    return true
+end
+
+function emit_load_nils(c: *Compiler, count: u32)
+    local rem: u32 = count
+    while rem > 0 do
+        local chunk: u32 = rem
+        if chunk > 255 then chunk = 255 end
+        emit_op(c, OP_LOAD_NIL, chunk, 0)
+        rem -= chunk
+    end
 end
 
 function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_const: u8): u16
@@ -1500,6 +1646,11 @@ function binop_prec(k: u32): (u32, u32)
 end
 
 function parse_subexpr(c: *Compiler, min_prec: u32): bool
+    if c.parse_depth >= MAX_PARSE_DEPTH then
+        comp_err(c, RT_STR_ERR_SYNTAX)
+        return false
+    end
+    c.parse_depth += 1
     local is_mr: bool = false
     local k: u32 = c.cur.kind
     // Unary operators (precedence 11)
@@ -1564,6 +1715,7 @@ function parse_subexpr(c: *Compiler, min_prec: u32): bool
             end
         end
     end
+    c.parse_depth -= 1
     return is_mr
 end
 
@@ -1575,7 +1727,7 @@ function parse_expr_list_adjusted(c: *Compiler, want: u32)
     // Evaluates comma-separated expressions and adjusts stack to push exactly `want` values
     local n: u32 = 0
     local last_mr: bool = false
-    while true do
+    while c.has_err == 0 do
         last_mr = parse_expr(c)
         n += 1
         if c.cur.kind == TOK_COMMA then
@@ -1618,19 +1770,22 @@ function parse_local_stmt(c: *Compiler)
     end
 
     // local name [<const>], ... [= explist]
-    local names_s: [16]u32
-    local names_l: [16]u32
-    local consts:  [16]u8
+    local vbase: u32 = c.var_len
     local nvars: u32 = 0
-    while nvars < 16 do
+    while c.has_err == 0 do
         if c.cur.kind ~= TOK_IDENT then
             comp_err(c, RT_STR_ERR_SYNTAX)
+            c.var_len = vbase
             return
         end
-        names_s[nvars as u64] = c.cur.start
-        names_l[nvars as u64] = c.cur.len
+        local ns: u32 = c.cur.start
+        local nl: u32 = c.cur.len
         advance(c)
-        consts[nvars as u64] = parse_opt_attrib(c)
+        local ic: u8 = parse_opt_attrib(c)
+        if not push_var_item(c, ns, nl, ic) then
+            c.var_len = vbase
+            return
+        end
         nvars += 1
         if c.cur.kind == TOK_COMMA then
             advance(c)
@@ -1643,20 +1798,22 @@ function parse_local_stmt(c: *Compiler)
         advance(c)
         parse_expr_list_adjusted(c, nvars)
     else
-        emit_op(c, OP_LOAD_NIL, nvars, 0)
+        emit_load_nils(c, nvars)
     end
 
     // Register locals AFTER evaluating RHS (per Lua scoping rules!)
-    local slots: [16]u16
     for i in 0 ..< (nvars as u64) do
-        slots[i] = add_decl(c, names_s[i], names_l[i], DECL_LOCAL, consts[i])
+        local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
+        vi.slot = add_decl(c, vi.name_start, vi.name_len, DECL_LOCAL, vi.is_const)
     end
     // Assign in reverse order from stack
     local i: i32 = (nvars as i32) - 1
     while i >= 0 do
-        emit_op(c, OP_SET_LOCAL, 0, slots[i as u64] as u32)
+        local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
+        emit_op(c, OP_SET_LOCAL, 0, vi.slot as u32)
         i -= 1
     end
+    c.var_len = vbase
 end
 
 function parse_global_stmt(c: *Compiler)
@@ -1690,23 +1847,25 @@ function parse_global_stmt(c: *Compiler)
         return
     end
 
-    local names_s: [16]u32
-    local names_l: [16]u32
-    local consts:  [16]u8
+    local vbase: u32 = c.var_len
     local nvars: u32 = 0
-    while nvars < 16 do
+    while c.has_err == 0 do
         if c.cur.kind ~= TOK_IDENT then
             comp_err(c, RT_STR_ERR_SYNTAX)
+            c.var_len = vbase
             return
         end
-        names_s[nvars as u64] = c.cur.start
-        names_l[nvars as u64] = c.cur.len
+        local ns: u32 = c.cur.start
+        local nl: u32 = c.cur.len
         advance(c)
         local attr: u8 = parse_opt_attrib(c)
         if attr == 0 then
             attr = default_const
         end
-        consts[nvars as u64] = attr
+        if not push_var_item(c, ns, nl, attr) then
+            c.var_len = vbase
+            return
+        end
         nvars += 1
         if c.cur.kind == TOK_COMMA then
             advance(c)
@@ -1724,17 +1883,20 @@ function parse_global_stmt(c: *Compiler)
 
     // Register global declarations in current lexical block
     for i in 0 ..< (nvars as u64) do
-        add_decl(c, names_s[i], names_l[i], DECL_GLOBAL_VAR, consts[i])
+        local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
+        add_decl(c, vi.name_start, vi.name_len, DECL_GLOBAL_VAR, vi.is_const)
     end
 
     if has_init then
         local i: i32 = (nvars as i32) - 1
         while i >= 0 do
-            local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (names_s[i as u64] as u64)) as *const u8, names_l[i as u64] as u64)
+            local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
+            local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (vi.name_start as u64)) as *const u8, vi.name_len as u64)
             emit_op(c, OP_INIT_GLOBAL, 0, ci)
             i -= 1
         end
     end
+    c.var_len = vbase
 end
 
 function parse_func_stmt(c: *Compiler)
@@ -1796,8 +1958,7 @@ end
 
 function parse_if_stmt(c: *Compiler)
     advance(c) // 'if'
-    local end_jmps: [32]u32
-    local n_end: u32 = 0
+    local jbase: u32 = c.if_jmps_len
 
     parse_expr(c)
     expect(c, TOK_THEN)
@@ -1807,10 +1968,7 @@ function parse_if_stmt(c: *Compiler)
     end_scope(c)
 
     while c.cur.kind == TOK_ELSEIF and c.has_err == 0 do
-        if n_end < 32 then
-            end_jmps[n_end as u64] = emit_jmp(c, OP_JMP)
-            n_end += 1
-        end
+        push_if_jmp(c, emit_jmp(c, OP_JMP))
         patch_jmp(c, false_jmp)
         advance(c)
         parse_expr(c)
@@ -1822,10 +1980,7 @@ function parse_if_stmt(c: *Compiler)
     end
 
     if c.cur.kind == TOK_ELSE then
-        if n_end < 32 then
-            end_jmps[n_end as u64] = emit_jmp(c, OP_JMP)
-            n_end += 1
-        end
+        push_if_jmp(c, emit_jmp(c, OP_JMP))
         patch_jmp(c, false_jmp)
         advance(c)
         begin_scope(c)
@@ -1836,9 +1991,10 @@ function parse_if_stmt(c: *Compiler)
     end
 
     expect(c, TOK_END)
-    for i in 0 ..< (n_end as u64) do
-        patch_jmp(c, end_jmps[i])
+    for i in (jbase as u64) ..< (c.if_jmps_len as u64) do
+        patch_jmp(c, c.if_jmps[i])
     end
+    c.if_jmps_len = jbase
 end
 
 function enter_loop(c: *Compiler)
@@ -1849,7 +2005,7 @@ function enter_loop(c: *Compiler)
     local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth)
     lp.scope_depth = fs.scope_depth
     lp.base_slot = fs.num_locals
-    lp.break_head = -1
+    lp.break_base = c.break_len
     fs.loop_depth += 1
     c.loops_len = fs.loop_base + fs.loop_depth
 end
@@ -1863,13 +2019,10 @@ function leave_loop(c: *Compiler)
     c.loops_len = fs.loop_base + fs.loop_depth
     local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth)
     local target: u32 = fs.proto.code_len
-    local cur_b: i32 = lp.break_head
-    while cur_b >= 0 do
-        local instr: u32 = fs.proto.code[cur_b as u64]
-        local prev_b: i32 = (((instr >> 16) as i32) << 16) >> 16
-        patch_jmp_to(c, cur_b as u32, target)
-        cur_b = prev_b
+    for i in (lp.break_base as u64) ..< (c.break_len as u64) do
+        patch_jmp_to(c, c.break_pcs[i], target)
     end
+    c.break_len = lp.break_base
 end
 
 function parse_break_stmt(c: *Compiler)
@@ -1883,8 +2036,8 @@ function parse_break_stmt(c: *Compiler)
     if fs.num_locals > lp.base_slot then
         emit_op(c, OP_CLOSE, 0, lp.base_slot)
     end
-    local jpc: u32 = emit_op(c, OP_JMP, 0, (lp.break_head as u32) & 0xFFFF)
-    lp.break_head = jpc as i32
+    local jpc: u32 = emit_jmp(c, OP_JMP)
+    push_break_pc(c, jpc)
 end
 
 function parse_while_stmt(c: *Compiler)
@@ -1950,12 +2103,10 @@ function parse_for_stmt(c: *Compiler)
         advance(c)
         begin_scope(c)
         local base_slot: u32 = fs.num_locals
-        // 3 hidden slots: init, limit, step
+        // 3 hidden slots: init, limit, step (registered before expressions; loop var `i` registered AFTER!)
         add_decl(c, 0, 0, DECL_LOCAL, 1)
         add_decl(c, 0, 0, DECL_LOCAL, 1)
         add_decl(c, 0, 0, DECL_LOCAL, 1)
-        // Loop control variable `i` at base_slot + 3 (Lua 5.5: `<const>`!)
-        add_decl(c, first_s, first_l, DECL_LOCAL, 1)
 
         parse_expr(c)
         emit_op(c, OP_SET_LOCAL, 0, base_slot)
@@ -1973,6 +2124,8 @@ function parse_for_stmt(c: *Compiler)
             emit_op(c, OP_LOAD_K, 0, ci)
         end
         emit_op(c, OP_SET_LOCAL, 0, base_slot + 2)
+        // Loop control variable `i` at base_slot + 3 (Lua 5.5: `<const>`, visible only inside body!)
+        add_decl(c, first_s, first_l, DECL_LOCAL, 1)
         expect(c, TOK_DO)
 
         local prep_pc: u32 = emit_op(c, OP_FOR_PREP, base_slot, 0)
@@ -1993,25 +2146,29 @@ function parse_for_stmt(c: *Compiler)
     end
 
     // Generic `for k, v, ... in explist do ... end`
-    local names_s: [16]u32
-    local names_l: [16]u32
-    names_s[0] = first_s
-    names_l[0] = first_l
+    local vbase: u32 = c.var_len
+    if not push_var_item(c, first_s, first_l, 1) then
+        return
+    end
     local nvars: u32 = 1
-    while c.cur.kind == TOK_COMMA and nvars < 16 do
+    while c.cur.kind == TOK_COMMA and c.has_err == 0 do
         advance(c)
         if c.cur.kind ~= TOK_IDENT then
             comp_err(c, RT_STR_ERR_SYNTAX)
+            c.var_len = vbase
             return
         end
-        names_s[nvars as u64] = c.cur.start
-        names_l[nvars as u64] = c.cur.len
+        if not push_var_item(c, c.cur.start, c.cur.len, 0) then
+            c.var_len = vbase
+            return
+        end
         nvars += 1
         advance(c)
     end
     expect(c, TOK_IN)
 
     begin_scope(c)
+    fs = cur_fs(c)
     local base_slot: u32 = fs.num_locals
     // Evaluate iterator triple (iter, state, control)
     parse_expr_list_adjusted(c, 3)
@@ -2021,10 +2178,10 @@ function parse_for_stmt(c: *Compiler)
     add_decl(c, 0, 0, DECL_LOCAL, 1)
     for i in 0 ..< (nvars as u64) do
         // Lua 5.5: ONLY the first control variable (i == 0) is `<const>`!
-        local ic: u8 = 0
-        if i == 0 then ic = 1 end
-        add_decl(c, names_s[i], names_l[i], DECL_LOCAL, ic)
+        local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
+        add_decl(c, vi.name_start, vi.name_len, DECL_LOCAL, vi.is_const)
     end
+    c.var_len = vbase
     emit_op(c, OP_SET_LOCAL, 0, base_slot + 2)
     emit_op(c, OP_SET_LOCAL, 0, base_slot + 1)
     emit_op(c, OP_SET_LOCAL, 0, base_slot)
@@ -2222,19 +2379,33 @@ end
 function parse_expr_or_assign_stmt(c: *Compiler)
     local fs: *FuncState = cur_fs(c)
     local saved_locals: u32 = fs.num_locals
-    local targets: [16]LhsTarget
-    local nt: u32 = 0
-
-    local was_call: bool = parse_lhs_target(c, &targets[0], true)
-    if was_call or c.has_err ~= 0 then
-        fs.num_locals = saved_locals
+    local lbase: u32 = c.lhs_len
+    if not ensure_lhs(c, lbase + 1) then
         return
     end
-    nt = 1
+    c.lhs_len = lbase + 1
 
-    while c.cur.kind == TOK_COMMA and nt < 16 and c.has_err == 0 do
+    local first_t: LhsTarget
+    local was_call: bool = parse_lhs_target(c, &first_t, true)
+    if was_call or c.has_err ~= 0 then
+        cur_fs(c).num_locals = saved_locals
+        c.lhs_len = lbase
+        return
+    end
+    rt.rt_memcpy(lhs_item_ptr(c, lbase) as *u8, (&first_t) as *const u8, sizeof(LhsTarget) as u64)
+    local nt: u32 = 1
+
+    while c.cur.kind == TOK_COMMA and c.has_err == 0 do
         advance(c)
-        parse_lhs_target(c, &targets[nt as u64], false)
+        if not ensure_lhs(c, lbase + nt + 1) then
+            cur_fs(c).num_locals = saved_locals
+            c.lhs_len = lbase
+            return
+        end
+        c.lhs_len = lbase + nt + 1
+        local tmp_t: LhsTarget
+        parse_lhs_target(c, &tmp_t, false)
+        rt.rt_memcpy(lhs_item_ptr(c, lbase + nt) as *u8, (&tmp_t) as *const u8, sizeof(LhsTarget) as u64)
         nt += 1
     end
 
@@ -2245,7 +2416,7 @@ function parse_expr_or_assign_stmt(c: *Compiler)
     local val_tmp: u32 = alloc_temp_slot(c)
     local i: i32 = (nt as i32) - 1
     while i >= 0 do
-        local t: *LhsTarget = &targets[i as u64]
+        local t: *LhsTarget = lhs_item_ptr(c, lbase + (i as u32))
         if t.kind == LHS_LOCAL then
             emit_op(c, OP_SET_LOCAL, 0, t.idx)
         elseif t.kind == LHS_UPVAL then
@@ -2261,7 +2432,8 @@ function parse_expr_or_assign_stmt(c: *Compiler)
         end
         i -= 1
     end
-    fs.num_locals = saved_locals
+    cur_fs(c).num_locals = saved_locals
+    c.lhs_len = lbase
 end
 
 function parse_stmt(c: *Compiler)
@@ -2304,9 +2476,15 @@ function parse_stmt(c: *Compiler)
 end
 
 function parse_block(c: *Compiler)
+    if c.parse_depth >= MAX_PARSE_DEPTH then
+        comp_err(c, RT_STR_ERR_SYNTAX)
+        return
+    end
+    c.parse_depth += 1
     while (not is_block_end(c.cur.kind)) and c.has_err == 0 do
         parse_stmt(c)
     end
+    c.parse_depth -= 1
 end
 
 // ---- Patch `names_eq` to support implicit `self` ----
@@ -2367,6 +2545,18 @@ function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
     end
     if (comp.loops as u64) ~= 0 then
         core.heap_free_raw(vm as *u8, comp.loops as *u8)
+    end
+    if (comp.break_pcs as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.break_pcs as *u8)
+    end
+    if (comp.if_jmps as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.if_jmps as *u8)
+    end
+    if (comp.var_buf as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.var_buf as *u8)
+    end
+    if (comp.lhs_buf as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.lhs_buf as *u8)
     end
     if (comp.str_buf as u64) ~= 0 then
         core.heap_free_raw(vm as *u8, comp.str_buf)

@@ -1,4 +1,3 @@
--- xfail: issue #1 (32-branch if/elseif silent drop)
 -- expect: 35
 
 local function pick(x)
