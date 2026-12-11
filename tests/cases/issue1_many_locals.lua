@@ -1,4 +1,3 @@
--- xfail: issue #1 (MAX_DECLS=96)
 -- expect: 24310
 
 local v001 = 1   local v002 = 2   local v003 = 3   local v004 = 4   local v005 = 5

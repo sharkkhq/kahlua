@@ -246,18 +246,18 @@ const assert(sizeof(Tok) == 32)
 struct Decl
     name_start:  u32
     name_len:    u32
+    slot:        u16
+    scope_depth: u16
     kind:        u8
     is_const:    u8
-    slot:        u8
-    scope_depth: u8
+    pad0:        u16
 end
-const assert(sizeof(Decl) == 12)
+const assert(sizeof(Decl) == 16)
 
 struct UpvalDesc
+    idx:      u16
     is_local: u8
-    idx:      u8
     is_const: u8
-    pad:      u8
 end
 const assert(sizeof(UpvalDesc) == 4)
 
@@ -271,19 +271,20 @@ const assert(sizeof(LoopInfo) == 16)
 
 struct FuncState
     proto:            *KProto
+    upvals:           *UpvalDesc
     parent:           i32
     scope_depth:      u32
     num_locals:       u32
     max_locals:       u32
+    decl_base:        u32
     num_decls:        u32
+    upvals_cap:       u32
     num_upvals:       u32
+    loop_base:        u32
     loop_depth:       u32
     is_vararg:        u8
     has_named_vararg: u8
     pad0:             u16
-    decls:            [96]Decl
-    upvals:           [48]UpvalDesc
-    loops:            [12]LoopInfo
 end
 
 struct LhsTarget
@@ -302,19 +303,24 @@ struct Compiler
     cur:             Tok
     nxt:             Tok
     funcs:           *FuncState
+    funcs_cap:       u32
     cur_fs:          i32
     num_funcs:       i32
     has_err:         u32
     last_multret_pc: i32
+    decls:           *Decl
+    decls_cap:       u32
+    decls_len:       u32
+    loops:           *LoopInfo
+    loops_cap:       u32
+    loops_len:       u32
     str_buf:         *u8
     str_len:         u32
     str_cap:         u32
 end
 
-const MAX_FUNCS:  i32 = 16
-const MAX_DECLS:  u32 = 96
-const MAX_UPVALS: u32 = 48
-const MAX_LOOPS:  u32 = 12
+const MAX_LOCAL_SLOT: u32 = 65535
+const MAX_UPVAL_IDX:  u32 = 65535
 
 region text
 
@@ -857,40 +863,114 @@ function names_eq(c: *Compiler, s1: u32, l1: u32, s2: u32, l2: u32): bool
     return rt.rt_memcmp(p1, p2, l1 as u64) == 0
 end
 
-function fs_decl_ptr(fs: *FuncState, idx: u32): *Decl
-    return ((&fs.decls[0] as u64) + (idx as u64) * 12) as *Decl
+function fs_decl_ptr(c: *Compiler, fs: *FuncState, idx: u32): *Decl
+    return ((c.decls as u64) + ((fs.decl_base + idx) as u64) * (sizeof(Decl) as u64)) as *Decl
 end
 
 function fs_upval_ptr(fs: *FuncState, idx: u32): *UpvalDesc
-    return ((&fs.upvals[0] as u64) + (idx as u64) * 4) as *UpvalDesc
+    return ((fs.upvals as u64) + (idx as u64) * (sizeof(UpvalDesc) as u64)) as *UpvalDesc
 end
 
-function fs_loop_ptr(fs: *FuncState, idx: u32): *LoopInfo
-    return ((&fs.loops[0] as u64) + (idx as u64) * 16) as *LoopInfo
+function fs_loop_ptr(c: *Compiler, fs: *FuncState, idx: u32): *LoopInfo
+    return ((c.loops as u64) + ((fs.loop_base + idx) as u64) * (sizeof(LoopInfo) as u64)) as *LoopInfo
 end
 
-function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_const: u8): u8
-    local fs: *FuncState = cur_fs(c)
-    if fs.num_decls >= MAX_DECLS then
+function ensure_decls(c: *Compiler, need: u32): bool
+    if need <= c.decls_cap then
+        return true
+    end
+    local nc: u32 = c.decls_cap * 2
+    if nc < 64 then nc = 64 end
+    while nc < need do nc = nc * 2 end
+    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(Decl) as u64))
+    if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
+        return false
+    end
+    if (c.decls as u64) ~= 0 and c.decls_len > 0 then
+        rt.rt_memcpy(nb, c.decls as *const u8, (c.decls_len as u64) * (sizeof(Decl) as u64))
+        core.heap_free_raw(c.vm as *u8, c.decls as *u8)
+    elseif (c.decls as u64) ~= 0 then
+        core.heap_free_raw(c.vm as *u8, c.decls as *u8)
+    end
+    c.decls = nb as *Decl
+    c.decls_cap = nc
+    return true
+end
+
+function ensure_loops(c: *Compiler, need: u32): bool
+    if need <= c.loops_cap then
+        return true
+    end
+    local nc: u32 = c.loops_cap * 2
+    if nc < 16 then nc = 16 end
+    while nc < need do nc = nc * 2 end
+    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(LoopInfo) as u64))
+    if (nb as u64) == 0 then
+        comp_err(c, RT_STR_ERR_SYNTAX)
+        return false
+    end
+    if (c.loops as u64) ~= 0 and c.loops_len > 0 then
+        rt.rt_memcpy(nb, c.loops as *const u8, (c.loops_len as u64) * (sizeof(LoopInfo) as u64))
+        core.heap_free_raw(c.vm as *u8, c.loops as *u8)
+    elseif (c.loops as u64) ~= 0 then
+        core.heap_free_raw(c.vm as *u8, c.loops as *u8)
+    end
+    c.loops = nb as *LoopInfo
+    c.loops_cap = nc
+    return true
+end
+
+function ensure_fs_upvals(c: *Compiler, fs: *FuncState, need: u32): bool
+    if need <= fs.upvals_cap then
+        return true
+    end
+    local nc: u32 = fs.upvals_cap * 2
+    if nc < 16 then nc = 16 end
+    while nc < need do nc = nc * 2 end
+    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(UpvalDesc) as u64))
+    if (nb as u64) == 0 then
+        comp_err(c, RT_STR_ERR_SYNTAX)
+        return false
+    end
+    if (fs.upvals as u64) ~= 0 and fs.num_upvals > 0 then
+        rt.rt_memcpy(nb, fs.upvals as *const u8, (fs.num_upvals as u64) * (sizeof(UpvalDesc) as u64))
+        core.heap_free_raw(c.vm as *u8, fs.upvals as *u8)
+    elseif (fs.upvals as u64) ~= 0 then
+        core.heap_free_raw(c.vm as *u8, fs.upvals as *u8)
+    end
+    fs.upvals = nb as *UpvalDesc
+    fs.upvals_cap = nc
+    return true
+end
+
+function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_const: u8): u16
+    local fs: *FuncState = cur_fs(c)
+    if not ensure_decls(c, fs.decl_base + fs.num_decls + 1) then
         return 0
     end
-    local slot: u8 = 0
+    local slot: u16 = 0
     if kind == DECL_LOCAL then
-        slot = fs.num_locals as u8
+        if fs.num_locals >= MAX_LOCAL_SLOT then
+            comp_err(c, RT_STR_ERR_SYNTAX)
+            return 0
+        end
+        slot = fs.num_locals as u16
         fs.num_locals += 1
         if fs.num_locals > fs.max_locals then
             fs.max_locals = fs.num_locals
         end
     end
-    local d: *Decl = fs_decl_ptr(fs, fs.num_decls)
+    local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls)
     d.name_start = name_start
     d.name_len = name_len
+    d.slot = slot
+    d.scope_depth = fs.scope_depth as u16
     d.kind = kind
     d.is_const = is_const
-    d.slot = slot
-    d.scope_depth = fs.scope_depth as u8
+    d.pad0 = 0
     fs.num_decls += 1
+    c.decls_len = fs.decl_base + fs.num_decls
     return slot
 end
 
@@ -914,7 +994,7 @@ function end_scope(c: *Compiler)
     local depth: u32 = fs.scope_depth
     local popped_locals: u32 = 0
     while fs.num_decls > 0 do
-        local d: *Decl = fs_decl_ptr(fs, fs.num_decls - 1)
+        local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls - 1)
         if (d.scope_depth as u32) < depth then
             break
         end
@@ -923,6 +1003,7 @@ function end_scope(c: *Compiler)
         end
         fs.num_decls -= 1
     end
+    c.decls_len = fs.decl_base + fs.num_decls
     if popped_locals > 0 then
         fs.num_locals -= popped_locals
         emit_op(c, OP_CLOSE, 0, fs.num_locals)
@@ -930,15 +1011,18 @@ function end_scope(c: *Compiler)
     fs.scope_depth -= 1
 end
 
-function add_upval_to_fs(c: *Compiler, fs: *FuncState, is_local: u8, idx: u8, is_const: u8): u32
+function add_upval_to_fs(c: *Compiler, fs: *FuncState, is_local: u8, idx: u16, is_const: u8): u32
     for i in 0 ..< (fs.num_upvals as u64) do
         local u: *UpvalDesc = fs_upval_ptr(fs, i as u32)
         if u.is_local == is_local and u.idx == idx then
             return i as u32
         end
     end
-    if fs.num_upvals >= MAX_UPVALS then
+    if fs.num_upvals >= MAX_UPVAL_IDX then
         comp_err(c, RT_STR_ERR_SYNTAX)
+        return 0
+    end
+    if not ensure_fs_upvals(c, fs, fs.num_upvals + 1) then
         return 0
     end
     local ui: u32 = fs.num_upvals
@@ -958,7 +1042,7 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
 
     local i: i32 = (fs.num_decls as i32) - 1
     while i >= 0 do
-        local d: *Decl = fs_decl_ptr(fs, i as u32)
+        local d: *Decl = fs_decl_ptr(c, fs, i as u32)
         if d.kind == DECL_LOCAL then
             if names_eq_self(c, d.name_start, d.name_len, name_start, name_len) then
                 return (VAR_LOCAL as u64) | ((d.is_const as u64) << 8), d.slot as u32
@@ -982,10 +1066,10 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         local pk: u32 = (pinfo & 0xFF) as u32
         local pconst: u8 = ((pinfo >> 8) & 0xFF) as u8
         if pk == VAR_LOCAL then
-            local uv: u32 = add_upval_to_fs(c, fs, 1, pidx as u8, pconst)
+            local uv: u32 = add_upval_to_fs(c, fs, 1, pidx as u16, pconst)
             return (VAR_UPVAL as u64) | ((pconst as u64) << 8), uv
         elseif pk == VAR_UPVAL then
-            local uv: u32 = add_upval_to_fs(c, fs, 0, pidx as u8, pconst)
+            local uv: u32 = add_upval_to_fs(c, fs, 0, pidx as u16, pconst)
             return (VAR_UPVAL as u64) | ((pconst as u64) << 8), uv
         else
             local ci: u32 = add_str_const(c, fs, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
@@ -1018,22 +1102,46 @@ end
 
 // ---- Function Open / Close ----
 
-function open_func(c: *Compiler, parent: i32): i32
-    if c.num_funcs >= MAX_FUNCS then
+function ensure_funcs(c: *Compiler, need: u32): bool
+    if need <= c.funcs_cap then
+        return true
+    end
+    local nc: u32 = c.funcs_cap * 2
+    if nc < 16 then nc = 16 end
+    while nc < need do nc = nc * 2 end
+    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(FuncState) as u64))
+    if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
-        return 0
+        return false
+    end
+    if (c.funcs as u64) ~= 0 and c.num_funcs > 0 then
+        rt.rt_memcpy(nb, c.funcs as *const u8, (c.num_funcs as u64) * (sizeof(FuncState) as u64))
+        core.heap_free_raw(c.vm as *u8, c.funcs as *u8)
+    elseif (c.funcs as u64) ~= 0 then
+        core.heap_free_raw(c.vm as *u8, c.funcs as *u8)
+    end
+    c.funcs = nb as *FuncState
+    c.funcs_cap = nc
+    return true
+end
+
+function open_func(c: *Compiler, parent: i32): i32
+    if not ensure_funcs(c, (c.num_funcs + 1) as u32) then
+        return -1
+    end
+    local p: *KProto = core.kproto_new(c.vm as *u8) as *KProto
+    if (p as u64) == 0 then
+        comp_err(c, RT_STR_ERR_SYNTAX)
+        return -1
     end
     local idx: i32 = c.num_funcs
     c.num_funcs += 1
     local fs: *FuncState = get_fs(c, idx)
     rt.rt_memset(fs as *u8, 0, sizeof(FuncState) as u64)
-    local p: *KProto = core.kproto_new(c.vm as *u8) as *KProto
-    if (p as u64) == 0 then
-        comp_err(c, RT_STR_ERR_SYNTAX)
-        return idx
-    end
     fs.proto = p
     fs.parent = parent
+    fs.decl_base = c.decls_len
+    fs.loop_base = c.loops_len
     c.cur_fs = idx
     return idx
 end
@@ -1046,7 +1154,9 @@ function close_func(c: *Compiler): *KProto
     // Copy upval descriptors into p.upval_info
     if fs.num_upvals > 0 then
         local ub: *u8 = core.heap_alloc_raw(c.vm as *u8, (fs.num_upvals as u64) * 4)
-        if (ub as u64) ~= 0 then
+        if (ub as u64) == 0 then
+            comp_err(c, RT_STR_ERR_SYNTAX)
+        else
             p.upval_info = ub as *u32
             for i in 0 ..< (fs.num_upvals as u64) do
                 local u: *UpvalDesc = fs_upval_ptr(fs, i as u32)
@@ -1055,6 +1165,13 @@ function close_func(c: *Compiler): *KProto
             p.upval_len = fs.num_upvals
         end
     end
+    if (fs.upvals as u64) ~= 0 then
+        core.heap_free_raw(c.vm as *u8, fs.upvals as *u8)
+        fs.upvals = nil
+        fs.upvals_cap = 0
+    end
+    c.decls_len = fs.decl_base
+    c.loops_len = fs.loop_base
     c.cur_fs = fs.parent
     c.num_funcs -= 1
     return p
@@ -1065,6 +1182,9 @@ end
 function parse_func_body(c: *Compiler, is_method: bool)
     local parent_idx: i32 = c.cur_fs
     local fidx: i32 = open_func(c, parent_idx)
+    if fidx < 0 then
+        return
+    end
     local fs: *FuncState = get_fs(c, fidx)
     local p: *KProto = fs.proto
 
@@ -1118,6 +1238,7 @@ function parse_func_body(c: *Compiler, is_method: bool)
     expect(c, TOK_END)
 
     // Patch initial stack top to reserve all locals in this function
+    fs = get_fs(c, fidx)
     patch_b(c, top_pc, fs.max_locals)
 
     local child_proto: *KProto = close_func(c)
@@ -1489,7 +1610,7 @@ function parse_local_stmt(c: *Compiler)
             comp_err(c, RT_STR_ERR_SYNTAX)
             return
         end
-        local slot: u8 = add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 0)
+        local slot: u16 = add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 0)
         advance(c)
         parse_func_body(c, false)
         emit_op(c, OP_SET_LOCAL, 0, slot as u32)
@@ -1526,7 +1647,7 @@ function parse_local_stmt(c: *Compiler)
     end
 
     // Register locals AFTER evaluating RHS (per Lua scoping rules!)
-    local slots: [16]u8
+    local slots: [16]u16
     for i in 0 ..< (nvars as u64) do
         slots[i] = add_decl(c, names_s[i], names_l[i], DECL_LOCAL, consts[i])
     end
@@ -1722,21 +1843,25 @@ end
 
 function enter_loop(c: *Compiler)
     local fs: *FuncState = cur_fs(c)
-    if fs.loop_depth >= MAX_LOOPS then
-        comp_err(c, RT_STR_ERR_SYNTAX)
+    if not ensure_loops(c, fs.loop_base + fs.loop_depth + 1) then
         return
     end
-    local lp: *LoopInfo = fs_loop_ptr(fs, fs.loop_depth)
+    local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth)
     lp.scope_depth = fs.scope_depth
     lp.base_slot = fs.num_locals
     lp.break_head = -1
     fs.loop_depth += 1
+    c.loops_len = fs.loop_base + fs.loop_depth
 end
 
 function leave_loop(c: *Compiler)
     local fs: *FuncState = cur_fs(c)
+    if fs.loop_depth == 0 then
+        return
+    end
     fs.loop_depth -= 1
-    local lp: *LoopInfo = fs_loop_ptr(fs, fs.loop_depth)
+    c.loops_len = fs.loop_base + fs.loop_depth
+    local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth)
     local target: u32 = fs.proto.code_len
     local cur_b: i32 = lp.break_head
     while cur_b >= 0 do
@@ -1754,7 +1879,7 @@ function parse_break_stmt(c: *Compiler)
         comp_err(c, RT_STR_ERR_BREAK)
         return
     end
-    local lp: *LoopInfo = fs_loop_ptr(fs, fs.loop_depth - 1)
+    local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth - 1)
     if fs.num_locals > lp.base_slot then
         emit_op(c, OP_CLOSE, 0, lp.base_slot)
     end
@@ -1773,6 +1898,7 @@ function parse_while_stmt(c: *Compiler)
     begin_scope(c)
     parse_block(c)
     end_scope(c)
+    fs = cur_fs(c)
     emit_op(c, OP_JMP, 0, (((loop_start as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
     patch_jmp(c, exit_jmp)
     leave_loop(c)
@@ -1789,14 +1915,16 @@ function parse_repeat_stmt(c: *Compiler)
     expect(c, TOK_UNTIL)
     parse_expr(c)
     // Close locals inside repeat before jumping back or exiting!
+    fs = cur_fs(c)
     local depth: u32 = fs.scope_depth
     local popped_locals: u32 = 0
     while fs.num_decls > 0 do
-        local d: *Decl = fs_decl_ptr(fs, fs.num_decls - 1)
+        local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls - 1)
         if (d.scope_depth as u32) < depth then break end
         if d.kind == DECL_LOCAL then popped_locals += 1 end
         fs.num_decls -= 1
     end
+    c.decls_len = fs.decl_base + fs.num_decls
     if popped_locals > 0 then
         fs.num_locals -= popped_locals
         emit_op(c, OP_CLOSE, 0, fs.num_locals)
@@ -1840,6 +1968,7 @@ function parse_for_stmt(c: *Compiler)
         else
             local kv: KVal
             core.kval_set_int((&kv) as *u8, 1)
+            fs = cur_fs(c)
             local ci: u32 = add_const(c, fs, &kv)
             emit_op(c, OP_LOAD_K, 0, ci)
         end
@@ -1847,12 +1976,14 @@ function parse_for_stmt(c: *Compiler)
         expect(c, TOK_DO)
 
         local prep_pc: u32 = emit_op(c, OP_FOR_PREP, base_slot, 0)
+        fs = cur_fs(c)
         local body_pc: u32 = fs.proto.code_len
         enter_loop(c)
         begin_scope(c)
         parse_block(c)
         end_scope(c)
         // Close loop var `i` upvalue per iteration (handled inside OP_FOR_LOOP too)
+        fs = cur_fs(c)
         emit_op(c, OP_FOR_LOOP, base_slot, (((body_pc as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
         patch_jmp(c, prep_pc)
         leave_loop(c)
@@ -1899,6 +2030,7 @@ function parse_for_stmt(c: *Compiler)
     emit_op(c, OP_SET_LOCAL, 0, base_slot)
     expect(c, TOK_DO)
 
+    fs = cur_fs(c)
     local loop_start: u32 = fs.proto.code_len
     emit_op(c, OP_TFOR_CALL, base_slot, nvars)
     local exit_jmp: u32 = emit_jmp(c, OP_JMP)
@@ -1906,6 +2038,7 @@ function parse_for_stmt(c: *Compiler)
     begin_scope(c)
     parse_block(c)
     end_scope(c)
+    fs = cur_fs(c)
     emit_op(c, OP_JMP, 0, (((loop_start as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
     patch_jmp(c, exit_jmp)
     leave_loop(c)
@@ -2195,37 +2328,49 @@ function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
     local prev_gc: u32 = vm.gc_paused
     vm.gc_paused = 1
 
-    local fbuf: *u8 = core.heap_alloc_raw(vm as *u8, (MAX_FUNCS as u64) * (sizeof(FuncState) as u64))
-    if (fbuf as u64) == 0 then
-        vm.gc_paused = prev_gc
-        return nil
-    end
-    comp.funcs = fbuf as *FuncState
-
     // Prime 2-token lookahead
     lex_next(&comp, &comp.cur)
     lex_next(&comp, &comp.nxt)
 
     // Open chunk function (vararg, implicit `global *` at depth 0)
+    local res: *KProto = nil
     local fidx: i32 = open_func(&comp, -1)
-    local fs: *FuncState = get_fs(&comp, fidx)
-    fs.is_vararg = 1
-    fs.proto.flags = PROTO_VARARG
-    add_decl(&comp, 0, 0, DECL_GLOBAL_STAR, 0)
+    if fidx >= 0 then
+        local fs: *FuncState = get_fs(&comp, fidx)
+        fs.is_vararg = 1
+        fs.proto.flags = PROTO_VARARG
+        add_decl(&comp, 0, 0, DECL_GLOBAL_STAR, 0)
 
-    local top_pc: u32 = emit_op(&comp, OP_SET_STACK_TOP, 0, 0)
-    parse_block(&comp)
-    if comp.cur.kind ~= TOK_EOF then
-        comp_err(&comp, RT_STR_ERR_SYNTAX)
+        local top_pc: u32 = emit_op(&comp, OP_SET_STACK_TOP, 0, 0)
+        parse_block(&comp)
+        if comp.cur.kind ~= TOK_EOF then
+            comp_err(&comp, RT_STR_ERR_SYNTAX)
+        end
+        fs = get_fs(&comp, fidx)
+        patch_b(&comp, top_pc, fs.max_locals)
+
+        res = close_func(&comp)
     end
-    patch_b(&comp, top_pc, fs.max_locals)
 
-    local res: *KProto = close_func(&comp)
-
+    // Free any remaining unclosed FuncState upval arrays (on error) and compiler pools
+    if (comp.funcs as u64) ~= 0 then
+        for i in 0 ..< (comp.num_funcs as u64) do
+            local ufs: *FuncState = get_fs(&comp, i as i32)
+            if (ufs.upvals as u64) ~= 0 then
+                core.heap_free_raw(vm as *u8, ufs.upvals as *u8)
+            end
+        end
+        core.heap_free_raw(vm as *u8, comp.funcs as *u8)
+    end
+    if (comp.decls as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.decls as *u8)
+    end
+    if (comp.loops as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.loops as *u8)
+    end
     if (comp.str_buf as u64) ~= 0 then
         core.heap_free_raw(vm as *u8, comp.str_buf)
     end
-    core.heap_free_raw(vm as *u8, fbuf)
     vm.gc_paused = prev_gc
 
     if comp.has_err ~= 0 then

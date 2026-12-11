@@ -1,4 +1,3 @@
--- xfail: issue #1 (MAX_UPVALS=48)
 -- expect: 2485
 
 local u01 = 1  local u02 = 2  local u03 = 3  local u04 = 4  local u05 = 5

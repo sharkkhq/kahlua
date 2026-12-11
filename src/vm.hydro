@@ -899,7 +899,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             for i in 0 ..< (cp.upval_len as u64) do
                 local info: u32 = cp.upval_info[i]
                 local is_loc: u32 = info & 0xFF
-                local uidx: u32 = (info >> 8) & 0xFF
+                local uidx: u32 = (info >> 8) & 0xFFFF
                 if is_loc ~= 0 then
                     local uv: *KUpval = vm_capture_upval(vm, slot(vm, base + uidx))
                     if (uv as u64) == 0 then
