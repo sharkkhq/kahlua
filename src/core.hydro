@@ -306,7 +306,7 @@ function vm_out_byte(vm: *VmState, b: u8)
 end
 
 function vm_out_bytes(vm: *VmState, ptr: *const u8, len: u64)
-    if (vm.out_buf as u64) == 0 or len == 0 then
+    if (vm.out_buf as u64) == 0 or len == 0 or vm.out_len >= vm.out_cap then
         return
     end
     local avail: u64 = vm.out_cap - vm.out_len
@@ -603,14 +603,16 @@ function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if need < 32 then
         need = 32
     end
+    local did_gc: bool = false
     if vm.gc_paused == 0 and (vm.gc_used + need) >= vm.gc_threshold then
         gc_collect(vm)
+        did_gc = true
     end
     local p: *u8 = heap_try_alloc(vm, need)
     if (p as u64) ~= 0 then
         return p
     end
-    if vm.gc_paused == 0 then
+    if vm.gc_paused == 0 and not did_gc then
         gc_collect(vm)
         p = heap_try_alloc(vm, need)
         if (p as u64) ~= 0 then
@@ -621,12 +623,14 @@ function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     return nil
 end
 
-function gc_alloc_obj(vm: *VmState, kind: u8, total_bytes: u64): *GCHdr
+function gc_alloc_obj_hdr(vm: *VmState, kind: u8, total_bytes: u64, zero_bytes: u64): *GCHdr
     local p: *u8 = heap_alloc_raw(vm, total_bytes)
     if (p as u64) == 0 then
         return nil
     end
-    rt.rt_memset(p, 0, total_bytes)
+    if zero_bytes > 0 then
+        rt.rt_memset(p, 0, zero_bytes)
+    end
     local h: *GCHdr = p as *GCHdr
     h.kind = kind
     h.marked = 0
@@ -634,6 +638,10 @@ function gc_alloc_obj(vm: *VmState, kind: u8, total_bytes: u64): *GCHdr
     h.next_gc = vm.gc_all
     vm.gc_all = h
     return h
+end
+
+function gc_alloc_obj(vm: *VmState, kind: u8, total_bytes: u64): *GCHdr
+    return gc_alloc_obj_hdr(vm, kind, total_bytes, total_bytes)
 end
 
 // ---- Strings (Heap + External Zero-Copy) ----
@@ -649,14 +657,18 @@ end
 
 function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
     local total: u64 = 32 + len + 1
-    local h: *GCHdr = gc_alloc_obj(vm, GC_STR, total)
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, total, 32)
     if (h as u64) == 0 then
         return nil
     end
     local s: *KStr = h as *KStr
     local dst: *u8 = ((s as u64) + 32) as *u8
-    if len > 0 and (ptr as u64) ~= 0 then
-        rt.rt_memcpy(dst, ptr, len)
+    if len > 0 then
+        if (ptr as u64) ~= 0 then
+            rt.rt_memcpy(dst, ptr, len)
+        else
+            rt.rt_memset(dst, 0, len)
+        end
     end
     dst[len] = 0
     s.len = len as u32
@@ -666,7 +678,10 @@ function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
 end
 
 function kstr_new_ext(vm: *VmState, ptr: *const u8, len: u64): *KStr
-    local h: *GCHdr = gc_alloc_obj(vm, GC_STR, 32)
+    if (ptr as u64) == 0 and len > 0 then
+        return nil
+    end
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, 32, 32)
     if (h as u64) == 0 then
         return nil
     end
@@ -722,7 +737,7 @@ function kstr_concat(vm: *VmState, a: *KStr, b: *KStr): *KStr
     local alen: u64 = a.len as u64
     local blen: u64 = b.len as u64
     local total: u64 = 32 + alen + blen + 1
-    local h: *GCHdr = gc_alloc_obj(vm, GC_STR, total)
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, total, 32)
     gc_pop_roots(vm, 2)
     if (h as u64) == 0 then
         return nil

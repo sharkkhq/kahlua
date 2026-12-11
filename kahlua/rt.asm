@@ -708,8 +708,15 @@ region text
     align 4
     rt_memcpy:
         do
-            let dst @ abi.arg0, src @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, b @ abi.t1
+            let dst @ abi.arg0, src @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, b @ abi.t1, n8 @ abi.arg3
             i = 0
+            n8 := n
+            n8 &= ~7
+            while i <u n8 do
+                b = mem64[src + i]
+                mem64[dst + i] = b
+                i += 8
+            end
             while i <u n do
                 b = mem8[src + i]
                 mem8[dst + i] = b
@@ -722,8 +729,27 @@ region text
     align 4
     rt_memset:
         do
-            let dst @ abi.arg0, val @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0
+            let dst @ abi.arg0, val @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, w @ abi.t1, n8 @ abi.arg3, t @ abi.arg4
             i = 0
+            n8 := n
+            n8 &= ~7
+            if n8 ~= 0 then
+                w := val
+                w &= 0xFF
+                t := w
+                t <<= 8
+                w |= t
+                t := w
+                t <<= 16
+                w |= t
+                t := w
+                t <<= 32
+                w |= t
+                while i <u n8 do
+                    mem64[dst + i] = w
+                    i += 8
+                end
+            end
             while i <u n do
                 mem8[dst + i] = val
                 i += 1
@@ -735,8 +761,18 @@ region text
     align 4
     rt_memcmp:
         do
-            let a @ abi.arg0, b @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, x @ abi.t1, y @ abi.arg3
+            let a @ abi.arg0, b @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, x @ abi.t1, y @ abi.arg3, n8 @ abi.arg4
             i = 0
+            n8 := n
+            n8 &= ~7
+            while i <u n8 do
+                x = mem64[a + i]
+                y = mem64[b + i]
+                if x ~= y then
+                    break
+                end
+                i += 8
+            end
             while i <u n do
                 x = mem8[a + i]
                 y = mem8[b + i]
