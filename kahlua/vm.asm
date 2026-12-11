@@ -3238,7 +3238,7 @@ vm_run:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u8[16], l35: u64, l36: u64, l37: u64, l38: u64, l39: u8[16], l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u8[16], l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u8[16], e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u8[16], l35: u64, l36: u64, l37: u64, l38: u64, l39: u8[16], l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u8[16], l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u8[16], e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
             .L41:
@@ -3284,19 +3284,19 @@ vm_run:
             a1 := t0
             invoke frame_at
             t0 := r0
-            r_s2 := t0
-            t0 := r_s2
+            r_s1 := t0
+            t0 := r_s1
             t0 = mem64[t0]
             mem64[stack + frame.l3] = t0
             t0 = mem64[stack + frame.l3]
             t0 += 16
             t0 = mem64[t0]
             mem64[stack + frame.l4] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 20
             t0 = mem32[t0]
-            r_s4 := t0
-            t0 := r_s2
+            r_s3 := t0
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
@@ -3308,18 +3308,18 @@ vm_run:
             if t0 >=u t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
+            t0 := r_s3
             a1 := t0
             invoke vm_close_upvals
-            t0 := r_s2
+            t0 := r_s1
             t0 += 24
             t0 = mem32[t0]
             mem64[stack + frame.l6] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 28
             t0 = mem32[t0]
             mem64[stack + frame.l7] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 32
             t0 = mem32[t0]
             mem64[stack + frame.l8] = t0
@@ -3371,7 +3371,7 @@ vm_run:
             t0 += 16
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 <<= 2
@@ -3379,7 +3379,7 @@ vm_run:
             t0 += t1
             t0 = mem32[t0]
             mem64[stack + frame.l9] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = mem32[t0]
@@ -3390,18 +3390,18 @@ vm_run:
             t0 = mem64[stack + frame.l9]
             t1 = 255
             t0 &= t1
-            r_s1 := t0
+            mem64[stack + frame.l10] = t0
             t0 = mem64[stack + frame.l9]
             t0 >>= 8
             t1 = 255
             t0 &= t1
-            r_s3 := t0
+            r_s2 := t0
             t0 = mem64[stack + frame.l9]
             t0 >>= 16
             t1 = 65535
             t0 &= t1
-            mem64[stack + frame.l12] = t0
-            t0 = mem64[stack + frame.l12]
+            r_s4 := t0
+            t0 := r_s4
             t0 = sext32(t0)
             t0 <<= 16
             t0 = sext32(t0)
@@ -3454,14 +3454,61 @@ vm_run:
             goto .L41
             end
             end
-            t0 := r_s1
-            t1 = 0
-            if t0 == t1 then
-            else
-            t0 := r_s1
-            t1 = 1
-            if t0 == t1 then
-            t0 := r_s3
+            t0 = mem64[stack + frame.l10]
+            match t0
+            when 0 goto .L43
+            when 1 goto .L44
+            when 2 goto .L45
+            when 3 goto .L46
+            when 4 goto .L47
+            when 5 goto .L48
+            when 6 goto .L49
+            when 7 goto .L50
+            when 8 goto .L51
+            when 9 goto .L52
+            when 10 goto .L53
+            when 11 goto .L54
+            when 12 goto .L55
+            when 13 goto .L56
+            when 14 goto .L57
+            when 15 goto .L58
+            when 16 goto .L59
+            when 17 goto .L60
+            when 18 goto .L61
+            when 19 goto .L62
+            when 20, 21, 22, 53 goto .L63
+            when 24, 25, 26, 28, 29 goto .L64
+            when 23 goto .L65
+            when 27 goto .L66
+            when 30 goto .L67
+            when 31 goto .L68
+            when 32 goto .L69
+            when 33 goto .L70
+            when 34 goto .L71
+            when 35 goto .L72
+            when 36 goto .L73
+            when 37 goto .L74
+            when 38 goto .L75
+            when 39 goto .L76
+            when 40 goto .L77
+            when 41 goto .L78
+            when 42 goto .L79
+            when 43 goto .L80
+            when 44 goto .L81
+            when 45 goto .L82
+            when 46 goto .L83
+            when 47 goto .L84
+            when 48 goto .L85
+            when 49 goto .L86
+            when 50 goto .L87
+            when 51 goto .L88
+            when 52 goto .L89
+            else goto .L90
+            end
+            .L43:
+            goto .L90
+            .L44:
+            t0 := r_s2
             mem64[stack + frame.l14] = t0
             t0 = mem64[stack + frame.l14]
             t1 = 0
@@ -3508,11 +3555,11 @@ vm_run:
             mem64[stack + frame.l15] = t0
             t0 = mem64[stack + frame.l14]
             mem64[stack + frame.e0] = t0
-            .L43:
+            .L91:
             t0 = mem64[stack + frame.l15]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L45
+                goto .L93
             end
             t0 := r_s0
             a0 := t0
@@ -3532,16 +3579,14 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e1]
             mem32[t1] = t0
-            .L44:
+            .L92:
             t0 = mem64[stack + frame.l15]
             t0 += 1
             mem64[stack + frame.l15] = t0
-            goto .L43
+            goto .L91
+            .L93:
+            goto .L90
             .L45:
-            else
-            t0 := r_s1
-            t1 = 2
-            if t0 == t1 then
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -3576,10 +3621,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 3
-            if t0 == t1 then
+            goto .L90
+            .L46:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -3614,15 +3657,13 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 4
-            if t0 == t1 then
+            goto .L90
+            .L47:
             t0 = mem64[stack + frame.l4]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t1 = 16
             t0 *= t1
             t1 := t0
@@ -3668,14 +3709,12 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 5
-            if t0 == t1 then
+            goto .L90
+            .L48:
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 = mem64[stack + frame.l12]
+            t0 := r_s3
+            t1 := r_s4
             t0 += t1
             t0:32 := t0:32
             a1 := t0
@@ -3721,10 +3760,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 6
-            if t0 == t1 then
+            goto .L90
+            .L49:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -3744,8 +3781,8 @@ vm_run:
             mem64[stack + frame.l22] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 = mem64[stack + frame.l12]
+            t0 := r_s3
+            t1 := r_s4
             t0 += t1
             t0:32 := t0:32
             a1 := t0
@@ -3774,15 +3811,13 @@ vm_run:
             t0 = mem64[t0]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 7
-            if t0 == t1 then
+            goto .L90
+            .L50:
             t0 = mem64[stack + frame.l3]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t0 <<= 3
             t1 = mem64[stack + frame.e0]
             t0 += t1
@@ -3834,10 +3869,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 8
-            if t0 == t1 then
+            goto .L90
+            .L51:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -3850,7 +3883,7 @@ vm_run:
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t0 <<= 3
             t1 = mem64[stack + frame.e0]
             t0 += t1
@@ -3894,27 +3927,23 @@ vm_run:
             t0 = mem64[t0]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 9
-            if t0 == t1 then
+            goto .L90
+            .L52:
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 = mem64[stack + frame.l12]
+            t0 := r_s3
+            t1 := r_s4
             t0 += t1
             t0:32 := t0:32
             a1 := t0
             invoke vm_close_upvals
-            else
-            t0 := r_s1
-            t1 = 10
-            if t0 == t1 then
+            goto .L90
+            .L53:
             t0 = mem64[stack + frame.l4]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t1 = 16
             t0 *= t1
             t1 := t0
@@ -3947,15 +3976,13 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 11
-            if t0 == t1 then
+            goto .L90
+            .L54:
             t0 = mem64[stack + frame.l4]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t1 = 16
             t0 *= t1
             t1 := t0
@@ -4016,15 +4043,13 @@ vm_run:
             r0 := t0
             goto .ret
             end
-            else
-            t0 := r_s1
-            t1 = 12
-            if t0 == t1 then
+            goto .L90
+            .L55:
             t0 = mem64[stack + frame.l4]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t1 = 16
             t0 *= t1
             t1 := t0
@@ -4131,15 +4156,13 @@ vm_run:
             goto .ret
             end
             end
-            else
-            t0 := r_s1
-            t1 = 13
-            if t0 == t1 then
+            goto .L90
+            .L56:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
+            t0 := r_s2
             a1 := t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             a2 := t0
             invoke core.ktable_new
             t0 := r0
@@ -4181,10 +4204,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 14
-            if t0 == t1 then
+            goto .L90
+            .L57:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -4258,10 +4279,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 15
-            if t0 == t1 then
+            goto .L90
+            .L58:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -4399,11 +4418,9 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 16
-            if t0 == t1 then
-            t0 := r_s3
+            goto .L90
+            .L59:
+            t0 := r_s2
             mem64[stack + frame.l44] = t0
             t0 = mem64[stack + frame.l44]
             t1 = 0
@@ -4433,11 +4450,11 @@ vm_run:
             mem64[stack + frame.l47] = t0
             t0 = mem64[stack + frame.l44]
             mem64[stack + frame.e0] = t0
-            .L46:
+            .L94:
             t0 = mem64[stack + frame.l47]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L48
+                goto .L96
             end
             t0 := r_s0
             mem64[stack + frame.e1] = t0
@@ -4445,7 +4462,7 @@ vm_run:
             t0 += 8
             t0 = mem64[t0]
             mem64[stack + frame.e2] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             mem64[stack + frame.e3] = t0
             t0 = mem64[stack + frame.l47]
             t1 := t0
@@ -4495,12 +4512,12 @@ vm_run:
             r0 := t0
             goto .ret
             end
-            .L47:
+            .L95:
             t0 = mem64[stack + frame.l47]
             t0 += 1
             mem64[stack + frame.l47] = t0
-            goto .L46
-            .L48:
+            goto .L94
+            .L96:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -4509,10 +4526,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 17
-            if t0 == t1 then
+            goto .L90
+            .L60:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -4544,7 +4559,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L49
+                goto .L97
             end
             t0 = mem64[stack + frame.l49]
             t0 = mem32[t0]
@@ -4554,7 +4569,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L49:
+            .L97:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l50]
             t0 += 8
@@ -4582,7 +4597,7 @@ vm_run:
             else
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke vm_arith
             t0 := r0
@@ -4610,10 +4625,8 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 18
-            if t0 == t1 then
+            goto .L90
+            .L61:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -4645,7 +4658,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L50
+                goto .L98
             end
             t0 = mem64[stack + frame.l51]
             t0 = mem32[t0]
@@ -4655,7 +4668,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L50:
+            .L98:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l52]
             t0 += 8
@@ -4683,7 +4696,7 @@ vm_run:
             else
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke vm_arith
             t0 := r0
@@ -4711,10 +4724,8 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 19
-            if t0 == t1 then
+            goto .L90
+            .L62:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -4746,7 +4757,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L51
+                goto .L99
             end
             t0 = mem64[stack + frame.l53]
             t0 = mem32[t0]
@@ -4756,7 +4767,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L51:
+            .L99:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l54]
             t0 += 8
@@ -4784,7 +4795,7 @@ vm_run:
             else
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke vm_arith
             t0 := r0
@@ -4812,51 +4823,11 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 20
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            if t0 ~= 0 then
-                goto .L54
-            end
-            t0 := r_s1
-            t1 = 21
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L54:
-            if t0 ~= 0 then
-                goto .L53
-            end
-            t0 := r_s1
-            t1 = 22
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L53:
-            if t0 ~= 0 then
-                goto .L52
-            end
-            t0 := r_s1
-            t1 = 53
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L52:
-            if t0 ~= 0 then
+            goto .L90
+            .L63:
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke vm_arith
             t0 := r0
@@ -4883,62 +4854,11 @@ vm_run:
             goto .ret
             end
             end
-            else
-            t0 := r_s1
-            t1 = 24
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            if t0 ~= 0 then
-                goto .L58
-            end
-            t0 := r_s1
-            t1 = 25
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L58:
-            if t0 ~= 0 then
-                goto .L57
-            end
-            t0 := r_s1
-            t1 = 26
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L57:
-            if t0 ~= 0 then
-                goto .L56
-            end
-            t0 := r_s1
-            t1 = 28
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L56:
-            if t0 ~= 0 then
-                goto .L55
-            end
-            t0 := r_s1
-            t1 = 29
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L55:
-            if t0 ~= 0 then
+            goto .L90
+            .L64:
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke vm_bitwise
             t0 := r0
@@ -4965,10 +4885,8 @@ vm_run:
             goto .ret
             end
             end
-            else
-            t0 := r_s1
-            t1 = 23
-            if t0 == t1 then
+            goto .L90
+            .L65:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5036,10 +4954,8 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 27
-            if t0 == t1 then
+            goto .L90
+            .L66:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5094,10 +5010,8 @@ vm_run:
             a1 := t0
             invoke core.kval_set_int
             end
-            else
-            t0 := r_s1
-            t1 = 30
-            if t0 == t1 then
+            goto .L90
+            .L67:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5129,7 +5043,7 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L60
+                goto .L101
             end
             t0 = mem64[stack + frame.l60]
             t0 = mem32[t0]
@@ -5139,9 +5053,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L60:
+            .L101:
             if t0 ~= 0 then
-                goto .L59
+                goto .L100
             end
             t0 = mem64[stack + frame.l60]
             t0 = mem32[t0]
@@ -5151,7 +5065,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L59:
+            .L100:
             mem64[stack + frame.l61] = t0
             t0 = mem64[stack + frame.l59]
             t0 = mem32[t0]
@@ -5162,7 +5076,7 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L62
+                goto .L103
             end
             t0 = mem64[stack + frame.l59]
             t0 = mem32[t0]
@@ -5172,9 +5086,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L62:
+            .L103:
             if t0 ~= 0 then
-                goto .L61
+                goto .L102
             end
             t0 = mem64[stack + frame.l59]
             t0 = mem32[t0]
@@ -5184,7 +5098,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L61:
+            .L102:
             mem64[stack + frame.l62] = t0
             t0 = mem64[stack + frame.l61]
             if t0 == 0 then
@@ -5193,7 +5107,7 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L63
+                goto .L104
             end
             t0 = mem64[stack + frame.l62]
             if t0 == 0 then
@@ -5201,7 +5115,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L63:
+            .L104:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -5295,10 +5209,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 31
-            if t0 == t1 then
+            goto .L90
+            .L68:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5367,10 +5279,8 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 32
-            if t0 == t1 then
+            goto .L90
+            .L69:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5399,10 +5309,8 @@ vm_run:
             a1 := t0
             invoke core.kval_set_bool
             end
-            else
-            t0 := r_s1
-            t1 = 33
-            if t0 == t1 then
+            goto .L90
+            .L70:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5432,7 +5340,7 @@ vm_run:
             invoke core.kval_eq
             t0 := r0
             mem64[stack + frame.l71] = t0
-            t0 := r_s3
+            t0 := r_s2
             t1 = 0
             if t0 ~= t1 then
             t0 = mem64[stack + frame.l71]
@@ -5465,10 +5373,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 34
-            if t0 == t1 then
+            goto .L90
+            .L71:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5500,7 +5406,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L64
+                goto .L105
             end
             t0 = mem64[stack + frame.l72]
             t0 = mem32[t0]
@@ -5510,11 +5416,11 @@ vm_run:
             else
                 t0 = 0
             end
-            .L64:
+            .L105:
             if t0 ~= 0 then
             t0 = 0
             mem64[stack + frame.l74] = t0
-            t0 := r_s3
+            t0 := r_s2
             t1 = 0
             if t0 ~= t1 then
             t0 = mem64[stack + frame.l72]
@@ -5587,7 +5493,7 @@ vm_run:
             else
             t0 = 0
             mem64[stack + frame.l75] = t0
-            t0 := r_s3
+            t0 := r_s2
             t1 = 0
             if t0 ~= t1 then
             t0 = mem64[stack + frame.l72]
@@ -5661,10 +5567,8 @@ vm_run:
             mem32[t1] = t0
             end
             end
-            else
-            t0 := r_s1
-            t1 = 35
-            if t0 == t1 then
+            goto .L90
+            .L72:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5689,7 +5593,7 @@ vm_run:
             mem64[stack + frame.l77] = t0
             t0 = 0
             mem64[stack + frame.l78] = t0
-            t0 := r_s3
+            t0 := r_s2
             t1 = 0
             if t0 ~= t1 then
             t0 = mem64[stack + frame.l76]
@@ -5750,14 +5654,12 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
+            goto .L90
+            .L73:
             t0 := r_s1
-            t1 = 36
-            if t0 == t1 then
-            t0 := r_s2
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -5767,10 +5669,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 37
-            if t0 == t1 then
+            goto .L90
+            .L74:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -5796,10 +5696,10 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -5810,10 +5710,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 38
-            if t0 == t1 then
+            goto .L90
+            .L75:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -5834,10 +5732,10 @@ vm_run:
             invoke core.kval_truthy
             t0 := r0
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -5848,10 +5746,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 39
-            if t0 == t1 then
+            goto .L90
+            .L76:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5871,10 +5767,10 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -5894,10 +5790,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 40
-            if t0 == t1 then
+            goto .L90
+            .L77:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -5912,10 +5806,10 @@ vm_run:
             invoke core.kval_truthy
             t0 := r0
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -5935,15 +5829,13 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 41
-            if t0 == t1 then
+            goto .L90
+            .L78:
             t0 = mem64[stack + frame.l4]
             t0 += 32
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t0 <<= 3
             t1 = mem64[stack + frame.e0]
             t0 += t1
@@ -5983,11 +5875,11 @@ vm_run:
             t0 += 68
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
-            .L65:
+            .L106:
             t0 = mem64[stack + frame.l81]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L67
+                goto .L108
             end
             t0 = mem64[stack + frame.l79]
             t0 += 40
@@ -6013,7 +5905,7 @@ vm_run:
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
+            t0 := r_s3
             t1 = mem64[stack + frame.l84]
             t0 += t1
             t0:32 := t0:32
@@ -6076,12 +5968,12 @@ vm_run:
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
             end
-            .L66:
+            .L107:
             t0 = mem64[stack + frame.l81]
             t0 += 1
             mem64[stack + frame.l81] = t0
-            goto .L65
-            .L67:
+            goto .L106
+            .L108:
             t0 := r_s0
             a0 := t0
             t0 = 1
@@ -6108,14 +6000,12 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 42
-            if t0 == t1 then
+            goto .L90
+            .L79:
             t0 := r_s0
             t0 += 136
             t0 = mem32[t0]
-            t1 := r_s3
+            t1 := r_s2
             t0 -= t1
             t0:32 := t0:32
             t0 -= 1
@@ -6125,9 +6015,9 @@ vm_run:
             a0 := t0
             t0 = mem64[stack + frame.l86]
             a1 := t0
-            t0 := r_s3
+            t0 := r_s2
             a2 := t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             a3 := t0
             t0 = 0
             a4 := t0
@@ -6147,11 +6037,9 @@ vm_run:
             r0 := t0
             goto .ret
             end
-            else
-            t0 := r_s1
-            t1 = 43
-            if t0 == t1 then
-            t0 := r_s3
+            goto .L90
+            .L80:
+            t0 := r_s2
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             t0 += 148
@@ -6176,7 +6064,7 @@ vm_run:
             a1 := t0
             t0 = mem64[stack + frame.l87]
             a2 := t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             a3 := t0
             t0 = 0
             a4 := t0
@@ -6196,16 +6084,14 @@ vm_run:
             r0 := t0
             goto .ret
             end
-            else
-            t0 := r_s1
-            t1 = 44
-            if t0 == t1 then
-            t0 := r_s3
+            goto .L90
+            .L81:
+            t0 := r_s2
             mem64[stack + frame.l89] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t1 = 0
             if t0 ~= t1 then
-            t0 := r_s3
+            t0 := r_s2
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             t0 += 148
@@ -6225,18 +6111,18 @@ vm_run:
             mem64[stack + frame.l90] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
+            t0 := r_s3
             a1 := t0
             invoke vm_close_upvals
-            t0 := r_s2
+            t0 := r_s1
             t0 += 24
             t0 = mem32[t0]
             mem64[stack + frame.l91] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 28
             t0 = mem32[t0]
             mem64[stack + frame.l92] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 32
             t0 = mem32[t0]
             mem64[stack + frame.l93] = t0
@@ -6263,11 +6149,11 @@ vm_run:
             mem64[stack + frame.l94] = t0
             t0 = mem64[stack + frame.l89]
             mem64[stack + frame.e0] = t0
-            .L68:
+            .L109:
             t0 = mem64[stack + frame.l94]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L70
+                goto .L111
             end
             t0 := r_s0
             a0 := t0
@@ -6301,23 +6187,23 @@ vm_run:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L69:
+            .L110:
             t0 = mem64[stack + frame.l94]
             t0 += 1
             mem64[stack + frame.l94] = t0
-            goto .L68
-            .L70:
+            goto .L109
+            .L111:
             else
             t0 = mem64[stack + frame.l89]
             t0 = sext32(t0)
             t0 -= 1
             t0 = sext32(t0)
             mem64[stack + frame.l95] = t0
-            .L71:
+            .L112:
             t0 = mem64[stack + frame.l95]
             t1 = 0
             if t0 <s t1 then
-                goto .L72
+                goto .L113
             end
             t0 := r_s0
             a0 := t0
@@ -6355,8 +6241,8 @@ vm_run:
             t0 -= 1
             t0 = sext32(t0)
             mem64[stack + frame.l95] = t0
-            goto .L71
-            .L72:
+            goto .L112
+            .L113:
             end
             end
             t0 := r_s0
@@ -6386,11 +6272,11 @@ vm_run:
             mem64[stack + frame.l96] = t0
             t0 = mem64[stack + frame.l89]
             mem64[stack + frame.e0] = t0
-            .L73:
+            .L114:
             t0 = mem64[stack + frame.l96]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L75
+                goto .L116
             end
             t0 := r_s0
             a0 := t0
@@ -6422,12 +6308,12 @@ vm_run:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L74:
+            .L115:
             t0 = mem64[stack + frame.l96]
             t0 += 1
             mem64[stack + frame.l96] = t0
-            goto .L73
-            .L75:
+            goto .L114
+            .L116:
             t0 := r_s0
             a0 := t0
             t0 = mem64[stack + frame.l91]
@@ -6438,13 +6324,11 @@ vm_run:
             a3 := t0
             invoke adjust_results
             end
-            else
-            t0 := r_s1
-            t1 = 45
-            if t0 == t1 then
+            goto .L90
+            .L82:
             t0 = 0
             mem64[stack + frame.l97] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 8
             t0 = mem64[t0]
             t1 = 0
@@ -6456,7 +6340,7 @@ vm_run:
             invoke core.kstr_new_rt
             t0 := r0
             mem64[stack + frame.l98] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 8
             t0 = mem64[t0]
             a0 := t0
@@ -6472,7 +6356,7 @@ vm_run:
             mem64[stack + frame.l101] = r1
             t0 = mem64[stack + frame.l101]
             if t0 == 0 then
-                goto .L76
+                goto .L117
             end
             t0 = mem64[stack + frame.l100]
             t1 = 0
@@ -6481,13 +6365,13 @@ vm_run:
             else
                 t0 = 0
             end
-            .L76:
+            .L117:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l100]
             mem64[stack + frame.l97] = t0
             end
             end
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             mem64[stack + frame.l102] = t0
             t0 = 0
             mem64[stack + frame.l103] = t0
@@ -6571,11 +6455,11 @@ vm_run:
             mem64[stack + frame.l104] = t0
             t0 = mem64[stack + frame.l103]
             mem64[stack + frame.e0] = t0
-            .L77:
+            .L118:
             t0 = mem64[stack + frame.l104]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L79
+                goto .L120
             end
             t0 := r_s0
             t0 += 120
@@ -6610,9 +6494,9 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L80
+                goto .L121
             end
-            t0 := r_s2
+            t0 := r_s1
             t0 += 8
             t0 = mem64[t0]
             t1 = 0
@@ -6621,9 +6505,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L80:
+            .L121:
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 8
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
@@ -6662,12 +6546,12 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e1]
             mem32[t1] = t0
-            .L78:
+            .L119:
             t0 = mem64[stack + frame.l104]
             t0 += 1
             mem64[stack + frame.l104] = t0
-            goto .L77
-            .L79:
+            goto .L118
+            .L120:
             t0 = mem64[stack + frame.l102]
             t1 = 65535
             if t0 == t1 then
@@ -6678,11 +6562,9 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 46
-            if t0 == t1 then
-            t0 = mem64[stack + frame.l12]
+            goto .L90
+            .L83:
+            t0 := r_s4
             mem64[stack + frame.l105] = t0
             t0 = mem64[stack + frame.l105]
             t1 = 0
@@ -6699,10 +6581,8 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 47
-            if t0 == t1 then
+            goto .L90
+            .L84:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -6733,12 +6613,10 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 48
-            if t0 == t1 then
-            t0 := r_s4
-            t1 = mem64[stack + frame.l12]
+            goto .L90
+            .L85:
+            t0 := r_s3
+            t1 := r_s4
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l106] = t0
@@ -6774,13 +6652,13 @@ vm_run:
             end
             goto .L41
             end
-            .L81:
+            .L122:
             t0 := r_s0
             t0 += 136
             t0 = mem32[t0]
             t1 = mem64[stack + frame.l106]
             if t0 >=u t1 then
-                goto .L82
+                goto .L123
             end
             t0 := r_s0
             a0 := t0
@@ -6800,22 +6678,20 @@ vm_run:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            goto .L81
-            .L82:
+            goto .L122
+            .L123:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l106]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            else
-            t0 := r_s1
-            t1 = 49
-            if t0 == t1 then
+            goto .L90
+            .L86:
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             a1 := t0
@@ -6824,8 +6700,8 @@ vm_run:
             mem64[stack + frame.l107] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 1
@@ -6836,8 +6712,8 @@ vm_run:
             mem64[stack + frame.l108] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 2
@@ -6848,8 +6724,8 @@ vm_run:
             mem64[stack + frame.l109] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
@@ -6867,7 +6743,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L84
+                goto .L125
             end
             t0 = mem64[stack + frame.l108]
             t0 = mem32[t0]
@@ -6877,9 +6753,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L84:
+            .L125:
             if t0 == 0 then
-                goto .L83
+                goto .L124
             end
             t0 = mem64[stack + frame.l109]
             t0 = mem32[t0]
@@ -6889,7 +6765,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L83:
+            .L124:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l107]
             t0 += 8
@@ -6938,7 +6814,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L86
+                goto .L127
             end
             t0 = mem64[stack + frame.l111]
             t1 = mem64[stack + frame.l112]
@@ -6947,9 +6823,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L86:
+            .L127:
             if t0 ~= 0 then
-                goto .L85
+                goto .L126
             end
             t0 = mem64[stack + frame.l113]
             t1 = 0
@@ -6959,7 +6835,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L87
+                goto .L128
             end
             t0 = mem64[stack + frame.l111]
             t1 = mem64[stack + frame.l112]
@@ -6968,13 +6844,13 @@ vm_run:
             else
                 t0 = 0
             end
-            .L87:
-            .L85:
+            .L128:
+            .L126:
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -7015,7 +6891,7 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L90
+                goto .L131
             end
             t0 = mem64[stack + frame.l117]
             if t0 == 0 then
@@ -7023,9 +6899,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L90:
+            .L131:
             if t0 ~= 0 then
-                goto .L89
+                goto .L130
             end
             t0 = mem64[stack + frame.l119]
             if t0 == 0 then
@@ -7033,9 +6909,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L89:
+            .L130:
             if t0 ~= 0 then
-                goto .L88
+                goto .L129
             end
             t0 = mem64[stack + frame.l118]
             a0 := t0
@@ -7049,7 +6925,7 @@ vm_run:
             else
                 t0 = 0
             end
-            .L88:
+            .L129:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -7112,7 +6988,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L93
+                goto .L134
             end
             t0 = mem64[stack + frame.l121]
             t1 = 0
@@ -7121,9 +6997,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L93:
+            .L134:
             if t0 ~= 0 then
-                goto .L92
+                goto .L133
             end
             t0 = mem64[stack + frame.l120]
             t1 = 0
@@ -7133,7 +7009,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L94
+                goto .L135
             end
             t0 = mem64[stack + frame.l121]
             t1 = 0
@@ -7142,10 +7018,10 @@ vm_run:
             else
                 t0 = 0
             end
-            .L94:
-            .L92:
+            .L135:
+            .L133:
             if t0 ~= 0 then
-                goto .L91
+                goto .L132
             end
             t0 = mem64[stack + frame.l121]
             t1 = 2
@@ -7154,12 +7030,12 @@ vm_run:
             else
                 t0 = 0
             end
-            .L91:
+            .L132:
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -7178,14 +7054,12 @@ vm_run:
             end
             end
             end
-            else
-            t0 := r_s1
-            t1 = 50
-            if t0 == t1 then
+            goto .L90
+            .L87:
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
@@ -7194,8 +7068,8 @@ vm_run:
             invoke vm_close_upvals
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             a1 := t0
@@ -7204,8 +7078,8 @@ vm_run:
             mem64[stack + frame.l122] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 1
@@ -7216,8 +7090,8 @@ vm_run:
             mem64[stack + frame.l123] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 2
@@ -7228,8 +7102,8 @@ vm_run:
             mem64[stack + frame.l124] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
@@ -7320,10 +7194,10 @@ vm_run:
             t0 = mem64[stack + frame.l130]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -7372,7 +7246,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L96
+                goto .L137
             end
             t0 = mem64[stack + frame.l133]
             mem64[stack + frame.e0] = t0
@@ -7386,7 +7260,7 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L97
+                goto .L138
             end
             t0 = mem64[stack + frame.l133]
             t1 = 0
@@ -7395,10 +7269,10 @@ vm_run:
             else
                 t0 = 0
             end
-            .L97:
-            .L96:
+            .L138:
+            .L137:
             if t0 ~= 0 then
-                goto .L95
+                goto .L136
             end
             t0 = mem64[stack + frame.l132]
             t1 = 0
@@ -7408,7 +7282,7 @@ vm_run:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L98
+                goto .L139
             end
             t0 = mem64[stack + frame.l133]
             t1 = 1
@@ -7418,7 +7292,7 @@ vm_run:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L99
+                goto .L140
             end
             t0 = mem64[stack + frame.l133]
             t1 = 0
@@ -7427,9 +7301,9 @@ vm_run:
             else
                 t0 = 0
             end
-            .L99:
-            .L98:
-            .L95:
+            .L140:
+            .L139:
+            .L136:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l122]
             a0 := t0
@@ -7441,10 +7315,10 @@ vm_run:
             t0 = mem64[stack + frame.l131]
             a1 := t0
             invoke core.kval_set_float
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s1
             t0 += 16
             t0 = mem32[t0]
             t0 = sext32(t0)
@@ -7456,14 +7330,12 @@ vm_run:
             mem32[t1] = t0
             end
             end
-            else
-            t0 := r_s1
-            t1 = 51
-            if t0 == t1 then
+            goto .L90
+            .L88:
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
@@ -7483,8 +7355,8 @@ vm_run:
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             a1 := t0
@@ -7504,8 +7376,8 @@ vm_run:
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 1
@@ -7527,8 +7399,8 @@ vm_run:
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 2
@@ -7557,7 +7429,7 @@ vm_run:
             a1 := t0
             t0 = 2
             a2 := t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             a3 := t0
             t0 = 0
             a4 := t0
@@ -7606,13 +7478,13 @@ vm_run:
             end
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
             t0:32 := t0:32
-            t1 = mem64[stack + frame.l12]
+            t1 := r_s4
             t0 += t1
             t0:32 := t0:32
             a1 := t0
@@ -7644,18 +7516,18 @@ vm_run:
             end
             t0 = 0
             mem64[stack + frame.l136] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L100:
+            .L141:
             t0 = mem64[stack + frame.l136]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L102
+                goto .L143
             end
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
@@ -7687,12 +7559,12 @@ vm_run:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L101:
+            .L142:
             t0 = mem64[stack + frame.l136]
             t0 += 1
             mem64[stack + frame.l136] = t0
-            goto .L100
-            .L102:
+            goto .L141
+            .L143:
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -7701,8 +7573,8 @@ vm_run:
             mem32[t1] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 3
@@ -7717,8 +7589,8 @@ vm_run:
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
-            t1 := r_s3
+            t0 := r_s3
+            t1 := r_s2
             t0 += t1
             t0:32 := t0:32
             t0 += 2
@@ -7749,10 +7621,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            else
-            t0 := r_s1
-            t1 = 52
-            if t0 == t1 then
+            goto .L90
+            .L89:
             t0 := r_s0
             a0 := t0
             t0 := r_s0
@@ -7796,7 +7666,7 @@ vm_run:
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
+            t0 := r_s4
             t1 = 16
             t0 *= t1
             t1 := t0
@@ -7839,53 +7709,8 @@ vm_run:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
+            goto .L90
+            .L90:
             goto .L41
             .L42:
             t0 = 0
@@ -8421,5 +8246,5 @@ end
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=cc4df4bdc77ecc1cf76004902101f8a92d2234593f8bad7a0514fff5b769f7da
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=6a27617d4579dd4f9a6b369fe02d76016862d0a774f76136dd7e4182a37884ff
 // @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=2367211e8d647b4f5412cd9d386b7b215659dfebb934fc831e9bac947576b9e4
-// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=65c938748822263a7fc5eeaaf1e80063d9a7987b4529d408879d6033e8be1e06
+// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=0d5dc75628fa096bdf28a513ec0eb3a3b45706a026fdf19cb9817878eb8bac09
 // @hydro-provenance-end
