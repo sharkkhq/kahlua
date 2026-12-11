@@ -80,6 +80,8 @@ const RT_STR_MAX:        u32 = 32
 const RT_STR_FLOOR:      u32 = 33
 const RT_STR_CEIL:       u32 = 34
 const RT_STR_ENV:        u32 = 36
+const ERR_FUEL:          u32 = 3
+const ERR_OOM:           u32 = 4
 const RT_STR_ERR_ASSERT: u32 = 52
 const RT_STR_ERR_BADARG: u32 = 53
 
@@ -616,60 +618,102 @@ function nat_table_concat(vm: *VmState, base: u32, nargs: u32): i64
         end
     end
 
-    local acc: *u8 = core.kstr_new(vm as *u8, nil, 0)
-    if (acc as u64) == 0 then return -1 end
-    core.gc_push_root(vm as *u8, acc)
+    // Fuel-metered, root-safe O(N) 2-pass table.concat!
     if (sep as u64) ~= 0 then
         core.gc_push_root(vm as *u8, sep as *u8)
     end
+    if lo > hi then
+        local empty: *u8 = core.kstr_new(vm as *u8, nil, 0)
+        if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
+        if (empty as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+        core.kval_set_str(slot_ptr(vm, base) as *u8, empty)
+        return 1
+    end
 
+    // Pass 1: validate elements, charge fuel, and sum total output bytes
+    local total_len: u64 = 0
+    local sep_len: u64 = 0
+    if (sep as u64) ~= 0 then sep_len = sep.len as u64 end
     local i: i64 = lo
     local item: KVal
     while i <= hi do
-        if i > lo and (sep as u64) ~= 0 and sep.len > 0 then
-            acc = core.kstr_concat(vm as *u8, acc, sep as *u8)
-            if (acc as u64) == 0 then
+        if vm.fuel == 0 then
+            if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
+            vm.err_kind = ERR_FUEL
+            return -1
+        end
+        vm.fuel -= 1
+        if i > lo then total_len += sep_len end
+        core.ktable_get_int(tbl, i, (&item) as *u8)
+        if item.tag == KVAL_STR then
+            local ks: *KStr = item.data as *KStr
+            total_len += ks.len as u64
+        elseif item.tag == KVAL_INT or item.tag == KVAL_FLOAT then
+            local is: *KStr = core.kval_tostring(vm as *u8, (&item) as *u8) as *KStr
+            if (is as u64) == 0 then
                 if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
-                core.gc_pop_roots(vm as *u8, 1)
+                vm.err_kind = ERR_OOM
                 return -1
             end
-            local acc_idx0: u32 = vm.gc_root_top - 1
-            if (sep as u64) ~= 0 then
-                acc_idx0 = vm.gc_root_top - 2
-            end
-            vm.gc_roots[acc_idx0 as u64] = acc as u64
-        end
-        core.ktable_get_int(tbl, i, (&item) as *u8)
-        if item.tag ~= KVAL_STR and item.tag ~= KVAL_INT and item.tag ~= KVAL_FLOAT then
+            total_len += is.len as u64
+        else
             if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
-            core.gc_pop_roots(vm as *u8, 1)
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
-        local is: *u8 = core.kval_tostring(vm as *u8, (&item) as *u8)
-        if (is as u64) == 0 then
-            if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
-            core.gc_pop_roots(vm as *u8, 1)
-            return -1
-        end
-        acc = core.kstr_concat(vm as *u8, acc, is)
-        if (acc as u64) == 0 then
-            if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
-            core.gc_pop_roots(vm as *u8, 1)
-            return -1
-        end
-        local acc_idx: u32 = vm.gc_root_top - 1
-        if (sep as u64) ~= 0 then
-            acc_idx = vm.gc_root_top - 2
-        end
-        vm.gc_roots[acc_idx as u64] = acc as u64
         i += 1
     end
 
+    // Allocate single result string and fill in Pass 2
+    local out_s: *KStr = core.kstr_new(vm as *u8, nil, total_len) as *KStr
+    if (out_s as u64) == 0 then
+        if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    core.gc_push_root(vm as *u8, out_s as *u8)
+    local dst_base: u64 = out_s.ptr as u64
+    local off: u64 = 0
+    i = lo
+    while i <= hi do
+        if i > lo and sep_len > 0 then
+            rt.rt_memcpy((dst_base + off) as *u8, sep.ptr, sep_len)
+            off += sep_len
+        end
+        core.ktable_get_int(tbl, i, (&item) as *u8)
+        if item.tag == KVAL_STR then
+            local ks: *KStr = item.data as *KStr
+            if ks.len > 0 then
+                rt.rt_memcpy((dst_base + off) as *u8, ks.ptr, ks.len as u64)
+                off += ks.len as u64
+            end
+        else
+            local is: *KStr = core.kval_tostring(vm as *u8, (&item) as *u8) as *KStr
+            if (is as u64) == 0 then
+                core.gc_pop_roots(vm as *u8, 1)
+                if (sep as u64) ~= 0 then core.gc_pop_roots(vm as *u8, 1) end
+                vm.err_kind = ERR_OOM
+                return -1
+            end
+            if is.len > 0 then
+                rt.rt_memcpy((dst_base + off) as *u8, is.ptr, is.len as u64)
+                off += is.len as u64
+            end
+        end
+        i += 1
+    end
+    // Recompute FNV-1a hash of the filled result string
+    local h: u32 = 2166136261
+    local p: *const u8 = out_s.ptr
+    for k in 0 ..< total_len do
+        h = h ^ (p[k] as u32)
+        h = h * 16777619
+    end
+    out_s.hash = h
+    core.gc_pop_roots(vm as *u8, 1)
     if (sep as u64) ~= 0 then
         core.gc_pop_roots(vm as *u8, 1)
     end
-    core.gc_pop_roots(vm as *u8, 1)
-    core.kval_set_str(slot_ptr(vm, base) as *u8, acc)
+    core.kval_set_str(slot_ptr(vm, base) as *u8, out_s as *u8)
     return 1
 end
 

@@ -429,8 +429,32 @@ function vm_do_call(vm: *VmState, call_slot: u32, nargs: u32, ret_want: u32, is_
                 end
                 return vm_handle_error(vm)
             end
-            // Dispatch callee at call_slot + 1 with nargs - 1 under is_pcall = 1!
-            return vm_do_call(vm, call_slot + 1, nargs - 1, ret_want, 1, call_slot)
+            if is_pcall == 0 then
+                // Fast path: non-nested pcall
+                return vm_do_call(vm, call_slot + 1, nargs - 1, ret_want, 1, call_slot)
+            end
+            // Nested pcall(pcall, fn, ...): run inner pcall to completion, then wrap with outer `true`!
+            local saved_fc: u32 = vm.frame_count
+            if not vm_do_call(vm, call_slot + 1, nargs - 1, MULTRET, 1, call_slot) then
+                return false
+            end
+            if vm.frame_count > saved_fc then
+                if vm_run(vm, saved_fc) ~= 0 then
+                    return false
+                end
+            end
+            local inner_nret: u32 = vm.last_nret
+            if not vm_ensure_stack(vm, pcall_slot + inner_nret + 2) then
+                return false
+            end
+            local ri: i32 = (inner_nret as i32) - 1
+            while ri >= 0 do
+                core.kval_copy(slot(vm, pcall_slot + 1 + (ri as u32)) as *u8, slot(vm, call_slot + (ri as u32)) as *u8)
+                ri -= 1
+            end
+            core.kval_set_bool(slot(vm, pcall_slot) as *u8, 1)
+            adjust_results(vm, pcall_slot, inner_nret + 1, ret_want)
+            return true
         end
 
         // Regular native call
@@ -665,30 +689,20 @@ function vm_bitwise(vm: *VmState, op: u32): bool
     elseif op == OP_BOR then res = ua | ub
     elseif op == OP_BXOR then res = ua ^ ub
     elseif op == OP_SHL then
-        if b < 0 then
-            local sh: u64 = (0 - b) as u64
-            if sh >= 64 then res = 0 else res = ua >> (sh & 63) end
-        elseif (b as u64) >= 64 then res = 0
+        if b <= -64 or b >= 64 then
+            res = 0
+        elseif b < 0 then
+            res = ua >> ((0 - b) as u64)
         else
-            // Constant shift workaround if Hydro restricts dynamic shift: loop 1-bit shifts!
-            res = ua
-            local k: i64 = 0
-            while k < b do res = res << 1; k += 1 end
+            res = ua << (b as u64)
         end
     elseif op == OP_SHR then
-        if b < 0 then
-            local sh: i64 = 0 - b
-            if sh >= 64 then res = 0
-            else
-                res = ua
-                local k: i64 = 0
-                while k < sh do res = res << 1; k += 1 end
-            end
-        elseif (b as u64) >= 64 then res = 0
+        if b <= -64 or b >= 64 then
+            res = 0
+        elseif b < 0 then
+            res = ua << ((0 - b) as u64)
         else
-            res = ua
-            local k: i64 = 0
-            while k < b do res = res >> 1; k += 1 end
+            res = ua >> (b as u64)
         end
     end
     core.kval_set_int(lhs as *u8, res as i64)
@@ -1147,7 +1161,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 local fi, ok1 = core.kval_to_f64(init_v as *u8)
                 local fl, ok2 = core.kval_to_f64(lim_v as *u8)
                 local fs, ok3 = core.kval_to_f64(step_v as *u8)
-                if (not ok1) or (not ok2) or (not ok3) then
+                if (not ok1) or (not ok2) or (not ok3) or rt.rt_f64_cmp(fs, 0) == 0 then
                     vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
                     if not vm_handle_error(vm) then return -1 end
                 else
@@ -1171,12 +1185,24 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             local step_v: *KVal = slot(vm, base + a + 2)
             local var_v: *KVal = slot(vm, base + a + 3)
             if init_v.tag == KVAL_INT then
-                local iv: i64 = (init_v.data as i64) + (step_v.data as i64)
+                local iv: i64 = init_v.data as i64
                 local lv: i64 = lim_v.data as i64
                 local sv: i64 = step_v.data as i64
-                if (sv > 0 and iv <= lv) or (sv < 0 and iv >= lv) then
-                    core.kval_set_int(init_v as *u8, iv)
-                    core.kval_set_int(var_v as *u8, iv)
+                // Overflow-free signed integer loop step check (Lua 5.5)
+                local cont: bool = false
+                if sv > 0 then
+                    if ((lv as u64) - (iv as u64)) >= (sv as u64) then
+                        cont = true
+                    end
+                else
+                    if ((iv as u64) - (lv as u64)) >= ((0 - sv) as u64) then
+                        cont = true
+                    end
+                end
+                if cont then
+                    local next_iv: i64 = iv + sv
+                    core.kval_set_int(init_v as *u8, next_iv)
+                    core.kval_set_int(var_v as *u8, next_iv)
                     fr.pc = ((fr.pc as i32) + b_i16) as u32
                 end
             else
@@ -1208,7 +1234,15 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                     return -1
                 end
             end
+            // If an outer pcall caught an error thrown by the iterator, frame_count unwound < saved_fc!
+            if vm.frame_count < saved_fc then
+                continue
+            end
             // Copy b_u16 results from call_s.. into base+a+3..
+            if not vm_ensure_stack(vm, base + a + 3 + b_u16) then
+                if not vm_handle_error(vm) then return -1 end
+                continue
+            end
             for i in 0 ..< (b_u16 as u64) do
                 core.kval_copy(slot(vm, base + a + 3 + (i as u32)) as *u8, slot(vm, call_s + (i as u32)) as *u8)
             end
@@ -1216,8 +1250,8 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             local first_v: *KVal = slot(vm, base + a + 3)
             if first_v.tag ~= KVAL_NIL then
                 core.kval_copy(slot(vm, base + a + 2) as *u8, first_v as *u8)
-                // Skip the following exit OP_JMP!
-                fr.pc += 1
+                // Skip the following exit OP_JMP! (re-fetch fr in case vm.frames grew)
+                frame_at(vm, vm.frame_count - 1).pc += 1
             end
         elseif op == OP_SELF then
             local obj: *KVal = slot(vm, vm.stack_top - 1)
