@@ -1,7 +1,7 @@
-// kahlua/kahlua_std.hydro — Kahlua Built-in Standard Library (Integer native_id Dispatch)
+// src/std.hydro — Kahlua Built-in Standard Library (Integer native_id Dispatch)
 
-import "kahlua/kahlua_rt.asm" as rt
-import "kahlua/kahlua_core.asm" as core
+import "kahlua/rt.asm" as rt
+import "kahlua/core.asm" as core
 
 // ---- KVal Tags ----
 const KVAL_NIL:     u32 = 0

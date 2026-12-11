@@ -1,10 +1,10 @@
-// kahlua/kahlua_comp.hydro — Kahlua Lua 5.5 Lexer & Single-Pass Bytecode Compiler
+// src/comp.hydro — Kahlua Lua 5.5 Lexer & Single-Pass Bytecode Compiler
 // Implements PUC Lua 5.5: contextual `global` declarations + lexical scoping + `<const>`,
 // read-only `for`-loop control variables with per-iteration upvalue closing,
 // named vararg tables `function f(a, ...args)`, multi-assign/multi-return, closures/upvalues.
 
-import "kahlua/kahlua_rt.asm" as rt
-import "kahlua/kahlua_core.asm" as core
+import "kahlua/rt.asm" as rt
+import "kahlua/core.asm" as core
 
 // ---- KVal Tags ----
 const KVAL_NIL:     u32 = 0

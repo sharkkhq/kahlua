@@ -1,10 +1,6 @@
-// tests/gex_smoke.asm — Dual-Arch GEX1 Smoke Binary importing kahlua/kahlua_lib.asm
+// tests/exe_smoke.asm — Dual-Arch EXE1 Smoke Binary importing kahlua/lib.asm
 
-import "kahlua/kahlua_lib.asm" as kahlua
-
-if_arch x86
-    bits 64
-end
+import "kahlua/lib.asm" as kahlua
 
 export _start
 

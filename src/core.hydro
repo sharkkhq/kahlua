@@ -1,6 +1,6 @@
-// kahlua/kahlua_core.hydro — Kahlua Core Types, Mark-Sweep GC, Strings, Tables & Value Ops
+// src/core.hydro — Kahlua Core Types, Mark-Sweep GC, Strings, Tables & Value Ops
 
-import "kahlua/kahlua_rt.asm" as rt
+import "kahlua/rt.asm" as rt
 
 // ---- KVal Tags ----
 const KVAL_NIL:     u32 = 0
