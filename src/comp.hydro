@@ -392,7 +392,7 @@ region text
 
 // ---- Compiler Error Helpers ----
 
-function comp_err(c: *Compiler, str_id: u32)
+function comp_err_line(c: *Compiler, str_id: u32, line: u32)
     if c.has_err ~= 0 then
         return
     end
@@ -412,7 +412,8 @@ function comp_err(c: *Compiler, str_id: u32)
     buf[3] = 101 // 'e'
     buf[4] = 32  // ' '
     n = 5
-    local ln: u64 = c.cur.line as u64
+    local ln: u64 = line as u64
+    if ln == 0 then ln = c.cur.line as u64 end
     if ln == 0 then ln = c.line as u64 end
     if ln == 0 then ln = 1 end
     local digits: [16]u8
@@ -446,6 +447,10 @@ function comp_err(c: *Compiler, str_id: u32)
     if (s as u64) ~= 0 then
         core.kval_set_str(ev, s)
     end
+end
+
+function comp_err(c: *Compiler, str_id: u32)
+    comp_err_line(c, str_id, c.cur.line)
 end
 
 function get_fs(c: *Compiler, idx: i32): *FuncState
@@ -1956,20 +1961,16 @@ function parse_subexpr(c: *Compiler, min_prec: u32): bool
             c.last_expr_ty = TY_BOOL
         else
             parse_subexpr(c, rp + 1)
-            if op == TOK_PLUS then
-                emit_op(c, OP_ADD, 0, 0)
-                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
-            elseif op == TOK_MINUS then
-                emit_op(c, OP_SUB, 0, 0)
-                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
-            elseif op == TOK_STAR then
-                emit_op(c, OP_MUL, 0, 0)
-                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
+            if op == TOK_PLUS or op == TOK_MINUS or op == TOK_STAR or op == TOK_MOD then
+                if op == TOK_PLUS then emit_op(c, OP_ADD, 0, 0)
+                elseif op == TOK_MINUS then emit_op(c, OP_SUB, 0, 0)
+                elseif op == TOK_STAR then emit_op(c, OP_MUL, 0, 0)
+                else emit_op(c, OP_MOD, 0, 0) end
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
+                elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
+                else c.last_expr_ty = TY_NUMBER end
             elseif op == TOK_SLASH then emit_op(c, OP_DIV, 0, 0); c.last_expr_ty = TY_FLOAT
             elseif op == TOK_IDIV then emit_op(c, OP_IDIV, 0, 0); c.last_expr_ty = TY_NUMBER
-            elseif op == TOK_MOD then
-                emit_op(c, OP_MOD, 0, 0)
-                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
             elseif op == TOK_CARET then emit_op(c, OP_POW, 0, 0); c.last_expr_ty = TY_FLOAT
             elseif op == TOK_CONCAT then emit_op(c, OP_CONCAT, 0, 0); c.last_expr_ty = TY_STRING
             elseif op == TOK_AMP then emit_op(c, OP_BAND, 0, 0); c.last_expr_ty = TY_INT
@@ -2066,12 +2067,13 @@ function parse_local_stmt(c: *Compiler)
     end
 
     if c.cur.kind == TOK_EQ then
+        local eq_line: u32 = c.cur.line
         advance(c)
         parse_expr_list_adjusted(c, nvars)
         if nvars == 1 then
             local v0: *VarItem = var_item_ptr(c, vbase)
             if not ty_compat(c.last_expr_ty, v0.ty) then
-                comp_err(c, RT_STR_ERR_TYPE)
+                comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
             end
         end
     else
@@ -2156,13 +2158,14 @@ function parse_global_stmt(c: *Compiler)
 
     local has_init: bool = false
     if c.cur.kind == TOK_EQ then
+        local eq_line: u32 = c.cur.line
         has_init = true
         advance(c)
         parse_expr_list_adjusted(c, nvars)
         if nvars == 1 then
             local v0: *VarItem = var_item_ptr(c, vbase)
             if not ty_compat(c.last_expr_ty, v0.ty) then
-                comp_err(c, RT_STR_ERR_TYPE)
+                comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
             end
         end
     end
@@ -2497,12 +2500,13 @@ function parse_for_stmt(c: *Compiler)
 end
 
 function parse_return_stmt(c: *Compiler)
+    local ret_line: u32 = c.cur.line
     advance(c) // 'return'
     if is_block_end(c.cur.kind) or c.cur.kind == TOK_SEMI then
         if c.cur.kind == TOK_SEMI then advance(c) end
         local rty: u16 = cur_fs(c).ret_ty
         if not ty_compat(TY_NIL, rty) then
-            comp_err(c, RT_STR_ERR_TYPE)
+            comp_err_line(c, RT_STR_ERR_TYPE, ret_line)
         end
         emit_op(c, OP_RETURN, 0, 0)
         return
@@ -2530,7 +2534,7 @@ function parse_return_stmt(c: *Compiler)
     end
     local rty: u16 = cur_fs(c).ret_ty
     if not ty_compat(first_ty, rty) then
-        comp_err(c, RT_STR_ERR_TYPE)
+        comp_err_line(c, RT_STR_ERR_TYPE, ret_line)
     end
     if c.cur.kind == TOK_SEMI then advance(c) end
     if is_mr then
@@ -2716,12 +2720,13 @@ function parse_expr_or_assign_stmt(c: *Compiler)
         nt += 1
     end
 
+    local eq_line: u32 = c.cur.line
     expect(c, TOK_EQ)
     parse_expr_list_adjusted(c, nt)
     if nt == 1 then
         local t0: *LhsTarget = lhs_item_ptr(c, lbase)
         if not ty_compat(c.last_expr_ty, t0.ty) then
-            comp_err(c, RT_STR_ERR_TYPE)
+            comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
         end
     end
 

@@ -6,7 +6,7 @@ BUILD_DIR ?= build
 
 QEMU_A64  ?= qemu-aarch64
 
-.PHONY: all hydro cli test test-host test-cases test-arm64 exe gex check clean
+.PHONY: all hydro cli test test-host test-cases test-arm64 bench exe gex check clean
 
 all: check test exe
 
@@ -56,6 +56,12 @@ test-arm64: $(BUILD_DIR)/kahlua_cli_arm64
 	python3 tests/run_cases.py tests/cases $(QEMU_A64) ./$(BUILD_DIR)/kahlua_cli_arm64
 
 test: test-host test-cases test-arm64
+
+# Compile-time Tier 1 typing benchmark (RDTSC cycles/compile & cycles/byte)
+bench: | $(BUILD_DIR)
+	$(SAPPHIRE) build --target sysv_x64 -o $(BUILD_DIR)/kahlua_bench_comp tests/bench_comp.asm
+	@chmod +x $(BUILD_DIR)/kahlua_bench_comp
+	./$(BUILD_DIR)/kahlua_bench_comp
 
 # Dual-arch (x86_64 + aarch64) freestanding EXE1 smoke builds
 exe: | $(BUILD_DIR)
