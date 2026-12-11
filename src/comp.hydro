@@ -154,6 +154,20 @@ const TOK_COMMA:    u32 = 68
 const TOK_DOT:      u32 = 69
 const TOK_CONCAT:   u32 = 70
 const TOK_DOTS:     u32 = 71
+const TOK_QUESTION: u32 = 72
+
+// ---- Tier 1 Optional Type Bitmask (u16, 0 runtime cost) ----
+const TY_NONE:     u16 = 0x0000
+const TY_NIL:      u16 = 0x0001
+const TY_BOOL:     u16 = 0x0002
+const TY_INT:      u16 = 0x0004
+const TY_FLOAT:    u16 = 0x0008
+const TY_NUMBER:   u16 = 0x000C  // integer | float
+const TY_STRING:   u16 = 0x0010
+const TY_TABLE:    u16 = 0x0020
+const TY_FUNCTION: u16 = 0x0040
+const TY_USERDATA: u16 = 0x0080
+const TY_ANY:      u16 = 0xFFFF
 
 // ---- Decl Kinds ----
 const DECL_LOCAL:       u8 = 1
@@ -260,7 +274,7 @@ struct Decl
     scope_depth: u16
     kind:        u8
     is_const:    u8
-    pad0:        u16
+    ty:          u16
 end
 const assert(sizeof(Decl) == 16)
 
@@ -283,10 +297,20 @@ struct VarItem
     name_start: u32
     name_len:   u32
     slot:       u16
+    ty:         u16
     is_const:   u8
-    pad:        u8
+    pad0:       u8
+    pad1:       u16
 end
-const assert(sizeof(VarItem) == 12)
+const assert(sizeof(VarItem) == 16)
+
+struct TypeAlias
+    name_start:  u32
+    name_len:    u32
+    scope_depth: u16
+    ty:          u16
+end
+const assert(sizeof(TypeAlias) == 12)
 
 struct FuncState
     proto:            *KProto
@@ -302,13 +326,15 @@ struct FuncState
     loop_base:        u32
     loop_depth:       u32
     proto_cap:        u32
+    alias_base:       u32
     is_vararg:        u8
     has_named_vararg: u8
-    pad0:             u16
+    ret_ty:           u16
 end
 
 struct LhsTarget
-    kind:     u32
+    kind:     u16
+    ty:       u16
     idx:      u32
     tbl_slot: u32
     key_slot: u32
@@ -321,7 +347,8 @@ struct Compiler
     src_len:         u64
     pos:             u64
     line:            u32
-    pad_line:        u32
+    last_expr_ty:    u16
+    pad_line:        u16
     cur:             Tok
     nxt:             Tok
     funcs:           *FuncState
@@ -349,6 +376,9 @@ struct Compiler
     lhs_buf:         *LhsTarget
     lhs_cap:         u32
     lhs_len:         u32
+    type_aliases:    *TypeAlias
+    type_aliases_cap: u32
+    type_aliases_len: u32
     str_buf:         *u8
     str_len:         u32
     str_cap:         u32
@@ -584,6 +614,12 @@ function is_const_word(c: *Compiler, tok: *Tok): bool
     if tok.kind ~= TOK_IDENT or tok.len ~= 5 then return false end
     local p: *const u8 = ((c.src as u64) + (tok.start as u64)) as *const u8
     return p[0] == 99 and p[1] == 111 and p[2] == 110 and p[3] == 115 and p[4] == 116
+end
+
+function is_type_word(c: *Compiler, tok: *Tok): bool
+    if tok.kind ~= TOK_IDENT or tok.len ~= 4 then return false end
+    local p: *const u8 = ((c.src as u64) + (tok.start as u64)) as *const u8
+    return p[0] == 116 and p[1] == 121 and p[2] == 112 and p[3] == 101
 end
 
 function match_keyword(ptr: *const u8, len: u32): u32
@@ -852,6 +888,7 @@ function lex_next(c: *Compiler, out: *Tok)
     elseif ch == 93 then out.kind = TOK_RBRACK
     elseif ch == 59 then out.kind = TOK_SEMI
     elseif ch == 58 then out.kind = TOK_COLON
+    elseif ch == 63 then out.kind = TOK_QUESTION
     elseif ch == 44 then out.kind = TOK_COMMA
     elseif ch == 46 then
         if ch2 == 46 then
@@ -1090,13 +1127,13 @@ function var_item_ptr(c: *Compiler, idx: u32): *VarItem
     return ((c.var_buf as u64) + (idx as u64) * (sizeof(VarItem) as u64)) as *VarItem
 end
 
-function push_var_item(c: *Compiler, ns: u32, nl: u32, is_const: u8): bool
+function push_var_item(c: *Compiler, ns: u32, nl: u32, is_const: u8, ty: u16): bool
     if c.var_len >= c.var_cap then
         local nc: u32 = c.var_cap * 2
         if nc < 16 then nc = 16 end
         local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(VarItem) as u64))
         if (nb as u64) == 0 then
-            comp_err(c, RT_STR_ERR_SYNTAX)
+            comp_err(c, RT_STR_ERR_OOM)
             return false
         end
         if (c.var_buf as u64) ~= 0 and c.var_len > 0 then
@@ -1112,10 +1149,120 @@ function push_var_item(c: *Compiler, ns: u32, nl: u32, is_const: u8): bool
     vi.name_start = ns
     vi.name_len = nl
     vi.slot = 0
+    vi.ty = ty
     vi.is_const = is_const
-    vi.pad = 0
+    vi.pad0 = 0
+    vi.pad1 = 0
     c.var_len += 1
     return true
+end
+
+// ---- Tier 1 Optional Type Helpers (bitmask, zero runtime cost) ----
+
+function ty_compat(actual: u16, expected: u16): bool
+    if expected == TY_ANY or actual == TY_ANY then
+        return true
+    end
+    return (actual & expected) == actual
+end
+
+function type_alias_ptr(c: *Compiler, idx: u32): *TypeAlias
+    return ((c.type_aliases as u64) + (idx as u64) * (sizeof(TypeAlias) as u64)) as *TypeAlias
+end
+
+function add_type_alias(c: *Compiler, ns: u32, nl: u32, ty: u16)
+    if c.type_aliases_len >= c.type_aliases_cap then
+        local nc: u32 = c.type_aliases_cap * 2
+        if nc < 16 then nc = 16 end
+        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(TypeAlias) as u64))
+        if (nb as u64) == 0 then
+            comp_err(c, RT_STR_ERR_OOM)
+            return
+        end
+        if (c.type_aliases as u64) ~= 0 and c.type_aliases_len > 0 then
+            rt.rt_memcpy(nb, c.type_aliases as *const u8, (c.type_aliases_len as u64) * (sizeof(TypeAlias) as u64))
+            core.heap_free_raw(c.vm as *u8, c.type_aliases as *u8)
+        elseif (c.type_aliases as u64) ~= 0 then
+            core.heap_free_raw(c.vm as *u8, c.type_aliases as *u8)
+        end
+        c.type_aliases = nb as *TypeAlias
+        c.type_aliases_cap = nc
+    end
+    local ta: *TypeAlias = type_alias_ptr(c, c.type_aliases_len)
+    ta.name_start = ns
+    ta.name_len = nl
+    ta.scope_depth = cur_fs(c).scope_depth as u16
+    ta.ty = ty
+    c.type_aliases_len += 1
+end
+
+function resolve_type_atom(c: *Compiler): u16
+    local k: u32 = c.cur.kind
+    if k == TOK_NIL then
+        advance(c)
+        return TY_NIL
+    elseif k == TOK_FUNCTION then
+        advance(c)
+        return TY_FUNCTION
+    elseif k == TOK_IDENT then
+        local ns: u32 = c.cur.start
+        local nl: u32 = c.cur.len
+        local p: *const u8 = ((c.src as u64) + (ns as u64)) as *const u8
+        advance(c)
+        // Check lexical type aliases first (innermost-first)
+        local i: i32 = (c.type_aliases_len as i32) - 1
+        while i >= 0 do
+            local ta: *TypeAlias = type_alias_ptr(c, i as u32)
+            if names_eq(c, ta.name_start, ta.name_len, ns, nl) then
+                return ta.ty
+            end
+            i -= 1
+        end
+        // Built-in primitive type names
+        if nl == 3 and p[0] == 97 and p[1] == 110 and p[2] == 121 then return TY_ANY end // any
+        if nl == 5 then
+            if p[0] == 102 and p[1] == 108 and p[2] == 111 and p[3] == 97 and p[4] == 116 then return TY_FLOAT end // float
+            if p[0] == 116 and p[1] == 97 and p[2] == 98 and p[3] == 108 and p[4] == 101 then return TY_TABLE end // table
+        elseif nl == 6 then
+            if p[0] == 110 and p[1] == 117 and p[2] == 109 and p[3] == 98 and p[4] == 101 and p[5] == 114 then return TY_NUMBER end // number
+            if p[0] == 115 and p[1] == 116 and p[2] == 114 and p[3] == 105 and p[4] == 110 and p[5] == 103 then return TY_STRING end // string
+        elseif nl == 7 then
+            if p[0] == 98 and p[1] == 111 and p[2] == 111 and p[3] == 108 and p[4] == 101 and p[5] == 97 and p[6] == 110 then return TY_BOOL end // boolean
+            if p[0] == 105 and p[1] == 110 and p[2] == 116 and p[3] == 101 and p[4] == 103 and p[5] == 101 and p[6] == 114 then return TY_INT end // integer
+        elseif nl == 8 then
+            if p[0] == 117 and p[1] == 115 and p[2] == 101 and p[3] == 114 and p[4] == 100 and p[5] == 97 and p[6] == 116 and p[7] == 97 then return TY_USERDATA end // userdata
+        end
+        comp_err(c, RT_STR_ERR_TYPE)
+        return TY_ANY
+    end
+    comp_err(c, RT_STR_ERR_SYNTAX)
+    return TY_ANY
+end
+
+function parse_type_expr(c: *Compiler): u16
+    local ty: u16 = resolve_type_atom(c)
+    if c.cur.kind == TOK_QUESTION then
+        advance(c)
+        ty = ty | TY_NIL
+    end
+    while c.cur.kind == TOK_PIPE and c.has_err == 0 do
+        advance(c)
+        local t2: u16 = resolve_type_atom(c)
+        if c.cur.kind == TOK_QUESTION then
+            advance(c)
+            t2 = t2 | TY_NIL
+        end
+        ty = ty | t2
+    end
+    return ty
+end
+
+function parse_opt_type_annot(c: *Compiler): u16
+    if c.cur.kind == TOK_COLON then
+        advance(c)
+        return parse_type_expr(c)
+    end
+    return TY_ANY
 end
 
 function lhs_item_ptr(c: *Compiler, idx: u32): *LhsTarget
@@ -1179,10 +1326,18 @@ function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_con
     d.scope_depth = fs.scope_depth as u16
     d.kind = kind
     d.is_const = is_const
-    d.pad0 = 0
+    d.ty = TY_ANY
     fs.num_decls += 1
     c.decls_len = fs.decl_base + fs.num_decls
     return slot
+end
+
+function set_last_decl_ty(c: *Compiler, ty: u16)
+    local fs: *FuncState = cur_fs(c)
+    if fs.num_decls > 0 then
+        local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls - 1)
+        d.ty = ty
+    end
 end
 
 function alloc_temp_slot(c: *Compiler): u32
@@ -1215,6 +1370,13 @@ function end_scope(c: *Compiler)
         fs.num_decls -= 1
     end
     c.decls_len = fs.decl_base + fs.num_decls
+    while c.type_aliases_len > fs.alias_base do
+        local ta: *TypeAlias = type_alias_ptr(c, c.type_aliases_len - 1)
+        if (ta.scope_depth as u32) < depth then
+            break
+        end
+        c.type_aliases_len -= 1
+    end
     if popped_locals > 0 then
         fs.num_locals -= popped_locals
         emit_op(c, OP_CLOSE, 0, fs.num_locals)
@@ -1256,12 +1418,12 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         local d: *Decl = fs_decl_ptr(c, fs, i as u32)
         if d.kind == DECL_LOCAL then
             if names_eq_self(c, d.name_start, d.name_len, name_start, name_len) then
-                return (VAR_LOCAL as u64) | ((d.is_const as u64) << 8), d.slot as u32
+                return (VAR_LOCAL as u64) | ((d.is_const as u64) << 8) | ((d.ty as u64) << 16), d.slot as u32
             end
         elseif d.kind == DECL_GLOBAL_VAR then
             if names_eq(c, d.name_start, d.name_len, name_start, name_len) then
                 local ci: u32 = add_str_const(c, fs, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
-                return (VAR_GLOBAL as u64) | ((d.is_const as u64) << 8), ci
+                return (VAR_GLOBAL as u64) | ((d.is_const as u64) << 8) | ((d.ty as u64) << 16), ci
             end
         elseif d.kind == DECL_GLOBAL_STAR then
             if not saw_star then
@@ -1278,22 +1440,22 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         local pconst: u8 = ((pinfo >> 8) & 0xFF) as u8
         if pk == VAR_LOCAL then
             local uv: u32 = add_upval_to_fs(c, fs, 1, pidx as u16, pconst)
-            return (VAR_UPVAL as u64) | ((pconst as u64) << 8), uv
+            return (VAR_UPVAL as u64) | ((pconst as u64) << 8) | (pinfo & 0xFFFF0000), uv
         elseif pk == VAR_UPVAL then
             local uv: u32 = add_upval_to_fs(c, fs, 0, pidx as u16, pconst)
-            return (VAR_UPVAL as u64) | ((pconst as u64) << 8), uv
+            return (VAR_UPVAL as u64) | ((pconst as u64) << 8) | (pinfo & 0xFFFF0000), uv
         else
             local ci: u32 = add_str_const(c, fs, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
             local gc: u8 = pconst
             if saw_star then
                 gc = star_const
             end
-            return (VAR_GLOBAL as u64) | ((gc as u64) << 8), ci
+            return (VAR_GLOBAL as u64) | ((gc as u64) << 8) | (pinfo & 0xFFFF0000), ci
         end
     end
 
     local ci: u32 = add_str_const(c, fs, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
-    return (VAR_GLOBAL as u64) | ((star_const as u64) << 8), ci
+    return (VAR_GLOBAL as u64) | ((star_const as u64) << 8) | ((TY_ANY as u64) << 16), ci
 end
 
 function parse_opt_attrib(c: *Compiler): u8
@@ -1353,6 +1515,8 @@ function open_func(c: *Compiler, parent: i32): i32
     fs.parent = parent
     fs.decl_base = c.decls_len
     fs.loop_base = c.loops_len
+    fs.alias_base = c.type_aliases_len
+    fs.ret_ty = TY_ANY
     c.cur_fs = idx
     return idx
 end
@@ -1366,7 +1530,7 @@ function close_func(c: *Compiler): *KProto
     if fs.num_upvals > 0 then
         local ub: *u8 = core.heap_alloc_raw(c.vm as *u8, (fs.num_upvals as u64) * 4)
         if (ub as u64) == 0 then
-            comp_err(c, RT_STR_ERR_SYNTAX)
+            comp_err(c, RT_STR_ERR_OOM)
         else
             p.upval_info = ub as *u32
             for i in 0 ..< (fs.num_upvals as u64) do
@@ -1383,6 +1547,7 @@ function close_func(c: *Compiler): *KProto
     end
     c.decls_len = fs.decl_base
     c.loops_len = fs.loop_base
+    c.type_aliases_len = fs.alias_base
     c.cur_fs = fs.parent
     c.num_funcs -= 1
     return p
@@ -1429,6 +1594,8 @@ function parse_func_body(c: *Compiler, is_method: bool)
                 add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 0)
                 nparams += 1
                 advance(c)
+                local pty: u16 = parse_opt_type_annot(c)
+                set_last_decl_ty(c, pty)
                 if c.cur.kind == TOK_COMMA then
                     advance(c)
                 else
@@ -1441,6 +1608,8 @@ function parse_func_body(c: *Compiler, is_method: bool)
         end
     end
     expect(c, TOK_RPAREN)
+    fs = get_fs(c, fidx)
+    fs.ret_ty = parse_opt_type_annot(c)
     p.num_params = nparams
 
     // Reserve local slots on stack at function entry (max_locals patched later)
@@ -1575,19 +1744,23 @@ end
 
 function parse_primary(c: *Compiler): bool
     c.last_multret_pc = -1
+    c.last_expr_ty = TY_ANY
     local k: u32 = c.cur.kind
 
     if k == TOK_NIL then
         advance(c)
         emit_op(c, OP_LOAD_NIL, 1, 0)
+        c.last_expr_ty = TY_NIL
         return false
     elseif k == TOK_TRUE then
         advance(c)
         emit_op(c, OP_LOAD_TRUE, 0, 0)
+        c.last_expr_ty = TY_BOOL
         return false
     elseif k == TOK_FALSE then
         advance(c)
         emit_op(c, OP_LOAD_FALSE, 0, 0)
+        c.last_expr_ty = TY_BOOL
         return false
     elseif k == TOK_INT then
         local kv: KVal
@@ -1595,6 +1768,7 @@ function parse_primary(c: *Compiler): bool
         advance(c)
         local ci: u32 = add_const(c, cur_fs(c), &kv)
         emit_op(c, OP_LOAD_K, 0, ci)
+        c.last_expr_ty = TY_INT
         return false
     elseif k == TOK_FLOAT then
         local kv: KVal
@@ -1602,11 +1776,13 @@ function parse_primary(c: *Compiler): bool
         advance(c)
         local ci: u32 = add_const(c, cur_fs(c), &kv)
         emit_op(c, OP_LOAD_K, 0, ci)
+        c.last_expr_ty = TY_FLOAT
         return false
     elseif k == TOK_STR then
         local ci: u32 = decode_str_tok(c, &c.cur)
         advance(c)
         emit_op(c, OP_LOAD_K, 0, ci)
+        c.last_expr_ty = TY_STRING
         return false
     elseif k == TOK_DOTS then
         local fs: *FuncState = cur_fs(c)
@@ -1618,13 +1794,16 @@ function parse_primary(c: *Compiler): bool
         advance(c)
         local pc: u32 = emit_op(c, OP_VARARG, 0, 1)
         c.last_multret_pc = pc as i32
+        c.last_expr_ty = TY_ANY
         return true
     elseif k == TOK_FUNCTION then
         advance(c)
         parse_func_body(c, false)
+        c.last_expr_ty = TY_FUNCTION
         return false
     elseif k == TOK_LBRACE then
         parse_table_ctor(c)
+        c.last_expr_ty = TY_TABLE
         return false
     elseif k == TOK_LPAREN then
         advance(c)
@@ -1636,6 +1815,7 @@ function parse_primary(c: *Compiler): bool
     elseif k == TOK_IDENT then
         local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
         local vk: u32 = (vinfo & 0xFF) as u32
+        c.last_expr_ty = ((vinfo >> 16) & 0xFFFF) as u16
         advance(c)
         if vk == VAR_LOCAL then
             emit_op(c, OP_GET_LOCAL, 0, vidx)
@@ -1667,6 +1847,7 @@ function parse_suffixed(c: *Compiler): bool
             emit_op(c, OP_GET_TABLE, 0, 0)
             is_mr = false
             c.last_multret_pc = -1
+            c.last_expr_ty = TY_ANY
         elseif k == TOK_LBRACK then
             advance(c)
             parse_expr(c)
@@ -1674,6 +1855,7 @@ function parse_suffixed(c: *Compiler): bool
             emit_op(c, OP_GET_TABLE, 0, 0)
             is_mr = false
             c.last_multret_pc = -1
+            c.last_expr_ty = TY_ANY
         elseif k == TOK_COLON then
             advance(c)
             if c.cur.kind ~= TOK_IDENT then
@@ -1684,8 +1866,10 @@ function parse_suffixed(c: *Compiler): bool
             advance(c)
             emit_op(c, OP_SELF, 0, ci)
             is_mr = parse_call_args(c, true)
+            c.last_expr_ty = TY_ANY
         elseif k == TOK_LPAREN or k == TOK_STR or k == TOK_LBRACE then
             is_mr = parse_call_args(c, false)
+            c.last_expr_ty = TY_ANY
         else
             break
         end
@@ -1722,10 +1906,19 @@ function parse_subexpr(c: *Compiler, min_prec: u32): bool
     if k == TOK_MINUS or k == TOK_NOT or k == TOK_HASH or k == TOK_TILDE then
         advance(c)
         parse_subexpr(c, 11)
-        if k == TOK_MINUS then emit_op(c, OP_UNM, 0, 0)
-        elseif k == TOK_NOT then emit_op(c, OP_NOT, 0, 0)
-        elseif k == TOK_HASH then emit_op(c, OP_LEN, 0, 0)
-        else emit_op(c, OP_BNOT, 0, 0) end
+        if k == TOK_MINUS then
+            emit_op(c, OP_UNM, 0, 0)
+            if c.last_expr_ty ~= TY_INT and c.last_expr_ty ~= TY_FLOAT then c.last_expr_ty = TY_NUMBER end
+        elseif k == TOK_NOT then
+            emit_op(c, OP_NOT, 0, 0)
+            c.last_expr_ty = TY_BOOL
+        elseif k == TOK_HASH then
+            emit_op(c, OP_LEN, 0, 0)
+            c.last_expr_ty = TY_INT
+        else
+            emit_op(c, OP_BNOT, 0, 0)
+            c.last_expr_ty = TY_INT
+        end
         c.last_multret_pc = -1
         is_mr = false
     else
@@ -1738,6 +1931,7 @@ function parse_subexpr(c: *Compiler, min_prec: u32): bool
         if lp == 0 or lp < min_prec then
             break
         end
+        local lhs_ty: u16 = c.last_expr_ty
         advance(c)
         is_mr = false
         c.last_multret_pc = -1
@@ -1746,37 +1940,47 @@ function parse_subexpr(c: *Compiler, min_prec: u32): bool
             local jmp: u32 = emit_jmp(c, OP_JMP_FALSE_KEEP)
             parse_subexpr(c, rp + 1)
             patch_jmp(c, jmp)
+            c.last_expr_ty = lhs_ty | c.last_expr_ty
         elseif op == TOK_OR then
             local jmp: u32 = emit_jmp(c, OP_JMP_TRUE_KEEP)
             parse_subexpr(c, rp + 1)
             patch_jmp(c, jmp)
+            c.last_expr_ty = (lhs_ty & (~TY_NIL)) | c.last_expr_ty
         elseif op == TOK_GT then
-            // a > b  <=>  b < a (evaluate a, evaluate b, wait: preserve eval order via OP_LE + NOT? No, NaN!)
-            // Better: use OP_LT with a=1 flag meaning swap operands!
             parse_subexpr(c, rp + 1)
             emit_op(c, OP_LT, 1, 0)
+            c.last_expr_ty = TY_BOOL
         elseif op == TOK_GE then
             parse_subexpr(c, rp + 1)
             emit_op(c, OP_LE, 1, 0)
+            c.last_expr_ty = TY_BOOL
         else
             parse_subexpr(c, rp + 1)
-            if op == TOK_PLUS then emit_op(c, OP_ADD, 0, 0)
-            elseif op == TOK_MINUS then emit_op(c, OP_SUB, 0, 0)
-            elseif op == TOK_STAR then emit_op(c, OP_MUL, 0, 0)
-            elseif op == TOK_SLASH then emit_op(c, OP_DIV, 0, 0)
-            elseif op == TOK_IDIV then emit_op(c, OP_IDIV, 0, 0)
-            elseif op == TOK_MOD then emit_op(c, OP_MOD, 0, 0)
-            elseif op == TOK_CARET then emit_op(c, OP_POW, 0, 0)
-            elseif op == TOK_CONCAT then emit_op(c, OP_CONCAT, 0, 0)
-            elseif op == TOK_AMP then emit_op(c, OP_BAND, 0, 0)
-            elseif op == TOK_PIPE then emit_op(c, OP_BOR, 0, 0)
-            elseif op == TOK_TILDE then emit_op(c, OP_BXOR, 0, 0)
-            elseif op == TOK_SHL then emit_op(c, OP_SHL, 0, 0)
-            elseif op == TOK_SHR then emit_op(c, OP_SHR, 0, 0)
-            elseif op == TOK_EQEQ then emit_op(c, OP_EQ, 0, 0)
-            elseif op == TOK_NEQ then emit_op(c, OP_EQ, 1, 0)
-            elseif op == TOK_LT then emit_op(c, OP_LT, 0, 0)
-            elseif op == TOK_LE then emit_op(c, OP_LE, 0, 0)
+            if op == TOK_PLUS then
+                emit_op(c, OP_ADD, 0, 0)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_MINUS then
+                emit_op(c, OP_SUB, 0, 0)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_STAR then
+                emit_op(c, OP_MUL, 0, 0)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_SLASH then emit_op(c, OP_DIV, 0, 0); c.last_expr_ty = TY_FLOAT
+            elseif op == TOK_IDIV then emit_op(c, OP_IDIV, 0, 0); c.last_expr_ty = TY_NUMBER
+            elseif op == TOK_MOD then
+                emit_op(c, OP_MOD, 0, 0)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_CARET then emit_op(c, OP_POW, 0, 0); c.last_expr_ty = TY_FLOAT
+            elseif op == TOK_CONCAT then emit_op(c, OP_CONCAT, 0, 0); c.last_expr_ty = TY_STRING
+            elseif op == TOK_AMP then emit_op(c, OP_BAND, 0, 0); c.last_expr_ty = TY_INT
+            elseif op == TOK_PIPE then emit_op(c, OP_BOR, 0, 0); c.last_expr_ty = TY_INT
+            elseif op == TOK_TILDE then emit_op(c, OP_BXOR, 0, 0); c.last_expr_ty = TY_INT
+            elseif op == TOK_SHL then emit_op(c, OP_SHL, 0, 0); c.last_expr_ty = TY_INT
+            elseif op == TOK_SHR then emit_op(c, OP_SHR, 0, 0); c.last_expr_ty = TY_INT
+            elseif op == TOK_EQEQ then emit_op(c, OP_EQ, 0, 0); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_NEQ then emit_op(c, OP_EQ, 1, 0); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_LT then emit_op(c, OP_LT, 0, 0); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_LE then emit_op(c, OP_LE, 0, 0); c.last_expr_ty = TY_BOOL
             end
         end
     end
@@ -1846,8 +2050,10 @@ function parse_local_stmt(c: *Compiler)
         local ns: u32 = c.cur.start
         local nl: u32 = c.cur.len
         advance(c)
+        local ty: u16 = parse_opt_type_annot(c)
         local ic: u8 = parse_opt_attrib(c)
-        if not push_var_item(c, ns, nl, ic) then
+        if ty == TY_ANY then ty = parse_opt_type_annot(c) end
+        if not push_var_item(c, ns, nl, ic, ty) then
             c.var_len = vbase
             return
         end
@@ -1862,6 +2068,12 @@ function parse_local_stmt(c: *Compiler)
     if c.cur.kind == TOK_EQ then
         advance(c)
         parse_expr_list_adjusted(c, nvars)
+        if nvars == 1 then
+            local v0: *VarItem = var_item_ptr(c, vbase)
+            if not ty_compat(c.last_expr_ty, v0.ty) then
+                comp_err(c, RT_STR_ERR_TYPE)
+            end
+        end
     else
         emit_load_nils(c, nvars)
     end
@@ -1870,6 +2082,7 @@ function parse_local_stmt(c: *Compiler)
     for i in 0 ..< (nvars as u64) do
         local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
         vi.slot = add_decl(c, vi.name_start, vi.name_len, DECL_LOCAL, vi.is_const)
+        set_last_decl_ty(c, vi.ty)
     end
     // Assign in reverse order from stack
     local i: i32 = (nvars as i32) - 1
@@ -1923,11 +2136,13 @@ function parse_global_stmt(c: *Compiler)
         local ns: u32 = c.cur.start
         local nl: u32 = c.cur.len
         advance(c)
+        local ty: u16 = parse_opt_type_annot(c)
         local attr: u8 = parse_opt_attrib(c)
+        if ty == TY_ANY then ty = parse_opt_type_annot(c) end
         if attr == 0 then
             attr = default_const
         end
-        if not push_var_item(c, ns, nl, attr) then
+        if not push_var_item(c, ns, nl, attr, ty) then
             c.var_len = vbase
             return
         end
@@ -1944,12 +2159,19 @@ function parse_global_stmt(c: *Compiler)
         has_init = true
         advance(c)
         parse_expr_list_adjusted(c, nvars)
+        if nvars == 1 then
+            local v0: *VarItem = var_item_ptr(c, vbase)
+            if not ty_compat(c.last_expr_ty, v0.ty) then
+                comp_err(c, RT_STR_ERR_TYPE)
+            end
+        end
     end
 
     // Register global declarations in current lexical block
     for i in 0 ..< (nvars as u64) do
         local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
         add_decl(c, vi.name_start, vi.name_len, DECL_GLOBAL_VAR, vi.is_const)
+        set_last_decl_ty(c, vi.ty)
     end
 
     if has_init then
@@ -2162,6 +2384,7 @@ function parse_for_stmt(c: *Compiler)
     local first_s: u32 = c.cur.start
     local first_l: u32 = c.cur.len
     advance(c)
+    local first_ty: u16 = parse_opt_type_annot(c)
 
     if c.cur.kind == TOK_EQ then
         // Numeric `for i = init, limit [, step] do ... end`
@@ -2191,6 +2414,7 @@ function parse_for_stmt(c: *Compiler)
         emit_op(c, OP_SET_LOCAL, 0, base_slot + 2)
         // Loop control variable `i` at base_slot + 3 (Lua 5.5: `<const>`, visible only inside body!)
         add_decl(c, first_s, first_l, DECL_LOCAL, 1)
+        set_last_decl_ty(c, first_ty)
         expect(c, TOK_DO)
 
         local prep_pc: u32 = emit_op(c, OP_FOR_PREP, base_slot, 0)
@@ -2212,7 +2436,7 @@ function parse_for_stmt(c: *Compiler)
 
     // Generic `for k, v, ... in explist do ... end`
     local vbase: u32 = c.var_len
-    if not push_var_item(c, first_s, first_l, 1) then
+    if not push_var_item(c, first_s, first_l, 1, first_ty) then
         return
     end
     local nvars: u32 = 1
@@ -2223,12 +2447,15 @@ function parse_for_stmt(c: *Compiler)
             c.var_len = vbase
             return
         end
-        if not push_var_item(c, c.cur.start, c.cur.len, 0) then
+        local ns: u32 = c.cur.start
+        local nl: u32 = c.cur.len
+        advance(c)
+        local vty: u16 = parse_opt_type_annot(c)
+        if not push_var_item(c, ns, nl, 0, vty) then
             c.var_len = vbase
             return
         end
         nvars += 1
-        advance(c)
     end
     expect(c, TOK_IN)
 
@@ -2245,6 +2472,7 @@ function parse_for_stmt(c: *Compiler)
         // Lua 5.5: ONLY the first control variable (i == 0) is `<const>`!
         local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
         add_decl(c, vi.name_start, vi.name_len, DECL_LOCAL, vi.is_const)
+        set_last_decl_ty(c, vi.ty)
     end
     c.var_len = vbase
     emit_op(c, OP_SET_LOCAL, 0, base_slot + 2)
@@ -2272,13 +2500,21 @@ function parse_return_stmt(c: *Compiler)
     advance(c) // 'return'
     if is_block_end(c.cur.kind) or c.cur.kind == TOK_SEMI then
         if c.cur.kind == TOK_SEMI then advance(c) end
+        local rty: u16 = cur_fs(c).ret_ty
+        if not ty_compat(TY_NIL, rty) then
+            comp_err(c, RT_STR_ERR_TYPE)
+        end
         emit_op(c, OP_RETURN, 0, 0)
         return
     end
     local nfixed: u32 = 0
     local is_mr: bool = false
-    while true do
+    local first_ty: u16 = TY_ANY
+    while c.has_err == 0 do
         local mr: bool = parse_expr(c)
+        if nfixed == 0 then
+            first_ty = c.last_expr_ty
+        end
         if c.cur.kind == TOK_COMMA then
             nfixed += 1
             advance(c)
@@ -2291,6 +2527,10 @@ function parse_return_stmt(c: *Compiler)
             end
             break
         end
+    end
+    local rty: u16 = cur_fs(c).ret_ty
+    if not ty_compat(first_ty, rty) then
+        comp_err(c, RT_STR_ERR_TYPE)
     end
     if c.cur.kind == TOK_SEMI then advance(c) end
     if is_mr then
@@ -2324,9 +2564,10 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
                 comp_err(c, RT_STR_ERR_CONST)
                 return false
             end
-            if var_kind == VAR_LOCAL then out.kind = LHS_LOCAL
-            elseif var_kind == VAR_UPVAL then out.kind = LHS_UPVAL
-            else out.kind = LHS_GLOBAL end
+            if var_kind == VAR_LOCAL then out.kind = LHS_LOCAL as u16
+            elseif var_kind == VAR_UPVAL then out.kind = LHS_UPVAL as u16
+            else out.kind = LHS_GLOBAL as u16 end
+            out.ty = ((vinfo >> 16) & 0xFFFF) as u16
             out.idx = var_idx
             return false
         end
@@ -2431,7 +2672,8 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
     end
 
     if last_was_index then
-        out.kind = LHS_INDEX
+        out.kind = LHS_INDEX as u16
+        out.ty = TY_ANY
         out.tbl_slot = tbl_s
         out.key_slot = key_s
         return false
@@ -2476,17 +2718,23 @@ function parse_expr_or_assign_stmt(c: *Compiler)
 
     expect(c, TOK_EQ)
     parse_expr_list_adjusted(c, nt)
+    if nt == 1 then
+        local t0: *LhsTarget = lhs_item_ptr(c, lbase)
+        if not ty_compat(c.last_expr_ty, t0.ty) then
+            comp_err(c, RT_STR_ERR_TYPE)
+        end
+    end
 
     // Assign in reverse order
     local val_tmp: u32 = alloc_temp_slot(c)
     local i: i32 = (nt as i32) - 1
     while i >= 0 do
         local t: *LhsTarget = lhs_item_ptr(c, lbase + (i as u32))
-        if t.kind == LHS_LOCAL then
+        if (t.kind as u32) == LHS_LOCAL then
             emit_op(c, OP_SET_LOCAL, 0, t.idx)
-        elseif t.kind == LHS_UPVAL then
+        elseif (t.kind as u32) == LHS_UPVAL then
             emit_op(c, OP_SET_UPVAL, 0, t.idx)
-        elseif t.kind == LHS_GLOBAL then
+        elseif (t.kind as u32) == LHS_GLOBAL then
             emit_op(c, OP_SET_GLOBAL, 0, t.idx)
         else
             emit_op(c, OP_SET_LOCAL, 0, val_tmp)
@@ -2527,6 +2775,15 @@ function parse_stmt(c: *Compiler)
         parse_return_stmt(c)
     elseif k == TOK_BREAK then
         parse_break_stmt(c)
+    elseif is_type_word(c, &c.cur) and c.nxt.kind == TOK_IDENT then
+        // Contextual Luau-style lexical type alias: `type Name = Type`
+        advance(c) // consume 'type'
+        local ns: u32 = c.cur.start
+        local nl: u32 = c.cur.len
+        advance(c)
+        expect(c, TOK_EQ)
+        local ty: u16 = parse_type_expr(c)
+        add_type_alias(c, ns, nl, ty)
     elseif is_global_word(c, &c.cur) then
         // Contextual Lua 5.5 `global` declaration check!
         local nk: u32 = c.nxt.kind
@@ -2623,6 +2880,9 @@ function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
     end
     if (comp.lhs_buf as u64) ~= 0 then
         core.heap_free_raw(vm as *u8, comp.lhs_buf as *u8)
+    end
+    if (comp.type_aliases as u64) ~= 0 then
+        core.heap_free_raw(vm as *u8, comp.type_aliases as *u8)
     end
     if (comp.str_buf as u64) ~= 0 then
         core.heap_free_raw(vm as *u8, comp.str_buf)
