@@ -4312,347 +4312,312 @@ kahlua_call_native:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
             r_s0 := a0
-            r_s1 := a1
-            r_s3 := a2
-            r_s2 := a3
+            r_s3 := a1
+            r_s2 := a2
+            r_s1 := a3
+            t0 := r_s3
+            t1 = 100
+            if t0 >=u t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 == 0 then
+                goto .L45
+            end
+            t0 := r_s0
+            t0 += 128
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L45:
+            if t0 ~= 0 then
+            t0 := r_s0
+            t0 += 128
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s0
+            a1 := t0
+            t0 := r_s3
+            a2 := t0
             t0 := r_s1
-            t1 = 1
-            if t0 == t1 then
+            a3 := t0
+            invoke rt.rt_host_call
+            goto .ret
+            end
+            t0 := r_s3
+            match t0
+            when 1 goto .L46
+            when 2 goto .L47
+            when 3 goto .L48
+            when 4 goto .L49
+            when 5 goto .L50
+            when 6 goto .L51
+            when 7 goto .L52
+            when 8 goto .L53
+            when 9 goto .L54
+            when 11 goto .L55
+            when 12 goto .L56
+            when 20 goto .L57
+            when 21 goto .L58
+            when 22 goto .L59
+            when 23 goto .L60
+            when 30 goto .L61
+            when 31 goto .L62
+            when 32 goto .L63
+            when 33 goto .L64
+            when 34 goto .L65
+            when 40 goto .L66
+            when 41 goto .L67
+            when 42 goto .L68
+            when 43 goto .L69
+            when 44 goto .L70
+            else goto .L72
+            end
+            .L46:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_print
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 2
-            if t0 == t1 then
+            goto .L71
+            .L47:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_tostring
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 3
-            if t0 == t1 then
+            goto .L71
+            .L48:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_tonumber
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 4
-            if t0 == t1 then
+            goto .L71
+            .L49:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_type
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 5
-            if t0 == t1 then
+            goto .L71
+            .L50:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_pairs
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 6
-            if t0 == t1 then
+            goto .L71
+            .L51:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_ipairs
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 7
-            if t0 == t1 then
+            goto .L71
+            .L52:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_ipairs_iter
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 8
-            if t0 == t1 then
+            goto .L71
+            .L53:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_next
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 9
-            if t0 == t1 then
+            goto .L71
+            .L54:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_select
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 11
-            if t0 == t1 then
+            goto .L71
+            .L55:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_error
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 12
-            if t0 == t1 then
+            goto .L71
+            .L56:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_assert
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 20
-            if t0 == t1 then
+            goto .L71
+            .L57:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_table_create
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 21
-            if t0 == t1 then
+            goto .L71
+            .L58:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_table_insert
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 22
-            if t0 == t1 then
+            goto .L71
+            .L59:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_table_remove
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 23
-            if t0 == t1 then
+            goto .L71
+            .L60:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_table_concat
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 30
-            if t0 == t1 then
+            goto .L71
+            .L61:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_string_len
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 31
-            if t0 == t1 then
+            goto .L71
+            .L62:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_string_sub
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 32
-            if t0 == t1 then
+            goto .L71
+            .L63:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_string_find
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 33
-            if t0 == t1 then
+            goto .L71
+            .L64:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             t0 = 0
             a3 := t0
             invoke nat_string_case
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 34
-            if t0 == t1 then
+            goto .L71
+            .L65:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             t0 = 1
             a3 := t0
             invoke nat_string_case
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 40
-            if t0 == t1 then
+            goto .L71
+            .L66:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             invoke nat_math_abs
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 41
-            if t0 == t1 then
+            goto .L71
+            .L67:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             t0 = 0
             a3 := t0
             invoke nat_math_minmax
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 42
-            if t0 == t1 then
+            goto .L71
+            .L68:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             t0 = 1
             a3 := t0
             invoke nat_math_minmax
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 43
-            if t0 == t1 then
+            goto .L71
+            .L69:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             t0 = 0
             a3 := t0
             invoke nat_math_floor_ceil
-            goto .ret
-            else
-            t0 := r_s1
-            t1 = 44
-            if t0 == t1 then
+            goto .L71
+            .L70:
             t0 := r_s0
             a0 := t0
-            t0 := r_s3
-            a1 := t0
             t0 := r_s2
+            a1 := t0
+            t0 := r_s1
             a2 := t0
             t0 = 1
             a3 := t0
             invoke nat_math_floor_ceil
-            goto .ret
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
-            end
+            goto .L71
+            .L72:
             t0 := r_s0
             t0 += 128
             t0 = mem64[t0]
@@ -4664,9 +4629,9 @@ kahlua_call_native:
             a0 := t0
             t0 := r_s0
             a1 := t0
-            t0 := r_s1
+            t0 := r_s3
             a2 := t0
-            t0 := r_s2
+            t0 := r_s1
             a3 := t0
             invoke rt.rt_host_call
             goto .ret
@@ -4676,6 +4641,7 @@ kahlua_call_native:
             t0 = 53
             a1 := t0
             invoke set_err_rt
+            .L71:
         .ret:
         end
         ret
@@ -4687,5 +4653,5 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=cc4df4bdc77ecc1cf76004902101f8a92d2234593f8bad7a0514fff5b769f7da
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=6a27617d4579dd4f9a6b369fe02d76016862d0a774f76136dd7e4182a37884ff
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=1e9a9a7f8daf15f4f99c9cbfa8414922f6494e33eb6359f2b35e1d88c3b19166
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=4c6ad875bf5c09789e60c2b4bc8a0acb8deb78e3e551430e683afbbe78fa603e
 // @hydro-provenance-end

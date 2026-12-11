@@ -901,62 +901,42 @@ end
 // ---- Central Native Dispatcher ----
 
 function kahlua_call_native(vm: *VmState, nat_id: u32, base: u32, nargs: u32): i64
-    if nat_id == NATIVE_PRINT then
-        return nat_print(vm, base, nargs)
-    elseif nat_id == NATIVE_TOSTRING then
-        return nat_tostring(vm, base, nargs)
-    elseif nat_id == NATIVE_TONUMBER then
-        return nat_tonumber(vm, base, nargs)
-    elseif nat_id == NATIVE_TYPE then
-        return nat_type(vm, base, nargs)
-    elseif nat_id == NATIVE_PAIRS then
-        return nat_pairs(vm, base, nargs)
-    elseif nat_id == NATIVE_IPAIRS then
-        return nat_ipairs(vm, base, nargs)
-    elseif nat_id == NATIVE_IPAIRS_ITER then
-        return nat_ipairs_iter(vm, base, nargs)
-    elseif nat_id == NATIVE_NEXT then
-        return nat_next(vm, base, nargs)
-    elseif nat_id == NATIVE_SELECT then
-        return nat_select(vm, base, nargs)
-    elseif nat_id == NATIVE_ERROR then
-        return nat_error(vm, base, nargs)
-    elseif nat_id == NATIVE_ASSERT then
-        return nat_assert(vm, base, nargs)
-    elseif nat_id == NATIVE_TABLE_CREATE then
-        return nat_table_create(vm, base, nargs)
-    elseif nat_id == NATIVE_TABLE_INSERT then
-        return nat_table_insert(vm, base, nargs)
-    elseif nat_id == NATIVE_TABLE_REMOVE then
-        return nat_table_remove(vm, base, nargs)
-    elseif nat_id == NATIVE_TABLE_CONCAT then
-        return nat_table_concat(vm, base, nargs)
-    elseif nat_id == NATIVE_STRING_LEN then
-        return nat_string_len(vm, base, nargs)
-    elseif nat_id == NATIVE_STRING_SUB then
-        return nat_string_sub(vm, base, nargs)
-    elseif nat_id == NATIVE_STRING_FIND then
-        return nat_string_find(vm, base, nargs)
-    elseif nat_id == NATIVE_STRING_LOWER then
-        return nat_string_case(vm, base, nargs, false)
-    elseif nat_id == NATIVE_STRING_UPPER then
-        return nat_string_case(vm, base, nargs, true)
-    elseif nat_id == NATIVE_MATH_ABS then
-        return nat_math_abs(vm, base, nargs)
-    elseif nat_id == NATIVE_MATH_MIN then
-        return nat_math_minmax(vm, base, nargs, false)
-    elseif nat_id == NATIVE_MATH_MAX then
-        return nat_math_minmax(vm, base, nargs, true)
-    elseif nat_id == NATIVE_MATH_FLOOR then
-        return nat_math_floor_ceil(vm, base, nargs, false)
-    elseif nat_id == NATIVE_MATH_CEIL then
-        return nat_math_floor_ceil(vm, base, nargs, true)
-    end
-    // Host-registered native dispatch
-    if vm.host_dispatch_fn ~= 0 then
+    // Fast-path for host-registered natives (IDs >= 100, e.g. Ruby Milotic/Shell)
+    if nat_id >= 100 and vm.host_dispatch_fn ~= 0 then
         return rt.rt_host_call(vm.host_dispatch_fn, vm as *u8, nat_id, nargs)
     end
-    return set_err_rt(vm, RT_STR_ERR_BADARG)
+    match nat_id
+        when NATIVE_PRINT        then return nat_print(vm, base, nargs)
+        when NATIVE_TOSTRING     then return nat_tostring(vm, base, nargs)
+        when NATIVE_TONUMBER     then return nat_tonumber(vm, base, nargs)
+        when NATIVE_TYPE         then return nat_type(vm, base, nargs)
+        when NATIVE_PAIRS        then return nat_pairs(vm, base, nargs)
+        when NATIVE_IPAIRS       then return nat_ipairs(vm, base, nargs)
+        when NATIVE_IPAIRS_ITER  then return nat_ipairs_iter(vm, base, nargs)
+        when NATIVE_NEXT         then return nat_next(vm, base, nargs)
+        when NATIVE_SELECT       then return nat_select(vm, base, nargs)
+        when NATIVE_ERROR        then return nat_error(vm, base, nargs)
+        when NATIVE_ASSERT       then return nat_assert(vm, base, nargs)
+        when NATIVE_TABLE_CREATE then return nat_table_create(vm, base, nargs)
+        when NATIVE_TABLE_INSERT then return nat_table_insert(vm, base, nargs)
+        when NATIVE_TABLE_REMOVE then return nat_table_remove(vm, base, nargs)
+        when NATIVE_TABLE_CONCAT then return nat_table_concat(vm, base, nargs)
+        when NATIVE_STRING_LEN   then return nat_string_len(vm, base, nargs)
+        when NATIVE_STRING_SUB   then return nat_string_sub(vm, base, nargs)
+        when NATIVE_STRING_FIND  then return nat_string_find(vm, base, nargs)
+        when NATIVE_STRING_LOWER then return nat_string_case(vm, base, nargs, false)
+        when NATIVE_STRING_UPPER then return nat_string_case(vm, base, nargs, true)
+        when NATIVE_MATH_ABS     then return nat_math_abs(vm, base, nargs)
+        when NATIVE_MATH_MIN     then return nat_math_minmax(vm, base, nargs, false)
+        when NATIVE_MATH_MAX     then return nat_math_minmax(vm, base, nargs, true)
+        when NATIVE_MATH_FLOOR   then return nat_math_floor_ceil(vm, base, nargs, false)
+        when NATIVE_MATH_CEIL    then return nat_math_floor_ceil(vm, base, nargs, true)
+        else
+            if vm.host_dispatch_fn ~= 0 then
+                return rt.rt_host_call(vm.host_dispatch_fn, vm as *u8, nat_id, nargs)
+            end
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
 end
 
 end
