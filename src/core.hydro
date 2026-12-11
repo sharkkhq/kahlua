@@ -287,7 +287,12 @@ function kval_to_i64(v: *KVal): (i64, bool)
     if v.tag == KVAL_INT then
         return v.data as i64, true
     elseif v.tag == KVAL_FLOAT then
-        if f64_is_nan(v.data) or f64_is_inf(v.data) then
+        local exp: u64 = (v.data >> 52) & 0x7FF
+        if exp >= 1086 then
+            // Exact -2^63 (INT64_MIN); +2^63, Inf, NaN, and |x| > 2^63 do NOT fit in i64
+            if v.data == 0xC3E0000000000000 then
+                return (-9223372036854775807 - 1), true
+            end
             return 0, false
         end
         local iv: i64 = rt.rt_f64_to_i64(v.data)
@@ -853,13 +858,13 @@ function kval_eq(a: *KVal, b: *KVal): bool
             return a.data == b.data
         end
     end
-    // Lua 5.5: int == float if mathematically equal
+    // Lua 5.5: int == float iff mathematically equal (exact for |i| > 2^53!)
     if ta == KVAL_INT and tb == KVAL_FLOAT then
-        local fa: u64 = rt.rt_i64_to_f64(a.data as i64)
-        return rt.rt_f64_cmp(fa, b.data) == 0
+        local iv, ok = kval_to_i64(b)
+        return ok and (iv == (a.data as i64))
     elseif ta == KVAL_FLOAT and tb == KVAL_INT then
-        local fb: u64 = rt.rt_i64_to_f64(b.data as i64)
-        return rt.rt_f64_cmp(a.data, fb) == 0
+        local iv, ok = kval_to_i64(a)
+        return ok and (iv == (b.data as i64))
     end
     return false
 end
@@ -1256,17 +1261,54 @@ function ktable_set_int(vm: *VmState, t: *KTable, idx: i64, val: *KVal): i32
 end
 
 function ktable_len(t: *KTable): i64
-    // Find border i where t[i] ~= nil and t[i+1] == nil
-    local i: i64 = 0
+    // O(log N) binary search for border i where t[i] ~= nil and t[i+1] == nil
+    local j: u64 = t.arr_cap as u64
+    if j > 0 then
+        local last: *KVal = ((t.arr as u64) + (j - 1) * 16) as *KVal
+        if last.tag == KVAL_NIL then
+            // Border lies inside [0, j) in array part
+            local lo: u64 = 0
+            local hi: u64 = j
+            while hi - lo > 1 do
+                local mid: u64 = (lo + hi) >> 1
+                local mv: *KVal = ((t.arr as u64) + (mid - 1) * 16) as *KVal
+                if mv.tag == KVAL_NIL then
+                    hi = mid
+                else
+                    lo = mid
+                end
+            end
+            return lo as i64
+        end
+    end
+    // Array part is full (or empty); probe hash part if present
+    if t.hash_cap == 0 or (t.entries as u64) == 0 then
+        return j as i64
+    end
+    local lo: u64 = j
+    local hi: u64 = j + 1
     local v: KVal
     while true do
-        ktable_get_int(t, i + 1, &v)
+        ktable_get_int(t, hi as i64, &v)
         if v.tag == KVAL_NIL then
-            return i
+            break
         end
-        i += 1
+        lo = hi
+        if hi >= 0x3FFFFFFFFFFFFFFF then
+            return lo as i64
+        end
+        hi = hi * 2
     end
-    return i
+    while hi - lo > 1 do
+        local mid: u64 = (lo + hi) >> 1
+        ktable_get_int(t, mid as i64, &v)
+        if v.tag == KVAL_NIL then
+            hi = mid
+        else
+            lo = mid
+        end
+    end
+    return lo as i64
 end
 
 function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal): i32
@@ -1282,6 +1324,10 @@ function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal): i32
         if key.tag == KVAL_INT or key.tag == KVAL_FLOAT then
             local iv, ok = kval_to_i64(key)
             if ok and iv >= 1 and (iv as u64) <= (t.arr_cap as u64) then
+                local slot: *KVal = ((t.arr as u64) + ((iv - 1) as u64) * 16) as *KVal
+                if slot.tag == KVAL_NIL then
+                    return -1
+                end
                 start_arr = iv as u32
                 found = true
             end
