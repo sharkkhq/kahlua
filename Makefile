@@ -1,17 +1,17 @@
-# Kahlua — Freestanding Lua 5.5 VM in Hydro & Portable Kyogre Assembly
+# Kahlua — Freestanding Lua 5.5 VM in Hydro & Portable Sapphire Assembly
 
-KYOGRE    ?= $(HOME)/projects/kyogre/kyogre
-HYDRO     ?= $(HOME)/projects/kyogre/hydro
+SAPPHIRE  ?= $(HOME)/Projects/sapphire/sapphire
+HYDRO     ?= $(HOME)/Projects/sapphire/hydro
 BUILD_DIR ?= build
 
-.PHONY: all hydro test gex check clean
+.PHONY: all hydro test exe gex check clean
 
-all: check test gex
+all: check test exe
 
 $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)
 
-# Recompile Hydro (.hydro) sources to portable dual-arch Kyogre assembly (.asm)
+# Recompile Hydro (.hydro) sources to portable dual-arch Sapphire assembly (.asm)
 # Note: preserves `// hydro:` module interop headers (.hdr) for downstream Hydro modules.
 hydro: kahlua/kahlua_core.asm kahlua/kahlua_std.asm kahlua/kahlua_comp.asm kahlua/kahlua_vm.asm
 
@@ -32,18 +32,20 @@ kahlua/kahlua_vm.asm: kahlua/kahlua_vm.hydro kahlua/kahlua_core.asm kahlua/kahlu
 
 # Native Linux x86_64 19-test Lua 5.5 conformance & stress suite
 test: | $(BUILD_DIR)
-	$(KYOGRE) build --target sysv_x64 -o $(BUILD_DIR)/kahlua_test tests/host_test.asm
+	$(SAPPHIRE) build --target sysv_x64 -o $(BUILD_DIR)/kahlua_test tests/host_test.asm
 	@chmod +x $(BUILD_DIR)/kahlua_test
 	./$(BUILD_DIR)/kahlua_test
 
-# Dual-arch (x86_64 + aarch64) freestanding GEX1 smoke builds
-gex: | $(BUILD_DIR)
-	$(KYOGRE) build --emit gex --target sysv_x64 --prune -o $(BUILD_DIR)/kahlua_smoke_x64.exe tests/gex_smoke.asm
-	$(KYOGRE) build --emit gex --target aapcs64  --prune -o $(BUILD_DIR)/kahlua_smoke_arm64.exe tests/gex_smoke.asm
+# Dual-arch (x86_64 + aarch64) freestanding EXE1 smoke builds
+exe: | $(BUILD_DIR)
+	$(SAPPHIRE) build --emit exe --target sysv_x64 --prune -o $(BUILD_DIR)/kahlua_smoke_x64.exe tests/gex_smoke.asm
+	$(SAPPHIRE) build --emit exe --target aapcs64  --prune -o $(BUILD_DIR)/kahlua_smoke_arm64.exe tests/gex_smoke.asm
 
-# Static dual-arch Kyogre contract verification
+gex: exe
+
+# Static dual-arch Sapphire contract verification
 check:
-	$(KYOGRE) check --emit gex --prune --target sysv_x64,aapcs64 --contracts tests/gex_smoke.asm
+	$(SAPPHIRE) check --emit exe --prune --target sysv_x64,aapcs64 --contracts tests/gex_smoke.asm
 
 clean:
 	rm -rf $(BUILD_DIR)
