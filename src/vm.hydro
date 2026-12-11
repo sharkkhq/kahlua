@@ -684,24 +684,25 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             core.ktable_get(vm.env, kv as *u8, slot(vm, vm.stack_top) as *u8)
             vm.stack_top += 1
         elseif op == OP_SET_GLOBAL then
-            vm.stack_top -= 1
             local kv: *KVal = ((p.consts as u64) + (b_u16 as u64) * 16) as *KVal
-            local rc: i32 = core.ktable_set(vm as *u8, vm.env, kv as *u8, slot(vm, vm.stack_top) as *u8)
+            local rc: i32 = core.ktable_set(vm as *u8, vm.env, kv as *u8, slot(vm, vm.stack_top - 1) as *u8)
+            vm.stack_top -= 1
             if rc == -2 then
                 vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
                 return -1
             end
         elseif op == OP_INIT_GLOBAL then
             // Lua 5.5: error if _ENV[name] ~= nil (including false!)
-            vm.stack_top -= 1
             local kv: *KVal = ((p.consts as u64) + (b_u16 as u64) * 16) as *KVal
             local cur_v: KVal
             core.ktable_get(vm.env, kv as *u8, (&cur_v) as *u8)
             if cur_v.tag ~= KVAL_NIL then
+                vm.stack_top -= 1
                 vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_GLOBDEF)
                 if not vm_handle_error(vm) then return -1 end
             else
-                local rc: i32 = core.ktable_set(vm as *u8, vm.env, kv as *u8, slot(vm, vm.stack_top) as *u8)
+                local rc: i32 = core.ktable_set(vm as *u8, vm.env, kv as *u8, slot(vm, vm.stack_top - 1) as *u8)
+                vm.stack_top -= 1
                 if rc == -2 then
                     vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
                     return -1

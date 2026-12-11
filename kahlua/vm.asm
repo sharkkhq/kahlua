@@ -3015,14 +3015,6 @@ vm_run:
             t0 := r_s1
             t1 = 11
             if t0 == t1 then
-            t0 := r_s0
-            t0 += 136
-            mem64[stack + frame.e0] = t0
-            t0 = mem32[t0]
-            t0 -= 1
-            t0:32 := t0:32
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
             t0 = mem64[stack + frame.l4]
             t0 += 24
             t0 = mem64[t0]
@@ -3047,6 +3039,8 @@ vm_run:
             t0 := r_s0
             t0 += 136
             t0 = mem32[t0]
+            t0 -= 1
+            t0:32 := t0:32
             a1 := t0
             invoke slot
             t0 := r0
@@ -3057,6 +3051,14 @@ vm_run:
             invoke core.ktable_set
             t0 := r0
             mem64[stack + frame.l21] = t0
+            t0 := r_s0
+            t0 += 136
+            mem64[stack + frame.e0] = t0
+            t0 = mem32[t0]
+            t0 -= 1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
             t0 = mem64[stack + frame.l21]
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -3082,14 +3084,6 @@ vm_run:
             t0 := r_s1
             t1 = 12
             if t0 == t1 then
-            t0 := r_s0
-            t0 += 136
-            mem64[stack + frame.e0] = t0
-            t0 = mem32[t0]
-            t0 -= 1
-            t0:32 := t0:32
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
             t0 = mem64[stack + frame.l4]
             t0 += 24
             t0 = mem64[t0]
@@ -3114,6 +3108,14 @@ vm_run:
             t0 = mem32[t0]
             t1 = 0
             if t0 ~= t1 then
+            t0 := r_s0
+            t0 += 136
+            mem64[stack + frame.e0] = t0
+            t0 = mem32[t0]
+            t0 -= 1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
             t0 := r_s0
             a0 := t0
             t0 = 2
@@ -3151,6 +3153,8 @@ vm_run:
             t0 := r_s0
             t0 += 136
             t0 = mem32[t0]
+            t0 -= 1
+            t0:32 := t0:32
             a1 := t0
             invoke slot
             t0 := r0
@@ -3161,6 +3165,14 @@ vm_run:
             invoke core.ktable_set
             t0 := r0
             mem64[stack + frame.l24] = t0
+            t0 := r_s0
+            t0 += 136
+            mem64[stack + frame.e0] = t0
+            t0 = mem32[t0]
+            t0 -= 1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
             t0 = mem64[stack + frame.l24]
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -6916,9 +6928,9 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=1a95f041df76afe3f33448106a3eaefe72d0f8a13d5aa9786a087301aff95f23
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=ed30cd758c1b2735c445d5bf17cde76eb7d3ef917a453f4e89f5c27c0efa741d
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=ba0065f896f9f14c21ea32a91a0ef71e42909e5d8154f787174fe46d0be6c889
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=546e234cf073051e52bda608fcd66a3f21348d2eb8edc7551b73b0a96dac3417
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=6a27617d4579dd4f9a6b369fe02d76016862d0a774f76136dd7e4182a37884ff
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=2f9a9b13c3b34a018d7f03729dde99e4fb2e21c4d16972a3ca683e3ac4571bb3
-// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=8a8ce71781899735043decc27ef4b572eda57c11c1c2c89af2fa39e8a959ff6a
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=d99cdca805a7bc14bafa4271e56ad9d6c0a350ca99f0c78cd813884625897db2
+// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=942ddb58eaa4854c1685145f2faa41b8764e699beea899db2cb62aa9361d8700
 // @hydro-provenance-end

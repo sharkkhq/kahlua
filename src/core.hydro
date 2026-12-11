@@ -102,16 +102,18 @@ struct KTable
     hash_cap:  u32
     hash_used: u32
     hash_live: u32
+    gray_next: *GCHdr
 end
-const assert(sizeof(KTable) == 48)
+const assert(sizeof(KTable) == 56)
 
 struct KUpval
     gc:        GCHdr
     loc:       *KVal
     next_open: *KUpval
     closed:    KVal
+    gray_next: *GCHdr
 end
-const assert(sizeof(KUpval) == 48)
+const assert(sizeof(KUpval) == 56)
 
 struct KProto
     gc:         GCHdr
@@ -127,15 +129,17 @@ struct KProto
     upval_len:  u32
     num_params: u32
     flags:      u32
+    gray_next:  *GCHdr
 end
-const assert(sizeof(KProto) == 80)
+const assert(sizeof(KProto) == 88)
 
 struct KClosure
-    gc:     GCHdr
-    proto:  *KProto
-    upvals: *u64
+    gc:        GCHdr
+    proto:     *KProto
+    upvals:    *u64
+    gray_next: *GCHdr
 end
-const assert(sizeof(KClosure) == 32)
+const assert(sizeof(KClosure) == 40)
 
 struct CallFrame
     closure:    *KClosure
@@ -176,9 +180,11 @@ struct VmState
     err_val:          KVal
     gc_count:         u64
     comp_proto_root:  *KProto
-    pad0:             u64
-    pad1:             u64
-    pad2:             u64
+    gc_gray:          *GCHdr
+    stack_cap:        u32
+    frame_cap:        u32
+    gc_root_cap:      u32
+    pad2_hi:          u32
     pad3:             u64
     pad4:             u64
     pad5:             u64
@@ -416,10 +422,39 @@ function gc_push_root(vm: *VmState, obj: *GCHdr)
     if (obj as u64) == 0 then
         return
     end
-    if vm.gc_root_top < ROOT_CAP then
+    if vm.gc_root_top >= vm.gc_root_cap then
+        local nc: u32 = vm.gc_root_cap * 2
+        if nc < ROOT_CAP then nc = ROOT_CAP end
+        if nc <= 4096 then
+            local prev_p: u32 = vm.gc_paused
+            vm.gc_paused = 1
+            local nb: *u8 = heap_alloc_raw(vm, (nc as u64) * 8)
+            vm.gc_paused = prev_p
+            if (nb as u64) ~= 0 then
+                if (vm.gc_roots as u64) ~= 0 and vm.gc_root_top > 0 then
+                    rt.rt_memcpy(nb, vm.gc_roots as *const u8, (vm.gc_root_top as u64) * 8)
+                    heap_free_raw(vm, vm.gc_roots as *u8)
+                end
+                vm.gc_roots = nb as *u64
+                vm.gc_root_cap = nc
+            end
+        end
+    end
+    if vm.gc_root_top < vm.gc_root_cap then
         vm.gc_roots[vm.gc_root_top as u64] = obj as u64
         vm.gc_root_top += 1
     end
+end
+
+function gc_push_val_root(vm: *VmState, v: *KVal): u32
+    if (v as u64) ~= 0 then
+        local tag: u32 = v.tag
+        if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE then
+            gc_push_root(vm, v.data as *GCHdr)
+            return 1
+        end
+    end
+    return 0
 end
 
 function gc_pop_roots(vm: *VmState, n: u32)
@@ -430,7 +465,7 @@ function gc_pop_roots(vm: *VmState, n: u32)
     end
 end
 
-function gc_mark_obj(obj: *GCHdr)
+function gc_mark_obj(vm: *VmState, obj: *GCHdr)
     if (obj as u64) == 0 then
         return
     end
@@ -439,65 +474,101 @@ function gc_mark_obj(obj: *GCHdr)
     end
     obj.marked = 1
     local k: u8 = obj.kind
-    if k == GC_TABLE then
+    if k == GC_STR then
+        return
+    elseif k == GC_TABLE then
         local t: *KTable = obj as *KTable
-        if (t.arr as u64) ~= 0 then
-            for i in 0 ..< (t.arr_cap as u64) do
-                local kv: *KVal = ((t.arr as u64) + i * 16) as *KVal
-                gc_mark_val(kv)
-            end
-        end
-        if (t.entries as u64) ~= 0 then
-            for i in 0 ..< (t.hash_cap as u64) do
-                local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
-                local ek: *KVal = (ent as u64) as *KVal
-                if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB then
-                    gc_mark_val(ek)
-                    local ev: *KVal = ((ent as u64) + 16) as *KVal
-                    gc_mark_val(ev)
-                end
-            end
-        end
+        t.gray_next = vm.gc_gray
+        vm.gc_gray = obj
     elseif k == GC_CLOSURE then
         local cl: *KClosure = obj as *KClosure
-        if (cl.proto as u64) ~= 0 then
-            gc_mark_obj(cl.proto as *GCHdr)
-            if (cl.upvals as u64) ~= 0 then
-                local nuv: u64 = cl.proto.upval_len as u64
-                for i in 0 ..< nuv do
-                    local uv: *GCHdr = cl.upvals[i] as *GCHdr
-                    gc_mark_obj(uv)
-                end
-            end
-        end
+        cl.gray_next = vm.gc_gray
+        vm.gc_gray = obj
     elseif k == GC_PROTO then
         local p: *KProto = obj as *KProto
-        if (p.consts as u64) ~= 0 then
-            for i in 0 ..< (p.const_len as u64) do
-                local kv: *KVal = ((p.consts as u64) + i * 16) as *KVal
-                gc_mark_val(kv)
-            end
-        end
-        if (p.protos as u64) ~= 0 then
-            for i in 0 ..< (p.proto_len as u64) do
-                local cp: *GCHdr = p.protos[i] as *GCHdr
-                gc_mark_obj(cp)
-            end
-        end
+        p.gray_next = vm.gc_gray
+        vm.gc_gray = obj
     elseif k == GC_UPVAL then
         local uv: *KUpval = obj as *KUpval
-        local cv: *KVal = ((uv as u64) + 32) as *KVal
-        gc_mark_val(cv)
+        uv.gray_next = vm.gc_gray
+        vm.gc_gray = obj
     end
 end
 
-function gc_mark_val(v: *KVal)
+function gc_mark_val(vm: *VmState, v: *KVal)
     if (v as u64) == 0 then
         return
     end
     local tag: u32 = v.tag
     if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE then
-        gc_mark_obj(v.data as *GCHdr)
+        gc_mark_obj(vm, v.data as *GCHdr)
+    end
+end
+
+function gc_drain_gray(vm: *VmState)
+    while (vm.gc_gray as u64) ~= 0 do
+        local obj: *GCHdr = vm.gc_gray
+        local k: u8 = obj.kind
+        if k == GC_TABLE then
+            local t: *KTable = obj as *KTable
+            vm.gc_gray = t.gray_next
+            t.gray_next = nil
+            if (t.arr as u64) ~= 0 then
+                for i in 0 ..< (t.arr_cap as u64) do
+                    local kv: *KVal = ((t.arr as u64) + i * 16) as *KVal
+                    gc_mark_val(vm, kv)
+                end
+            end
+            if (t.entries as u64) ~= 0 then
+                for i in 0 ..< (t.hash_cap as u64) do
+                    local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
+                    local ek: *KVal = (ent as u64) as *KVal
+                    if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB then
+                        gc_mark_val(vm, ek)
+                        local ev: *KVal = ((ent as u64) + 16) as *KVal
+                        gc_mark_val(vm, ev)
+                    end
+                end
+            end
+        elseif k == GC_CLOSURE then
+            local cl: *KClosure = obj as *KClosure
+            vm.gc_gray = cl.gray_next
+            cl.gray_next = nil
+            if (cl.proto as u64) ~= 0 then
+                gc_mark_obj(vm, cl.proto as *GCHdr)
+                if (cl.upvals as u64) ~= 0 then
+                    local nuv: u64 = cl.proto.upval_len as u64
+                    for i in 0 ..< nuv do
+                        local uv: *GCHdr = cl.upvals[i] as *GCHdr
+                        gc_mark_obj(vm, uv)
+                    end
+                end
+            end
+        elseif k == GC_PROTO then
+            local p: *KProto = obj as *KProto
+            vm.gc_gray = p.gray_next
+            p.gray_next = nil
+            if (p.consts as u64) ~= 0 then
+                for i in 0 ..< (p.const_len as u64) do
+                    local kv: *KVal = ((p.consts as u64) + i * 16) as *KVal
+                    gc_mark_val(vm, kv)
+                end
+            end
+            if (p.protos as u64) ~= 0 then
+                for i in 0 ..< (p.proto_len as u64) do
+                    local cp: *GCHdr = p.protos[i] as *GCHdr
+                    gc_mark_obj(vm, cp)
+                end
+            end
+        elseif k == GC_UPVAL then
+            local uv: *KUpval = obj as *KUpval
+            vm.gc_gray = uv.gray_next
+            uv.gray_next = nil
+            local cv: *KVal = ((uv as u64) + 32) as *KVal
+            gc_mark_val(vm, cv)
+        else
+            vm.gc_gray = nil
+        end
     end
 end
 
@@ -506,44 +577,47 @@ function gc_collect(vm: *VmState)
         return
     end
     vm.gc_paused = 1
+    vm.gc_gray = nil
 
     // 1. Mark all roots
     if (vm.env as u64) ~= 0 then
-        gc_mark_obj(vm.env as *GCHdr)
+        gc_mark_obj(vm, vm.env as *GCHdr)
     end
     if (vm.comp_proto_root as u64) ~= 0 then
-        gc_mark_obj(vm.comp_proto_root as *GCHdr)
+        gc_mark_obj(vm, vm.comp_proto_root as *GCHdr)
     end
     if (vm.stack as u64) ~= 0 then
         for i in 0 ..< (vm.stack_top as u64) do
             local sv: *KVal = ((vm.stack as u64) + i * 16) as *KVal
-            gc_mark_val(sv)
+            gc_mark_val(vm, sv)
         end
     end
     if (vm.frames as u64) ~= 0 then
         for i in 0 ..< (vm.frame_count as u64) do
             local fr: *CallFrame = ((vm.frames as u64) + i * 48) as *CallFrame
             if (fr.closure as u64) ~= 0 then
-                gc_mark_obj(fr.closure as *GCHdr)
+                gc_mark_obj(vm, fr.closure as *GCHdr)
             end
             if (fr.vararg_tab as u64) ~= 0 then
-                gc_mark_obj(fr.vararg_tab as *GCHdr)
+                gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
             end
         end
     end
     local uv: *KUpval = vm.open_upvals
     while (uv as u64) ~= 0 do
-        gc_mark_obj(uv as *GCHdr)
+        gc_mark_obj(vm, uv as *GCHdr)
         uv = uv.next_open
     end
     local ev: *KVal = ((vm as u64) + 152) as *KVal
-    gc_mark_val(ev)
+    gc_mark_val(vm, ev)
     if (vm.gc_roots as u64) ~= 0 then
         for i in 0 ..< (vm.gc_root_top as u64) do
             local ro: *GCHdr = vm.gc_roots[i] as *GCHdr
-            gc_mark_obj(ro)
+            gc_mark_obj(vm, ro)
         end
     end
+    // Iterative transitive closure (O(1) stack space, 0 heap allocations)
+    gc_drain_gray(vm)
 
     // 2. Sweep unmarked objects
     local prev: *GCHdr = nil
@@ -881,7 +955,7 @@ function next_pow2(n: u32): u32
 end
 
 function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
-    local h: *GCHdr = gc_alloc_obj(vm, GC_TABLE, 48)
+    local h: *GCHdr = gc_alloc_obj(vm, GC_TABLE, sizeof(KTable) as u64)
     if (h as u64) == 0 then
         return nil
     end
@@ -1073,8 +1147,10 @@ function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i32
                 return 0
             end
             // Grow array if key is close to current arr_cap (contiguous / sequential fill)
-            if val.tag ~= KVAL_NIL and uiv <= ((t.arr_cap as u64) * 2 + 4) and uiv <= 65536 then
+            if val.tag ~= KVAL_NIL and uiv <= ((t.arr_cap as u64) * 2 + 4) and uiv <= 16777216 then
+                local nr: u32 = gc_push_val_root(vm, val)
                 local rc: i32 = ktable_grow_arr(vm, t, uiv as u32)
+                gc_pop_roots(vm, nr)
                 if rc ~= 0 then
                     return rc
                 end
@@ -1085,12 +1161,14 @@ function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i32
         end
     end
 
-    // Hash part: ensure capacity
+    // Hash part: ensure capacity (root key & val across potential GC during rehash!)
     if t.hash_cap == 0 then
         if val.tag == KVAL_NIL then
             return 0
         end
+        local nr: u32 = gc_push_val_root(vm, &norm_k) + gc_push_val_root(vm, val)
         local rc: i32 = ktable_rehash(vm, t, 4)
+        gc_pop_roots(vm, nr)
         if rc ~= 0 then
             return rc
         end
@@ -1099,7 +1177,9 @@ function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i32
         if (t.hash_live * 4) < t.hash_cap then
             nc = t.hash_cap
         end
+        local nr: u32 = gc_push_val_root(vm, &norm_k) + gc_push_val_root(vm, val)
         local rc: i32 = ktable_rehash(vm, t, nc)
+        gc_pop_roots(vm, nr)
         if rc ~= 0 then
             return rc
         end
@@ -1561,13 +1641,13 @@ end
 // ---- Proto, Closure, Upval Constructors ----
 
 function kproto_new(vm: *VmState): *KProto
-    local h: *GCHdr = gc_alloc_obj(vm, GC_PROTO, 80)
+    local h: *GCHdr = gc_alloc_obj(vm, GC_PROTO, sizeof(KProto) as u64)
     return h as *KProto
 end
 
 function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     gc_push_root(vm, proto as *GCHdr)
-    local h: *GCHdr = gc_alloc_obj(vm, GC_CLOSURE, 32)
+    local h: *GCHdr = gc_alloc_obj(vm, GC_CLOSURE, sizeof(KClosure) as u64)
     if (h as u64) == 0 then
         gc_pop_roots(vm, 1)
         return nil
@@ -1591,7 +1671,7 @@ function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
 end
 
 function kupval_new(vm: *VmState, loc: *KVal): *KUpval
-    local h: *GCHdr = gc_alloc_obj(vm, GC_UPVAL, 48)
+    local h: *GCHdr = gc_alloc_obj(vm, GC_UPVAL, sizeof(KUpval) as u64)
     if (h as u64) == 0 then
         return nil
     end
@@ -1636,6 +1716,9 @@ function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
     vm.stack = sp as *KVal
     vm.frames = fp as *CallFrame
     vm.gc_roots = rp as *u64
+    vm.stack_cap = STACK_CAP
+    vm.frame_cap = FRAME_CAP
+    vm.gc_root_cap = ROOT_CAP
 
     // Create _ENV table
     local env: *KTable = ktable_new(vm, 0, 32)
