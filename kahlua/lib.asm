@@ -19,6 +19,7 @@ alias kahlua_init              = vm.kahlua_vm_init
 alias kahlua_eval              = vm.kahlua_vm_eval
 alias kahlua_register_native   = vm.kahlua_vm_register_native
 alias kahlua_set_host_dispatch = vm.kahlua_vm_set_host_dispatch
+alias kahlua_set_jit_hooks     = vm.kahlua_vm_set_jit_hooks
 alias kahlua_new_ext_str       = vm.kahlua_vm_new_ext_str
 alias kahlua_set_global_str    = vm.kahlua_vm_set_global_str
 

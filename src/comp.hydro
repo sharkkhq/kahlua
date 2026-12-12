@@ -90,6 +90,7 @@ const OP_FOR_LOOP:       u32 = 50
 const OP_TFOR_CALL:      u32 = 51
 const OP_SELF:           u32 = 52
 const OP_POW:            u32 = 53
+const OP_TAILCALL:       u32 = 54
 
 const MULTRET: u32 = 0xFFFF
 
@@ -899,6 +900,43 @@ function decode_str_tok(c: *Compiler, tok: *Tok): u32
             elseif e == 120 and (i + 2) < n then
                 local v: u8 = (hex_val(p[i + 1]) << 4) | hex_val(p[i + 2])
                 c.str_buf[out_i] = v; out_i += 1; i += 3
+            elseif e == 122 then // '\z' skip following whitespace
+                i += 1
+                while i < n and (p[i] == 32 or p[i] == 9 or p[i] == 10 or p[i] == 13 or p[i] == 11 or p[i] == 12) do
+                    i += 1
+                end
+            elseif e == 117 and (i + 2) < n and p[i + 1] == 123 then // '\u{XXXX}' UTF-8
+                i += 2
+                local cp: u32 = 0
+                local digits: u32 = 0
+                while i < n and p[i] ~= 125 and is_hex(p[i]) do
+                    if cp <= 0x10FFFF then
+                        cp = (cp << 4) | (hex_val(p[i]) as u32)
+                    end
+                    digits += 1
+                    i += 1
+                end
+                if i < n and p[i] == 125 and digits > 0 and cp <= 0x10FFFF then
+                    i += 1
+                    if cp < 0x80 then
+                        c.str_buf[out_i] = cp as u8; out_i += 1
+                    elseif cp < 0x800 then
+                        c.str_buf[out_i] = (0xC0 | (cp >> 6)) as u8; out_i += 1
+                        c.str_buf[out_i] = (0x80 | (cp & 0x3F)) as u8; out_i += 1
+                    elseif cp < 0x10000 then
+                        c.str_buf[out_i] = (0xE0 | (cp >> 12)) as u8; out_i += 1
+                        c.str_buf[out_i] = (0x80 | ((cp >> 6) & 0x3F)) as u8; out_i += 1
+                        c.str_buf[out_i] = (0x80 | (cp & 0x3F)) as u8; out_i += 1
+                    else
+                        c.str_buf[out_i] = (0xF0 | (cp >> 18)) as u8; out_i += 1
+                        c.str_buf[out_i] = (0x80 | ((cp >> 12) & 0x3F)) as u8; out_i += 1
+                        c.str_buf[out_i] = (0x80 | ((cp >> 6) & 0x3F)) as u8; out_i += 1
+                        c.str_buf[out_i] = (0x80 | (cp & 0x3F)) as u8; out_i += 1
+                    end
+                else
+                    comp_err(c, RT_STR_ERR_SYNTAX)
+                    return 0
+                end
             elseif is_digit(e) then
                 local v: u32 = (e - 48) as u32
                 i += 1
@@ -2470,6 +2508,15 @@ function parse_return_stmt(c: *Compiler)
     end
     if c.cur.kind == TOK_SEMI then advance(c) end
     if is_mr then
+        // Tail-call optimization: `return f(args)` where last op is OP_CALL
+        if nfixed == 0 and c.last_multret_pc >= 0 then
+            local p: *core.KProto = cur_fs(c).proto
+            local tpc: u64 = c.last_multret_pc as u64
+            local ins: u32 = p.code[tpc]
+            if (ins & 0xFF) == OP_CALL then
+                p.code[tpc] = (ins & 0xFFFFFF00) | OP_TAILCALL
+            end
+        end
         emit_op(c, OP_RETURN, nfixed, 1)
     else
         emit_op(c, OP_RETURN, nfixed, 0)

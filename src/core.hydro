@@ -185,9 +185,9 @@ export struct VmState
     frame_cap:        u32
     gc_root_cap:      u32
     pad2_hi:          u32
-    pad3:             u64
-    pad4:             u64
-    pad5:             u64
+    jit_alloc_fn:     u64
+    jit_seal_fn:      u64
+    jit_free_fn:      u64
     pad6:             u64
     pad7:             u64
     pad8:             u64

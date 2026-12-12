@@ -108,6 +108,7 @@ const OP_FOR_LOOP:       u32 = 50
 const OP_TFOR_CALL:      u32 = 51
 const OP_SELF:           u32 = 52
 const OP_POW:            u32 = 53
+const OP_TAILCALL:       u32 = 54
 
 const MULTRET: u32 = 0xFFFF
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -1038,6 +1039,50 @@ function vm_run(vm: *core.VmState, stop_fc: u32): i32
             if not vm_do_call(vm, call_slot, nargs, b_u16, 0, 0) then
                 return -1
             end
+        when OP_TAILCALL then
+            local call_slot: u32 = vm.stack_top - a - 1
+            local fn_v: *core.KVal = (stk + ((call_slot as u64) << 4)) as *core.KVal
+            if fn_v.tag == KVAL_CLOSURE then
+                local ccl: *core.KClosure = fn_v.data as *core.KClosure
+                local cp: *core.KProto = ccl.proto
+                local cnp: u32 = cp.num_params
+                if (cp.flags & PROTO_VARARG) == 0 then
+                    if base + cnp + a + 8 > vm.stack_cap then
+                        if not vm_ensure_stack(vm, base + cnp + a + 8) then
+                            if not vm_handle_error(vm) then return -1 end
+                            continue
+                        end
+                        stk = vm.stack as u64
+                    end
+                    if (vm.open_upvals as u64) ~= 0 then
+                        vm_close_upvals(vm, base)
+                    end
+                    for i in 0 ..< (a as u64) do
+                        local asrc: *core.KVal = (stk + (((call_slot + 1 + (i as u32)) as u64) << 4)) as *core.KVal
+                        local adst: *core.KVal = (stk + (((base + (i as u32)) as u64) << 4)) as *core.KVal
+                        adst.tag = asrc.tag; adst.aux = asrc.aux; adst.data = asrc.data
+                    end
+                    local pi: u32 = a
+                    while pi < cnp do
+                        local pdst: *core.KVal = (stk + (((base + pi) as u64) << 4)) as *core.KVal
+                        pdst.tag = KVAL_NIL; pdst.aux = 0; pdst.data = 0
+                        pi += 1
+                    end
+                    fr.closure = ccl
+                    fr.vararg_tab = nil
+                    fr.pc = 0
+                    fr.num_locals = cnp
+                    vm.stack_top = base + cnp
+                else
+                    if not vm_do_call(vm, call_slot, a, MULTRET, 0, 0) then
+                        return -1
+                    end
+                end
+            else
+                if not vm_do_call(vm, call_slot, a, MULTRET, 0, 0) then
+                    return -1
+                end
+            end
         when OP_RETURN then
             local nret: u32 = a
             if b_u16 ~= 0 then
@@ -1364,8 +1409,15 @@ function kahlua_vm_register_native(vm: *core.VmState, name_ptr: *const u8, name_
     return rc
 end
 
-function kahlua_vm_set_host_dispatch(vm: *core.VmState, dispatch_fn: u64)
+export function kahlua_vm_set_host_dispatch(vm: *core.VmState, dispatch_fn: u64)
     vm.host_dispatch_fn = dispatch_fn
+end
+
+// Opt-in W^X Tier 1 JIT host hooks (e.g. Ruby OS SYS_VMOBJ_CREATE / SYS_VMOBJ_SEAL_EXEC)
+export function kahlua_vm_set_jit_hooks(vm: *core.VmState, alloc_rw_fn: u64, seal_exec_fn: u64, free_fn: u64)
+    vm.jit_alloc_fn = alloc_rw_fn
+    vm.jit_seal_fn = seal_exec_fn
+    vm.jit_free_fn = free_fn
 end
 
 function kahlua_vm_new_ext_str(vm: *core.VmState, ptr: *const u8, len: u64): *u8
