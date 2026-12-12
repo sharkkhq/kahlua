@@ -9399,6 +9399,6 @@ end
 // @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=ea4aaf3e74b2e8707bc35568d38b28ff651b0c6979ca68a4ea43320a3f856f73
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=24e524b2303738cfaa3a3de8ad37556302030ef62dcb8bfc9766353fa0a691f2
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=2f1a71f31e13411c1a188d13bf1cb040eada314b2281f93445fb4e8bf56b2c69
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=aaae589388c74e56df9d92b97d65c4f0886a8f957f93fed5405cdc6d92319142
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=d7f317f90cb1478eaa53edf2c86551436631d41ed9602af95a911cde2e862bd2
 // @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=74070abd35c8e378fef0d339aa6b8ae024cf68931558a6550e872915a573546b
 // @hydro-provenance-end

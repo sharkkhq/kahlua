@@ -62,6 +62,8 @@ const NATIVE_MATH_TOINTEGER: u32 = 46
 const NATIVE_MATH_ULT:       u32 = 47
 const NATIVE_MATH_SQRT:      u32 = 48
 const NATIVE_MATH_FMOD:      u32 = 49
+const NATIVE_SETMETATABLE:   u32 = 50
+const NATIVE_GETMETATABLE:   u32 = 51
 
 // ---- RT String IDs ----
 const RT_STR_NIL:        u32 = 0
@@ -126,8 +128,12 @@ const RT_STR_FLOAT:      u32 = 82
 const RT_STR_RAWGET:     u32 = 83
 const RT_STR_RAWSET:     u32 = 84
 const RT_STR_RAWEQUAL:   u32 = 85
-const RT_STR_RAWLEN:     u32 = 86
-const RT_STR_G:          u32 = 87
+const RT_STR_RAWLEN:       u32 = 86
+const RT_STR_G:            u32 = 87
+const RT_STR_SETMETATABLE: u32 = 88
+const RT_STR_GETMETATABLE: u32 = 89
+const RT_STR_MM_METATABLE: u32 = 90
+const RT_STR_ERR_PROT_MT:  u32 = 114
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_POS_INF:   u64 = 0x7FF0000000000000
@@ -206,8 +212,10 @@ export function kahlua_open_stdlib(vm: *core.VmState)
     reg_fn(vm, env, RT_STR_ASSERT,   NATIVE_ASSERT)
     reg_fn(vm, env, RT_STR_RAWGET,   NATIVE_RAWGET)
     reg_fn(vm, env, RT_STR_RAWSET,   NATIVE_RAWSET)
-    reg_fn(vm, env, RT_STR_RAWEQUAL, NATIVE_RAWEQUAL)
-    reg_fn(vm, env, RT_STR_RAWLEN,   NATIVE_RAWLEN)
+    reg_fn(vm, env, RT_STR_RAWEQUAL,     NATIVE_RAWEQUAL)
+    reg_fn(vm, env, RT_STR_RAWLEN,       NATIVE_RAWLEN)
+    reg_fn(vm, env, RT_STR_SETMETATABLE, NATIVE_SETMETATABLE)
+    reg_fn(vm, env, RT_STR_GETMETATABLE, NATIVE_GETMETATABLE)
 
     // table library
     local t_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
@@ -2168,6 +2176,50 @@ function nat_math_fmod(vm: *core.VmState, base: u32, nargs: u32): i64
     return 1
 end
 
+function nat_setmetatable(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local tv: *core.KVal = slot_ptr(vm, base)
+    local mv: *core.KVal = slot_ptr(vm, base + 1)
+    if tv.tag ~= KVAL_TABLE then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    if mv.tag ~= KVAL_NIL and mv.tag ~= KVAL_TABLE then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local t: *core.KTable = tv.data as *core.KTable
+    if (t.metatable as u64) ~= 0 then
+        local prot: core.KVal
+        if core.ktable_get_rt(t.metatable, RT_STR_MM_METATABLE, &prot) then
+            return set_err_rt(vm, RT_STR_ERR_PROT_MT)
+        end
+    end
+    if mv.tag == KVAL_TABLE then
+        t.metatable = mv.data as *core.KTable
+    else
+        t.metatable = nil
+    end
+    return 1
+end
+
+function nat_getmetatable(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag == KVAL_TABLE then
+        local t: *core.KTable = a0.data as *core.KTable
+        if (t.metatable as u64) ~= 0 then
+            local prot: core.KVal
+            if core.ktable_get_rt(t.metatable, RT_STR_MM_METATABLE, &prot) then
+                core.kval_copy(a0, &prot)
+            else
+                core.kval_set_table(a0, t.metatable)
+            end
+            return 1
+        end
+    end
+    core.kval_set_nil(a0)
+    return 1
+end
+
 function call_host_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32): i64
     local saved_top: u32 = vm.stack_top
     vm.stack_top = base + nargs
@@ -2234,6 +2286,8 @@ export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, na
         when NATIVE_MATH_ULT       then return nat_math_ult(vm, base, nargs)
         when NATIVE_MATH_SQRT      then return nat_math_sqrt(vm, base, nargs)
         when NATIVE_MATH_FMOD      then return nat_math_fmod(vm, base, nargs)
+        when NATIVE_SETMETATABLE   then return nat_setmetatable(vm, base, nargs)
+        when NATIVE_GETMETATABLE   then return nat_getmetatable(vm, base, nargs)
         else
             if vm.host_dispatch_fn ~= 0 then
                 return call_host_native(vm, nat_id, base, nargs)
