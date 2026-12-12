@@ -17122,19 +17122,28 @@ parse_cond_jmp_false:
             t0 = mem32[t0]
             mem64[stack + frame.l6] = t0
             t0 := r_s0
-            t0 += 40
-            mem64[stack + frame.l7] = t0
-            t0 := r_s0
-            t0 += 80
-            mem64[stack + frame.l8] = t0
+            a0 := t0
+            addr_stack @t0, frame.l7
+            a1 := t0
+            invoke lex_next
             t0 := r_s0
             a0 := t0
-            invoke advance
+            addr_stack @t0, frame.l8
+            a1 := t0
+            invoke lex_next
             t0 := r_s0
-            a0 := t0
-            invoke advance
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l5]
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
             t0 := r_s0
-            t0 += 40
+            t0 += 32
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l6]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l7
             t0 = mem32[t0]
             t1 = 2
             if t0 == t1 then
@@ -17145,8 +17154,7 @@ parse_cond_jmp_false:
             if t0 == 0 then
                 goto .L337
             end
-            t0 := r_s0
-            t0 += 80
+            addr_stack @t0, frame.l8
             t0 = mem32[t0]
             t1 = 27
             if t0 == t1 then
@@ -17157,8 +17165,7 @@ parse_cond_jmp_false:
             if t0 ~= 0 then
                 goto .L338
             end
-            t0 := r_s0
-            t0 += 80
+            addr_stack @t0, frame.l8
             t0 = mem32[t0]
             t1 = 12
             if t0 == t1 then
@@ -17169,8 +17176,7 @@ parse_cond_jmp_false:
             .L338:
             .L337:
             if t0 ~= 0 then
-            t0 := r_s0
-            t0 += 40
+            addr_stack @t0, frame.l7
             t0 += 24
             t0 = mem64[t0]
             r_s1 := t0
@@ -17202,6 +17208,12 @@ parse_cond_jmp_false:
             invoke advance
             t0 := r_s0
             a0 := t0
+            invoke advance
+            t0 := r_s0
+            a0 := t0
+            invoke advance
+            t0 := r_s0
+            a0 := t0
             t0 = 46
             a1 := t0
             t0 = mem64[stack + frame.l4]
@@ -17221,30 +17233,6 @@ parse_cond_jmp_false:
             goto .ret
             end
             end
-            t0 := r_s0
-            t0 += 24
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l5]
-            t1 = mem64[stack + frame.e0]
-            mem64[t1] = t0
-            t0 := r_s0
-            t0 += 32
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l6]
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
-            t0 := r_s0
-            t0 += 40
-            mem64[stack + frame.e0] = t0
-            addr_stack @t0, frame.l7
-            t1 = mem64[stack + frame.e0]
-            mem64[t1] = t0
-            t0 := r_s0
-            t0 += 80
-            mem64[stack + frame.e0] = t0
-            addr_stack @t0, frame.l8
-            t1 = mem64[stack + frame.e0]
-            mem64[t1] = t0
             end
             t0 := r_s0
             a0 := t0
@@ -22597,7 +22585,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=8c3a5e0c7e1141f8410bc911cc3a86a7d6d46ef83147d036063cdddcb142d38e
+// @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=3b094fb4eeaed8076d6c8e92b445cb68c2d17786b73acf19d89aba36c652381e
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=e99a3ae13537788f7a14f4613056e880f87bdb313c11bc05e593b82ee3693b13
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=ca135764985b554d9cf9054fb7902cb78444e2bf449e34059cc86b45f654a833
 // @hydro-provenance-end

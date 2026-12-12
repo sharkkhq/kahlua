@@ -2281,29 +2281,25 @@ function parse_cond_jmp_false(c: *Compiler): u32
     local lpacked, lok = try_direct_local(c)
     if lok and c.nxt.kind == TOK_LT then
         local lreg: u32 = (lpacked & 0xFFFF) as u32
-        // Peek: consume ident & '<', check if followed by bare imm8 int!
-        // Only safe if we know what follows the int — check via full parse_subexpr_reg otherwise.
-        // We can check after advancing ident + '<' if cur is TOK_INT and nxt is TOK_THEN or TOK_DO!
         local saved_pos: u64 = c.pos
         local saved_line: u32 = c.line
-        local saved_cur: Tok = c.cur
-        local saved_nxt: Tok = c.nxt
-        advance(c) // ident
-        advance(c) // '<'
-        if c.cur.kind == TOK_INT and (c.nxt.kind == TOK_THEN or c.nxt.kind == TOK_DO) then
-            local iv: i64 = c.cur.ival
+        local t3: Tok
+        local t4: Tok
+        lex_next(c, &t3)
+        lex_next(c, &t4)
+        c.pos = saved_pos
+        c.line = saved_line
+        if t3.kind == TOK_INT and (t4.kind == TOK_THEN or t4.kind == TOK_DO) then
+            local iv: i64 = t3.ival
             if iv >= -128 and iv <= 127 then
+                advance(c) // ident
+                advance(c) // '<'
                 advance(c) // int
                 // TEST_LTI lreg, iv, 1 -> if (R(lreg) < iv) is true, skip the JMP!
                 emit_abc(c, OP_TEST_LTI, lreg, (iv as u32) & 0xFF, 1)
                 return emit_jmp(c)
             end
         end
-        // Restore lookahead
-        c.pos = saved_pos
-        c.line = saved_line
-        c.cur = saved_cur
-        c.nxt = saved_nxt
     end
     local r, is_tmp = parse_subexpr_reg(c, 1)
     local jpc: u32 = emit_abx(c, OP_JMP_FALSE, r, 0)

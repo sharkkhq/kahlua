@@ -1,6 +1,7 @@
 -- expect: 20
 -- expect: 210
 -- expect: 15
+-- expect: ok-lt-cond
 
 -- 20 nested functions (> old MAX_FUNCS = 16)
 local function f1()
@@ -60,3 +61,18 @@ for i = 1, i do
     sum = sum + i
 end
 print(sum)
+
+-- Regression: `if local_var < non_imm8` lookahead without corrupting token state
+local function check_lt(a, b, f)
+    if a < b then return 1
+    elseif a < -512 then return 2
+    elseif f < 0.5 then return 3
+    elseif a < 100000 then return 4
+    end
+    return 0
+end
+assert(check_lt(1, 5, 1.0) == 1)
+assert(check_lt(-600, -700, 1.0) == 2)
+assert(check_lt(10, 5, 0.25) == 3)
+assert(check_lt(10, 5, 1.0) == 4)
+print("ok-lt-cond")
