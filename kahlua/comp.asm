@@ -21,6 +21,7 @@ RT_STR_ERR_NESTING = 60
 RT_STR_ERR_TOO_MANY_CONSTS = 61
 RT_STR_ERR_JMP_RANGE = 62
 RT_STR_ERR_TYPE = 63
+RT_STR_CHUNK_STRING = 121
 PROTO_VARARG = 1
 PROTO_NAMED_VARARG = 2
 OP_NOP = 0
@@ -349,8 +350,9 @@ struct Compiler, layout=c
     str_buf: u64 // hydro: *u8
     str_len: u32
     str_cap: u32
+    chunk_source: u64 // hydro: *core.KStr
 end
-assert Compiler.SIZE == 280
+assert Compiler.SIZE == 288
 assert Compiler.vm == 0
 assert Compiler.src == 8
 assert Compiler.src_len == 16
@@ -391,6 +393,7 @@ assert Compiler.type_aliases_len == 260
 assert Compiler.str_buf == 264
 assert Compiler.str_len == 272
 assert Compiler.str_cap == 276
+assert Compiler.chunk_source == 280
 
 MAX_LOCAL_SLOT = 65535
 MAX_UPVAL_IDX = 65535
@@ -828,7 +831,7 @@ contract names_eq_self
     stack_net 0
 end
 contract parse_func_body_to
-    inputs    abi.arg0, abi.arg1, abi.arg2
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -992,6 +995,13 @@ end
 contract parse_block
     inputs    abi.arg0
     outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+// hydro: function kahlua_compile_named(vm: *core.VmState, src: *const u8, src_len: u64, chunk_ptr: *const u8, chunk_len: u64): *core.KProto
+contract kahlua_compile_named
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
@@ -1512,7 +1522,7 @@ emit_raw:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l7: u64, l8: u64, e0: u64), align 16
             r_s1 := a0
             mem64[stack + frame.l1] = a1
             t0 := r_s1
@@ -1541,9 +1551,9 @@ emit_raw:
             t0:32 := t0:32
             r_s2 := t0
             t0 := r_s2
-            t1 = 32
+            t1 = 16
             if t0 <u t1 then
-            t0 = 32
+            t0 = 16
             r_s2 := t0
             end
             t0 := r_s1
@@ -1556,12 +1566,58 @@ emit_raw:
             invoke core.heap_alloc_raw
             t0 := r0
             r_s3 := t0
+            t0 := r_s1
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s2
+            t1 = 4
+            t0 *= t1
+            a1 := t0
+            invoke core.heap_alloc_raw
+            t0 := r0
+            r_s4 := t0
             t0 := r_s3
             t1 = 0
             if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+                goto .L5
+            end
+            t0 := r_s4
+            t1 = 0
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L5:
+            if t0 ~= 0 then
+            t0 := r_s3
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s1
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            invoke core.heap_free_raw
+            end
+            t0 := r_s4
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s1
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s4
+            a1 := t0
+            invoke core.heap_free_raw
+            end
             t0 := r_s1
             a0 := t0
-            t0 = 38
+            t0 = 50
             a1 := t0
             invoke comp_err
             t0 = 0
@@ -1573,24 +1629,11 @@ emit_raw:
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            if t0 == 0 then
-                goto .L5
-            end
             t0 := r_s0
             t0 += 48
             t0 = mem32[t0]
             t1 = 0
             if t0 >u t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L5:
-            if t0 ~= 0 then
             t0 := r_s3
             a0 := t0
             t0 := r_s0
@@ -1605,6 +1648,7 @@ emit_raw:
             a2 := t0
             invoke rt.rt_memcpy
             t0 := r0
+            end
             t0 := r_s1
             t0 = mem64[t0]
             a0 := t0
@@ -1615,9 +1659,49 @@ emit_raw:
             invoke core.heap_free_raw
             end
             t0 := r_s0
+            t0 += 112
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            t0 += 48
+            t0 = mem32[t0]
+            t1 = 0
+            if t0 >u t1 then
+            t0 := r_s4
+            a0 := t0
+            t0 := r_s0
+            t0 += 112
+            t0 = mem64[t0]
+            a1 := t0
+            t0 := r_s0
+            t0 += 48
+            t0 = mem32[t0]
+            t1 = 4
+            t0 *= t1
+            a2 := t0
+            invoke rt.rt_memcpy
+            t0 := r0
+            end
+            t0 := r_s1
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s0
+            t0 += 112
+            t0 = mem64[t0]
+            a1 := t0
+            invoke core.heap_free_raw
+            end
+            t0 := r_s0
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 := r_s3
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            t0 := r_s0
+            t0 += 112
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             t0 := r_s0
@@ -1630,12 +1714,12 @@ emit_raw:
             t0 := r_s0
             t0 += 48
             t0 = mem32[t0]
-            r_s4 := t0
+            mem64[stack + frame.l7] = t0
             t0 := r_s0
             t0 += 16
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l7]
             t0 <<= 2
             t1 = mem64[stack + frame.e0]
             t0 += t1
@@ -1643,15 +1727,40 @@ emit_raw:
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+            t0 := r_s1
+            t0 += 40
+            t0 += 12
+            t0 = mem32[t0]
+            mem64[stack + frame.l8] = t0
+            t0 = mem64[stack + frame.l8]
+            t1 = 0
+            if t0 == t1 then
+            t0 := r_s1
+            t0 += 32
+            t0 = mem32[t0]
+            mem64[stack + frame.l8] = t0
+            end
+            t0 := r_s0
+            t0 += 112
+            t0 = mem64[t0]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l7]
+            t0 <<= 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l8]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
             t0 := r_s0
             t0 += 48
             mem64[stack + frame.e0] = t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l7]
             t0 += 1
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l7]
             r0 := t0
         .ret:
         end
@@ -12553,8 +12662,8 @@ open_func:
             a0 := t0
             invoke core.kproto_new
             t0 := r0
-            r_s3 := t0
-            t0 := r_s3
+            r_s2 := t0
+            t0 := r_s2
             t1 = 0
             if t0 == t1 then
             t0 := r_s0
@@ -12568,10 +12677,18 @@ open_func:
             r0 := t0
             goto .ret
             end
+            t0 := r_s2
+            t0 += 120
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t0 += 280
+            t0 = mem64[t0]
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
             t0 := r_s0
             t0 += 136
             t0 = smem32[t0]
-            r_s2 := t0
+            r_s3 := t0
             t0 := r_s0
             t0 += 136
             mem64[stack + frame.e0] = t0
@@ -12582,7 +12699,7 @@ open_func:
             mem32[t1] = t0
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
+            t0 := r_s3
             a1 := t0
             invoke get_fs
             t0 := r0
@@ -12597,7 +12714,7 @@ open_func:
             t0 := r0
             t0 := r_s1
             mem64[stack + frame.e0] = t0
-            t0 := r_s3
+            t0 := r_s2
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             t0 := r_s1
@@ -12639,10 +12756,10 @@ open_func:
             t0 := r_s0
             t0 += 132
             mem64[stack + frame.e0] = t0
-            t0 := r_s2
+            t0 := r_s3
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            t0 := r_s2
+            t0 := r_s3
             r0 := t0
         .ret:
         end
@@ -13101,29 +13218,31 @@ parse_func_body_to:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l9: u64, l10: u64, l11: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l9: u64, l12: u64, l13: u64, l14: u64, e0: u64), align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
             mem64[stack + frame.l2] = a2
+            mem64[stack + frame.l3] = a3
+            mem64[stack + frame.l4] = a4
             t0 := r_s0
             t0 += 132
             t0 = smem32[t0]
-            mem64[stack + frame.l3] = t0
+            mem64[stack + frame.l5] = t0
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             a1 := t0
             invoke open_func
             t0 := r0
-            mem64[stack + frame.l4] = t0
-            t0 = mem64[stack + frame.l4]
+            mem64[stack + frame.l6] = t0
+            t0 = mem64[stack + frame.l6]
             t1 = 0
             if t0 <s t1 then
             goto .ret
             end
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l4]
+            t0 = mem64[stack + frame.l6]
             a1 := t0
             invoke get_fs
             t0 := r0
@@ -13131,6 +13250,43 @@ parse_func_body_to:
             t0 := r_s2
             t0 = mem64[t0]
             r_s1 := t0
+            t0 = mem64[stack + frame.l4]
+            t1 = 0
+            if t0 >u t1 then
+            t0 := r_s0
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s0
+            t0 += 8
+            t0 = mem64[t0]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l3]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            t0 = mem64[stack + frame.l4]
+            a2 := t0
+            invoke core.kstr_new
+            t0 := r0
+            mem64[stack + frame.l9] = t0
+            t0 = mem64[stack + frame.l9]
+            t1 = 0
+            if t0 == t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = 50
+            a1 := t0
+            invoke comp_err
+            else
+            t0 := r_s1
+            t0 += 128
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l9]
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            end
+            end
             t0 := r_s0
             a0 := t0
             t0 = 60
@@ -13306,7 +13462,7 @@ parse_func_body_to:
             invoke expect
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l4]
+            t0 = mem64[stack + frame.l6]
             a1 := t0
             invoke get_fs
             t0 := r0
@@ -13341,33 +13497,33 @@ parse_func_body_to:
             a0 := t0
             invoke close_func
             t0 := r0
-            mem64[stack + frame.l9] = t0
-            t0 = mem64[stack + frame.l3]
+            mem64[stack + frame.l12] = t0
+            t0 = mem64[stack + frame.l5]
             t1 = 0
             if t0 >=s t1 then
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             a1 := t0
             invoke get_fs
             t0 := r0
-            mem64[stack + frame.l10] = t0
+            mem64[stack + frame.l13] = t0
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l13]
             a1 := t0
-            t0 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l12]
             a2 := t0
             invoke add_child_proto
             t0 := r0
-            mem64[stack + frame.l11] = t0
+            mem64[stack + frame.l14] = t0
             t0 := r_s0
             a0 := t0
             t0 = 47
             a1 := t0
             t0 = mem64[stack + frame.l2]
             a2 := t0
-            t0 = mem64[stack + frame.l11]
+            t0 = mem64[stack + frame.l14]
             a3 := t0
             invoke emit_abx
             t0 := r0
@@ -14434,6 +14590,10 @@ parse_primary_to:
             a1 := t0
             t0 := r_s1
             a2 := t0
+            t0 = 0
+            a3 := t0
+            t0 = 0
+            a4 := t0
             invoke parse_func_body_to
             t0 := r_s0
             t0 += 36
@@ -17595,7 +17755,7 @@ parse_local_stmt:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, e0: u64, e1: u64), align 16
             r_s0 := a0
             t0 := r_s0
             a0 := t0
@@ -17621,16 +17781,20 @@ parse_local_stmt:
             goto .ret
             end
             t0 := r_s0
-            a0 := t0
-            t0 := r_s0
             t0 += 40
             t0 += 4
             t0 = mem32[t0]
-            a1 := t0
+            mem64[stack + frame.l1] = t0
             t0 := r_s0
             t0 += 40
             t0 += 8
             t0 = mem32[t0]
+            mem64[stack + frame.l2] = t0
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l1]
+            a1 := t0
+            t0 = mem64[stack + frame.l2]
             a2 := t0
             t0 = 1
             a3 := t0
@@ -17638,11 +17802,11 @@ parse_local_stmt:
             a4 := t0
             invoke add_decl
             t0 := r0
-            mem64[stack + frame.l1] = t0
+            mem64[stack + frame.l3] = t0
             t0 := r_s0
             a0 := t0
             invoke advance
-            t0 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l3]
             t0:32 := t0:32
             t1 = 240
             if t0 <u t1 then
@@ -17650,29 +17814,37 @@ parse_local_stmt:
             a0 := t0
             t0 = 0
             a1 := t0
-            t0 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l3]
             t0:32 := t0:32
             a2 := t0
+            t0 = mem64[stack + frame.l1]
+            a3 := t0
+            t0 = mem64[stack + frame.l2]
+            a4 := t0
             invoke parse_func_body_to
             else
             t0 := r_s0
             a0 := t0
             invoke alloc_reg
             t0 := r0
-            mem64[stack + frame.l2] = t0
+            mem64[stack + frame.l4] = t0
             t0 := r_s0
             a0 := t0
             t0 = 0
             a1 := t0
-            t0 = mem64[stack + frame.l2]
+            t0 = mem64[stack + frame.l4]
             a2 := t0
+            t0 = mem64[stack + frame.l1]
+            a3 := t0
+            t0 = mem64[stack + frame.l2]
+            a4 := t0
             invoke parse_func_body_to
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l3]
             t0:32 := t0:32
             a1 := t0
-            t0 = mem64[stack + frame.l2]
+            t0 = mem64[stack + frame.l4]
             a2 := t0
             invoke emit_set_local
             end
@@ -17684,7 +17856,7 @@ parse_local_stmt:
             t0 := r_s0
             t0 += 228
             t0 = mem32[t0]
-            mem64[stack + frame.l3] = t0
+            mem64[stack + frame.l5] = t0
             t0 = 0
             r_s2 := t0
             .L355:
@@ -17708,7 +17880,7 @@ parse_local_stmt:
             t0 := r_s0
             t0 += 228
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             goto .ret
@@ -17717,12 +17889,12 @@ parse_local_stmt:
             t0 += 40
             t0 += 4
             t0 = mem32[t0]
-            mem64[stack + frame.l5] = t0
+            mem64[stack + frame.l7] = t0
             t0 := r_s0
             t0 += 40
             t0 += 8
             t0 = mem32[t0]
-            mem64[stack + frame.l6] = t0
+            mem64[stack + frame.l8] = t0
             t0 := r_s0
             a0 := t0
             invoke advance
@@ -17735,7 +17907,7 @@ parse_local_stmt:
             a0 := t0
             invoke parse_opt_attrib
             t0 := r0
-            mem64[stack + frame.l8] = t0
+            mem64[stack + frame.l10] = t0
             t0 := r_s3
             t1 = 65535
             if t0 == t1 then
@@ -17747,11 +17919,11 @@ parse_local_stmt:
             end
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             a1 := t0
-            t0 = mem64[stack + frame.l6]
-            a2 := t0
             t0 = mem64[stack + frame.l8]
+            a2 := t0
+            t0 = mem64[stack + frame.l10]
             a3 := t0
             t0 := r_s3
             a4 := t0
@@ -17766,7 +17938,7 @@ parse_local_stmt:
             t0 := r_s0
             t0 += 228
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             goto .ret
@@ -17792,8 +17964,8 @@ parse_local_stmt:
             a0 := t0
             invoke cur_fs
             t0 := r0
-            mem64[stack + frame.l9] = t0
-            t0 = mem64[stack + frame.l9]
+            mem64[stack + frame.l11] = t0
+            t0 = mem64[stack + frame.l11]
             t0 += 24
             t0 = mem32[t0]
             t1 := r_s2
@@ -17805,10 +17977,10 @@ parse_local_stmt:
             else
                 t0 = 0
             end
-            mem64[stack + frame.l10] = t0
+            mem64[stack + frame.l12] = t0
             t0 = 0
-            mem64[stack + frame.l11] = t0
-            t0 = mem64[stack + frame.l10]
+            mem64[stack + frame.l13] = t0
+            t0 = mem64[stack + frame.l12]
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -17816,7 +17988,7 @@ parse_local_stmt:
             a1 := t0
             invoke reserve_regs
             t0 := r0
-            mem64[stack + frame.l11] = t0
+            mem64[stack + frame.l13] = t0
             else
             t0 := r_s0
             a0 := t0
@@ -17824,7 +17996,7 @@ parse_local_stmt:
             a1 := t0
             invoke reserve_regs
             t0 := r0
-            mem64[stack + frame.l11] = t0
+            mem64[stack + frame.l13] = t0
             end
             t0 := r_s0
             t0 += 40
@@ -17835,13 +18007,13 @@ parse_local_stmt:
             t0 += 40
             t0 += 12
             t0 = mem32[t0]
-            mem64[stack + frame.l12] = t0
+            mem64[stack + frame.l14] = t0
             t0 := r_s0
             a0 := t0
             invoke advance
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l11]
+            t0 = mem64[stack + frame.l13]
             a1 := t0
             t0 := r_s2
             a2 := t0
@@ -17851,16 +18023,16 @@ parse_local_stmt:
             if t0 == t1 then
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             a1 := t0
             invoke var_item_ptr
             t0 := r0
-            mem64[stack + frame.l13] = t0
+            mem64[stack + frame.l15] = t0
             t0 := r_s0
             t0 += 36
             t0 = mem16[t0]
             a0 := t0
-            t0 = mem64[stack + frame.l13]
+            t0 = mem64[stack + frame.l15]
             t0 += 10
             t0 = mem16[t0]
             a1 := t0
@@ -17876,7 +18048,7 @@ parse_local_stmt:
             a0 := t0
             t0 = 63
             a1 := t0
-            t0 = mem64[stack + frame.l12]
+            t0 = mem64[stack + frame.l14]
             a2 := t0
             invoke comp_err_line
             end
@@ -17884,7 +18056,7 @@ parse_local_stmt:
             else
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l11]
+            t0 = mem64[stack + frame.l13]
             a1 := t0
             t0 := r_s2
             a2 := t0
@@ -17902,7 +18074,7 @@ parse_local_stmt:
             end
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             mem64[stack + frame.e1] = t0
             t0 := r_s4
             t0:32 := t0:32
@@ -17943,7 +18115,7 @@ parse_local_stmt:
             t0 = mem16[t0]
             a1 := t0
             invoke set_last_decl_ty
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             if t0 == 0 then
                 t0 = 1
             else
@@ -17957,7 +18129,7 @@ parse_local_stmt:
             t0 = mem16[t0]
             t0:32 := t0:32
             a1 := t0
-            t0 = mem64[stack + frame.l11]
+            t0 = mem64[stack + frame.l13]
             mem64[stack + frame.e1] = t0
             t0 := r_s4
             t0:32 := t0:32
@@ -17977,7 +18149,7 @@ parse_local_stmt:
             t0 := r_s0
             t0 += 228
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             t0 := r_s0
@@ -18107,6 +18279,10 @@ parse_global_stmt:
             a1 := t0
             t0 = mem64[stack + frame.l5]
             a2 := t0
+            t0 = mem64[stack + frame.l2]
+            a3 := t0
+            t0 = mem64[stack + frame.l3]
+            a4 := t0
             invoke parse_func_body_to
             t0 := r_s0
             a0 := t0
@@ -18458,7 +18634,7 @@ parse_func_stmt:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u64, l7: u64, l10: u64, l11: u64, e0: u64, e1: u64, e2: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l11: u64, l12: u64, l13: u64, e0: u64, e1: u64, e2: u64), align 16
             r_s0 := a0
             t0 := r_s0
             a0 := t0
@@ -18476,35 +18652,39 @@ parse_func_stmt:
             goto .ret
             end
             t0 := r_s0
+            t0 += 40
+            t0 += 4
+            t0 = mem32[t0]
+            r_s3 := t0
+            t0 := r_s0
+            t0 += 40
+            t0 += 8
+            t0 = mem32[t0]
+            r_s4 := t0
+            t0 := r_s0
             a0 := t0
             t0 := r_s0
             t0 += 132
             t0 = smem32[t0]
             a1 := t0
-            t0 := r_s0
-            t0 += 40
-            t0 += 4
-            t0 = mem32[t0]
+            t0 := r_s3
             a2 := t0
-            t0 := r_s0
-            t0 += 40
-            t0 += 8
-            t0 = mem32[t0]
+            t0 := r_s4
             a3 := t0
             invoke resolve_in_fs
-            mem64[stack + frame.l1] = r0
-            r_s4 := r1
-            t0 = mem64[stack + frame.l1]
+            mem64[stack + frame.l3] = r0
+            mem64[stack + frame.l4] = r1
+            t0 = mem64[stack + frame.l3]
             t1 = 255
             t0 &= t1
             t0:32 := t0:32
-            mem64[stack + frame.l3] = t0
-            t0 = mem64[stack + frame.l1]
+            mem64[stack + frame.l5] = t0
+            t0 = mem64[stack + frame.l3]
             t0 >>= 8
             t1 = 255
             t0 &= t1
             t0 = zext8(t0)
-            mem64[stack + frame.l4] = t0
+            mem64[stack + frame.l6] = t0
             t0 := r_s0
             a0 := t0
             invoke advance
@@ -18531,7 +18711,7 @@ parse_func_stmt:
             end
             .L367:
             if t0 ~= 0 then
-            t0 = mem64[stack + frame.l4]
+            t0 = mem64[stack + frame.l6]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
@@ -18541,7 +18721,7 @@ parse_func_stmt:
             invoke comp_err
             goto .ret
             end
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = 1
             if t0 == t1 then
                 t0 = 1
@@ -18551,7 +18731,7 @@ parse_func_stmt:
             if t0 == 0 then
                 goto .L368
             end
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             t1 = 240
             if t0 <u t1 then
                 t0 = 1
@@ -18564,43 +18744,51 @@ parse_func_stmt:
             a0 := t0
             t0 = 0
             a1 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a2 := t0
+            t0 := r_s3
+            a3 := t0
+            t0 := r_s4
+            a4 := t0
             invoke parse_func_body_to
             else
             t0 := r_s0
             a0 := t0
             invoke alloc_reg
             t0 := r0
-            mem64[stack + frame.l5] = t0
+            mem64[stack + frame.l7] = t0
             t0 := r_s0
             a0 := t0
             t0 = 0
             a1 := t0
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             a2 := t0
+            t0 := r_s3
+            a3 := t0
+            t0 := r_s4
+            a4 := t0
             invoke parse_func_body_to
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = 1
             if t0 == t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a1 := t0
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             a2 := t0
             invoke emit_set_local
             else
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = 2
             if t0 == t1 then
             t0 := r_s0
             a0 := t0
             t0 = 9
             a1 := t0
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             a2 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a3 := t0
             invoke emit_abx
             t0 := r0
@@ -18609,9 +18797,9 @@ parse_func_stmt:
             a0 := t0
             t0 = 12
             a1 := t0
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             a2 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a3 := t0
             invoke emit_abx
             t0 := r0
@@ -18628,18 +18816,18 @@ parse_func_stmt:
             invoke alloc_reg
             t0 := r0
             r_s1 := t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = 1
             if t0 == t1 then
             t0 := r_s0
             a0 := t0
             t0 := r_s1
             a1 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a2 := t0
             invoke emit_get_local
             else
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l5]
             t1 = 2
             if t0 == t1 then
             t0 := r_s0
@@ -18648,7 +18836,7 @@ parse_func_stmt:
             a1 := t0
             t0 := r_s1
             a2 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a3 := t0
             invoke emit_abx
             t0 := r0
@@ -18659,14 +18847,14 @@ parse_func_stmt:
             a1 := t0
             t0 := r_s1
             a2 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l4]
             a3 := t0
             invoke emit_abx
             t0 := r0
             end
             end
             t0 = 0
-            mem64[stack + frame.l7] = t0
+            mem64[stack + frame.l9] = t0
             t0 = 0
             r_s2 := t0
             .L369:
@@ -18695,6 +18883,16 @@ parse_func_stmt:
             goto .ret
             end
             t0 := r_s0
+            t0 += 40
+            t0 += 4
+            t0 = mem32[t0]
+            r_s3 := t0
+            t0 := r_s0
+            t0 += 40
+            t0 += 8
+            t0 = mem32[t0]
+            r_s4 := t0
+            t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             a0 := t0
@@ -18705,18 +18903,12 @@ parse_func_stmt:
             t0 += 8
             t0 = mem64[t0]
             mem64[stack + frame.e2] = t0
-            t0 := r_s0
-            t0 += 40
-            t0 += 4
-            t0 = mem32[t0]
+            t0 := r_s3
             t1 := t0
             t0 = mem64[stack + frame.e2]
             t0 += t1
             mem64[stack + frame.e2] = t0
-            t0 := r_s0
-            t0 += 40
-            t0 += 8
-            t0 = mem32[t0]
+            t0 := r_s4
             a3 := t0
             a0 = mem64[stack + frame.e0]
             a1 = mem64[stack + frame.e1]
@@ -18770,12 +18962,12 @@ parse_func_stmt:
             a0 := t0
             invoke alloc_reg
             t0 := r0
-            r_s3 := t0
+            mem64[stack + frame.l11] = t0
             t0 := r_s0
             a0 := t0
             t0 = 5
             a1 := t0
-            t0 := r_s3
+            t0 = mem64[stack + frame.l11]
             a2 := t0
             t0 := r_s2
             a3 := t0
@@ -18789,7 +18981,7 @@ parse_func_stmt:
             a2 := t0
             t0 := r_s1
             a3 := t0
-            t0 := r_s3
+            t0 = mem64[stack + frame.l11]
             a4 := t0
             invoke emit_abc
             t0 := r0
@@ -18830,6 +19022,16 @@ parse_func_stmt:
             goto .ret
             end
             t0 := r_s0
+            t0 += 40
+            t0 += 4
+            t0 = mem32[t0]
+            r_s3 := t0
+            t0 := r_s0
+            t0 += 40
+            t0 += 8
+            t0 = mem32[t0]
+            r_s4 := t0
+            t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             a0 := t0
@@ -18840,18 +19042,12 @@ parse_func_stmt:
             t0 += 8
             t0 = mem64[t0]
             mem64[stack + frame.e2] = t0
-            t0 := r_s0
-            t0 += 40
-            t0 += 4
-            t0 = mem32[t0]
+            t0 := r_s3
             t1 := t0
             t0 = mem64[stack + frame.e2]
             t0 += t1
             mem64[stack + frame.e2] = t0
-            t0 := r_s0
-            t0 += 40
-            t0 += 8
-            t0 = mem32[t0]
+            t0 := r_s4
             a3 := t0
             a0 = mem64[stack + frame.e0]
             a1 = mem64[stack + frame.e1]
@@ -18863,7 +19059,7 @@ parse_func_stmt:
             a0 := t0
             invoke advance
             t0 = 1
-            mem64[stack + frame.l7] = t0
+            mem64[stack + frame.l9] = t0
             goto .L370
             else
             goto .L370
@@ -18875,13 +19071,17 @@ parse_func_stmt:
             a0 := t0
             invoke alloc_reg
             t0 := r0
-            mem64[stack + frame.l10] = t0
+            mem64[stack + frame.l12] = t0
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l7]
+            t0 = mem64[stack + frame.l9]
             a1 := t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             a2 := t0
+            t0 := r_s3
+            a3 := t0
+            t0 := r_s4
+            a4 := t0
             invoke parse_func_body_to
             t0 := r_s2
             t1 = 256
@@ -18894,7 +19094,7 @@ parse_func_stmt:
             a2 := t0
             t0 := r_s2
             a3 := t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             a4 := t0
             invoke emit_abc
             t0 := r0
@@ -18903,12 +19103,12 @@ parse_func_stmt:
             a0 := t0
             invoke alloc_reg
             t0 := r0
-            mem64[stack + frame.l11] = t0
+            mem64[stack + frame.l13] = t0
             t0 := r_s0
             a0 := t0
             t0 = 5
             a1 := t0
-            t0 = mem64[stack + frame.l11]
+            t0 = mem64[stack + frame.l13]
             a2 := t0
             t0 := r_s2
             a3 := t0
@@ -18920,9 +19120,9 @@ parse_func_stmt:
             a1 := t0
             t0 := r_s1
             a2 := t0
-            t0 = mem64[stack + frame.l11]
+            t0 = mem64[stack + frame.l13]
             a3 := t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             a4 := t0
             invoke emit_abc
             t0 := r0
@@ -22865,48 +23065,50 @@ parse_block:
     end
 
 align 4
-kahlua_compile:
+kahlua_compile_named:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u8[280], l4: u64, l7: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u8[288], l6: u64, l7: u64, l8: u64, l9: u64, e0: u64), align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
             mem64[stack + frame.l2] = a2
-            addr_stack @t0, frame.l3
+            r_s3 := a3
+            r_s4 := a4
+            addr_stack @t0, frame.l5
             a0 := t0
             t0 = 0
             a1 := t0
-            t0 = 280
+            t0 = 288
             a2 := t0
             invoke rt.rt_memset
             t0 := r0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l2]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 32
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 132
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -22914,7 +23116,7 @@ kahlua_compile:
             t0 = sext32(t0)
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 144
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -22925,28 +23127,89 @@ kahlua_compile:
             t0 := r_s0
             t0 += 48
             t0 = mem32[t0]
-            mem64[stack + frame.l4] = t0
+            mem64[stack + frame.l6] = t0
             t0 := r_s0
             t0 += 48
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l3
+            t0 := r_s3
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 == 0 then
+                goto .L440
+            end
+            t0 := r_s4
+            t1 = 0
+            if t0 >u t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L440:
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l5
+            t0 += 280
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            t0 := r_s3
+            a1 := t0
+            t0 := r_s4
+            a2 := t0
+            invoke core.kstr_new
+            t0 := r0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            else
+            addr_stack @t0, frame.l5
+            t0 += 280
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            a0 := t0
+            t0 = 121
+            a1 := t0
+            invoke core.kstr_new_rt
+            t0 := r0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            end
+            addr_stack @t0, frame.l5
+            t0 += 280
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 == t1 then
+            addr_stack @t0, frame.l5
+            a0 := t0
+            t0 = 50
+            a1 := t0
+            invoke comp_err
+            end
+            addr_stack @t0, frame.l5
+            a0 := t0
+            addr_stack @t0, frame.l5
             t0 += 40
             a1 := t0
             invoke lex_next
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 80
             a1 := t0
             invoke lex_next
             t0 = 0
-            r_s3 := t0
-            addr_stack @t0, frame.l3
+            mem64[stack + frame.l7] = t0
+            addr_stack @t0, frame.l5
+            t0 += 140
+            t0 = mem32[t0]
+            t1 = 0
+            if t0 == t1 then
+            addr_stack @t0, frame.l5
             a0 := t0
             t0 = 1
             t0 = -t0
@@ -22954,31 +23217,31 @@ kahlua_compile:
             a1 := t0
             invoke open_func
             t0 := r0
-            r_s4 := t0
-            t0 := r_s4
+            mem64[stack + frame.l8] = t0
+            t0 = mem64[stack + frame.l8]
             t1 = 0
             if t0 >=s t1 then
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
-            t0 := r_s4
+            t0 = mem64[stack + frame.l8]
             a1 := t0
             invoke get_fs
             t0 := r0
-            mem64[stack + frame.l7] = t0
-            t0 = mem64[stack + frame.l7]
+            mem64[stack + frame.l9] = t0
+            t0 = mem64[stack + frame.l9]
             t0 += 72
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            t0 = mem64[stack + frame.l7]
+            t0 = mem64[stack + frame.l9]
             t0 = mem64[t0]
             t0 += 76
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
             t0 = 0
             a1 := t0
@@ -22990,47 +23253,48 @@ kahlua_compile:
             a4 := t0
             invoke add_decl
             t0 := r0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
             invoke reset_free_reg
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
             invoke parse_block
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 40
             t0 = mem32[t0]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
             t0 = 38
             a1 := t0
             invoke comp_err
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
             invoke close_func
             t0 := r0
-            r_s3 := t0
+            mem64[stack + frame.l7] = t0
             end
-            addr_stack @t0, frame.l3
+            end
+            addr_stack @t0, frame.l5
             t0 += 120
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
             r_s1 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 136
             t0 = smem32[t0]
             mem64[stack + frame.e0] = t0
-            .L440:
+            .L441:
             t0 := r_s1
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L442
+                goto .L443
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             a0 := t0
             t0 := r_s1
             t0 = sext32(t0)
@@ -23051,119 +23315,119 @@ kahlua_compile:
             a1 := t0
             invoke core.heap_free_raw
             end
-            .L441:
+            .L442:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L440
-            .L442:
+            goto .L441
+            .L443:
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 120
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 152
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 152
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 168
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 168
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 184
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 184
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 200
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 200
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 216
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 216
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 232
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 232
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 248
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 248
             t0 = mem64[t0]
             a1 := t0
             invoke core.heap_free_raw
             end
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 264
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 264
             t0 = mem64[t0]
             a1 := t0
@@ -23172,10 +23436,10 @@ kahlua_compile:
             t0 := r_s0
             t0 += 48
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l4]
+            t0 = mem64[stack + frame.l6]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l3
+            addr_stack @t0, frame.l5
             t0 += 140
             t0 = mem32[t0]
             t1 = 0
@@ -23184,8 +23448,35 @@ kahlua_compile:
             r0 := t0
             goto .ret
             end
-            t0 := r_s3
+            t0 = mem64[stack + frame.l7]
             r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+kahlua_compile:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            r_s0 := a0
+            r_s1 := a1
+            r_s2 := a2
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            t0 = 0
+            a3 := t0
+            t0 = 0
+            a4 := t0
+            invoke kahlua_compile_named
         .ret:
         end
         ret
@@ -23194,8 +23485,8 @@ kahlua_compile:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=5861425aaa41e50e834918f155a342b2a4a8275c36f57ee39cbb57d3f4c0a6b5
+// @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
+// @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=54b63678bb64886c85f74ba4ce3b723ec03347ee38da255daadf82d818fff7f2
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=aecdd2c7c17f0614267b18f59bb31de4457437399cadb32a3a49f2f54ee46596
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=b4953b82bf93f009e3c6093b23d9d9a6b0138300745cb27b5ca021704c3d03b1
 // @hydro-provenance-end

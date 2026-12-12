@@ -30,6 +30,7 @@ const RT_STR_ERR_NESTING:         u32 = 60
 const RT_STR_ERR_TOO_MANY_CONSTS: u32 = 61
 const RT_STR_ERR_JMP_RANGE:       u32 = 62
 const RT_STR_ERR_TYPE:            u32 = 63
+const RT_STR_CHUNK_STRING:        u32 = 121
 
 // ---- Proto Flags ----
 const PROTO_VARARG:       u32 = 1
@@ -320,6 +321,7 @@ struct Compiler
     str_buf:         *u8
     str_len:         u32
     str_cap:         u32
+    chunk_source:    *core.KStr
 end
 
 const MAX_LOCAL_SLOT:  u32 = 65535
@@ -418,21 +420,36 @@ function emit_raw(c: *Compiler, word: u32): u32
     local p: *core.KProto = fs.proto
     if p.code_len >= p.code_cap then
         local nc: u32 = p.code_cap * 2
-        if nc < 32 then nc = 32 end
+        if nc < 16 then nc = 16 end
         local np: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 4)
-        if (np as u64) == 0 then
-            comp_err(c, RT_STR_ERR_SYNTAX)
+        local nl: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 4)
+        if (np as u64) == 0 or (nl as u64) == 0 then
+            if (np as u64) ~= 0 then core.heap_free_raw(c.vm, np) end
+            if (nl as u64) ~= 0 then core.heap_free_raw(c.vm, nl) end
+            comp_err(c, RT_STR_ERR_OOM)
             return 0
         end
-        if (p.code as u64) ~= 0 and p.code_len > 0 then
-            rt.rt_memcpy(np, p.code as *const u8, (p.code_len as u64) * 4)
+        if (p.code as u64) ~= 0 then
+            if p.code_len > 0 then
+                rt.rt_memcpy(np, p.code as *const u8, (p.code_len as u64) * 4)
+            end
             core.heap_free_raw(c.vm, p.code as *u8)
         end
+        if (p.lineinfo as u64) ~= 0 then
+            if p.code_len > 0 then
+                rt.rt_memcpy(nl, p.lineinfo as *const u8, (p.code_len as u64) * 4)
+            end
+            core.heap_free_raw(c.vm, p.lineinfo as *u8)
+        end
         p.code = np as *u32
+        p.lineinfo = nl as *u32
         p.code_cap = nc
     end
     local pc: u32 = p.code_len
     p.code[pc as u64] = word
+    local ln: u32 = c.cur.line
+    if ln == 0 then ln = c.line end
+    p.lineinfo[pc as u64] = ln
     p.code_len = pc + 1
     return pc
 end
@@ -1626,6 +1643,7 @@ function open_func(c: *Compiler, parent: i32): i32
         comp_err(c, RT_STR_ERR_SYNTAX)
         return -1
     end
+    p.source = c.chunk_source
     local idx: i32 = c.num_funcs
     c.num_funcs += 1
     local fs: *FuncState = get_fs(c, idx)
@@ -1699,7 +1717,7 @@ function names_eq_self(c: *Compiler, s1: u32, l1: u32, s2: u32, l2: u32): bool
     return names_eq(c, s1, l1, s2, l2)
 end
 
-function parse_func_body_to(c: *Compiler, is_method: bool, dst: u32)
+function parse_func_body_to(c: *Compiler, is_method: bool, dst: u32, name_start: u32, name_len: u32)
     local parent_idx: i32 = c.cur_fs
     local fidx: i32 = open_func(c, parent_idx)
     if fidx < 0 then
@@ -1707,6 +1725,14 @@ function parse_func_body_to(c: *Compiler, is_method: bool, dst: u32)
     end
     local fs: *FuncState = get_fs(c, fidx)
     local p: *core.KProto = fs.proto
+    if name_len > 0 then
+        local fn_name: *core.KStr = core.kstr_new(c.vm, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
+        if (fn_name as u64) == 0 then
+            comp_err(c, RT_STR_ERR_OOM)
+        else
+            p.name = fn_name
+        end
+    end
 
     expect(c, TOK_LPAREN)
     local nparams: u32 = 0
@@ -1947,7 +1973,7 @@ function parse_primary_to(c: *Compiler, dst: u32): bool
         return false
     elseif k == TOK_FUNCTION then
         advance(c)
-        parse_func_body_to(c, false, dst)
+        parse_func_body_to(c, false, dst, 0, 0)
         c.last_expr_ty = TY_FUNCTION
         return false
     elseif k == TOK_LPAREN then
@@ -2352,13 +2378,15 @@ function parse_local_stmt(c: *Compiler)
             comp_err(c, RT_STR_ERR_SYNTAX)
             return
         end
-        local slot: u16 = add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 0)
+        local ns: u32 = c.cur.start
+        local nl: u32 = c.cur.len
+        local slot: u16 = add_decl(c, ns, nl, DECL_LOCAL, 0)
         advance(c)
         if (slot as u32) < REG_DIRECT_MAX then
-            parse_func_body_to(c, false, slot as u32)
+            parse_func_body_to(c, false, slot as u32, ns, nl)
         else
             local tmp: u32 = alloc_reg(c)
-            parse_func_body_to(c, false, tmp)
+            parse_func_body_to(c, false, tmp, ns, nl)
             emit_set_local(c, slot as u32, tmp)
         end
         reset_free_reg(c)
@@ -2449,7 +2477,7 @@ function parse_global_stmt(c: *Compiler)
         add_decl(c, ns, nl, DECL_GLOBAL_VAR, def_const)
         local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (ns as u64)) as *const u8, nl as u64)
         local tmp: u32 = alloc_reg(c)
-        parse_func_body_to(c, false, tmp)
+        parse_func_body_to(c, false, tmp, ns, nl)
         emit_abx(c, OP_INIT_GLOBAL, tmp, ci)
         reset_free_reg(c)
         return
@@ -2523,7 +2551,9 @@ function parse_func_stmt(c: *Compiler)
         comp_err(c, RT_STR_ERR_SYNTAX)
         return
     end
-    local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
+    local name_s: u32 = c.cur.start
+    local name_l: u32 = c.cur.len
+    local vinfo, vidx = resolve_in_fs(c, c.cur_fs, name_s, name_l)
     local vk: u32 = (vinfo & 0xFF) as u32
     local vconst: u8 = ((vinfo >> 8) & 0xFF) as u8
     advance(c)
@@ -2534,10 +2564,10 @@ function parse_func_stmt(c: *Compiler)
             return
         end
         if vk == VAR_LOCAL and vidx < REG_DIRECT_MAX then
-            parse_func_body_to(c, false, vidx)
+            parse_func_body_to(c, false, vidx, name_s, name_l)
         else
             local tmp: u32 = alloc_reg(c)
-            parse_func_body_to(c, false, tmp)
+            parse_func_body_to(c, false, tmp, name_s, name_l)
             if vk == VAR_LOCAL then emit_set_local(c, vidx, tmp)
             elseif vk == VAR_UPVAL then emit_abx(c, OP_SET_UPVAL, tmp, vidx)
             else emit_abx(c, OP_SET_GLOBAL, tmp, vidx) end
@@ -2557,7 +2587,9 @@ function parse_func_stmt(c: *Compiler)
         if c.cur.kind == TOK_DOT then
             advance(c)
             if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return end
-            last_ci = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
+            name_s = c.cur.start
+            name_l = c.cur.len
+            last_ci = add_str_const(c, cur_fs(c), ((c.src as u64) + (name_s as u64)) as *const u8, name_l as u64)
             advance(c)
             if c.cur.kind == TOK_DOT or c.cur.kind == TOK_COLON then
                 if last_ci < 256 then
@@ -2574,7 +2606,9 @@ function parse_func_stmt(c: *Compiler)
         elseif c.cur.kind == TOK_COLON then
             advance(c)
             if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return end
-            last_ci = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
+            name_s = c.cur.start
+            name_l = c.cur.len
+            last_ci = add_str_const(c, cur_fs(c), ((c.src as u64) + (name_s as u64)) as *const u8, name_l as u64)
             advance(c)
             is_method = true
             break
@@ -2584,7 +2618,7 @@ function parse_func_stmt(c: *Compiler)
     end
 
     local fn_r: u32 = alloc_reg(c)
-    parse_func_body_to(c, is_method, fn_r)
+    parse_func_body_to(c, is_method, fn_r, name_s, name_l)
     if last_ci < 256 then
         emit_abc(c, OP_SET_FIELD, tbl_r, last_ci, fn_r)
     else
@@ -3272,7 +3306,7 @@ end
 
 // ---- Top-Level Compile Entrypoint ----
 
-export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64): *core.KProto
+export function kahlua_compile_named(vm: *core.VmState, src: *const u8, src_len: u64, chunk_ptr: *const u8, chunk_len: u64): *core.KProto
     local comp: Compiler
     rt.rt_memset((&comp) as *u8, 0, sizeof(Compiler) as u64)
     comp.vm = vm
@@ -3285,24 +3319,35 @@ export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64):
     local prev_gc: u32 = vm.gc_paused
     vm.gc_paused = 1
 
+    if (chunk_ptr as u64) ~= 0 and chunk_len > 0 then
+        comp.chunk_source = core.kstr_new(vm, chunk_ptr, chunk_len)
+    else
+        comp.chunk_source = core.kstr_new_rt(vm, RT_STR_CHUNK_STRING)
+    end
+    if (comp.chunk_source as u64) == 0 then
+        comp_err(&comp, RT_STR_ERR_OOM)
+    end
+
     lex_next(&comp, &comp.cur)
     lex_next(&comp, &comp.nxt)
 
     local res: *core.KProto = nil
-    local fidx: i32 = open_func(&comp, -1)
-    if fidx >= 0 then
-        local fs: *FuncState = get_fs(&comp, fidx)
-        fs.is_vararg = 1
-        fs.proto.flags = PROTO_VARARG
-        add_decl(&comp, 0, 0, DECL_GLOBAL_STAR, 0)
-        reset_free_reg(&comp)
+    if comp.has_err == 0 then
+        local fidx: i32 = open_func(&comp, -1)
+        if fidx >= 0 then
+            local fs: *FuncState = get_fs(&comp, fidx)
+            fs.is_vararg = 1
+            fs.proto.flags = PROTO_VARARG
+            add_decl(&comp, 0, 0, DECL_GLOBAL_STAR, 0)
+            reset_free_reg(&comp)
 
-        parse_block(&comp)
-        if comp.cur.kind ~= TOK_EOF then
-            comp_err(&comp, RT_STR_ERR_SYNTAX)
+            parse_block(&comp)
+            if comp.cur.kind ~= TOK_EOF then
+                comp_err(&comp, RT_STR_ERR_SYNTAX)
+            end
+
+            res = close_func(&comp)
         end
-
-        res = close_func(&comp)
     end
 
     if (comp.funcs as u64) ~= 0 then
@@ -3328,6 +3373,10 @@ export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64):
         return nil
     end
     return res
+end
+
+export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64): *core.KProto
+    return kahlua_compile_named(vm, src, src_len, nil, 0)
 end
 
 end
