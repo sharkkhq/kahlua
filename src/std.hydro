@@ -137,7 +137,58 @@ const RT_STR_ERR_PROT_MT:  u32 = 114
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_POS_INF:   u64 = 0x7FF0000000000000
+const F64_FRAC_MASK: u64 = 0x000FFFFFFFFFFFFF
+const F64_ONE:       u64 = 0x3FF0000000000000
+const F64_TEN:       u64 = 0x4024000000000000
 const F64_PI:        u64 = 0x400921FB54442D18
+
+const F64_1E256:  u64 = 0x75154FDD7F73BF3C // 1e256
+const F64_1E128:  u64 = 0x5A827748F9301D32 // 1e128
+const F64_1E64:   u64 = 0x4D384F03E93FF9F5 // 1e64
+const F64_1E32:   u64 = 0x4693B8B5B5056E17 // 1e32
+const F64_1E16:   u64 = 0x4341C37937E08000 // 1e16
+const F64_1E8:    u64 = 0x4197D78400000000 // 1e8
+const F64_1E4:    u64 = 0x40C3880000000000 // 1e4
+const F64_1E2:    u64 = 0x4059000000000000 // 1e2
+const F64_1E1:    u64 = 0x4024000000000000 // 1e1
+const F64_1EM1:   u64 = 0x3FB999999999999A // 1e-1
+const F64_1EM2:   u64 = 0x3F847AE147AE147B // 1e-2
+const F64_1EM4:   u64 = 0x3F1A36E2EB1C432D // 1e-4
+const F64_1EM8:   u64 = 0x3E45798EE2308C3A // 1e-8
+const F64_1EM16:  u64 = 0x3C9CD2B297D889BC // 1e-16
+const F64_1EM32:  u64 = 0x3949F623D5A8A733 // 1e-32
+const F64_1EM64:  u64 = 0x32A50FFD44F4A73D // 1e-64
+const F64_1EM128: u64 = 0x255BBA08CF8C979D // 1e-128
+const F64_1EM256: u64 = 0x0AC8062864AC6F43 // 1e-256
+
+const FMT_FLAG_LEFT:  u32 = 1   // '-'
+const FMT_FLAG_ZERO:  u32 = 2   // '0'
+const FMT_FLAG_PLUS:  u32 = 4   // '+'
+const FMT_FLAG_SPACE: u32 = 8   // ' '
+const FMT_FLAG_ALT:   u32 = 16  // '#'
+
+struct FmtBuf
+    ptr:     *u8
+    len:     u64
+    cap:     u64
+    is_heap: u32
+end
+
+struct FmtSpec
+    width:    u64
+    prec:     u64
+    flags:    u32
+    has_prec: u32
+    spec:     u8
+end
+
+struct FmtDec
+    digits: *const u8
+    ndig:   u64
+    exp10:  i64
+    prec:   u64
+    opts:   u32 // bit 0: alt_form, bit 1: strip_zeros, bit 2: upper
+end
 
 
 region text
@@ -1836,251 +1887,810 @@ function fmt_u64_dec(v: u64, buf: *u8): u64
     return n
 end
 
+function fmt_oct_u64(v: u64, buf: *u8): u64
+    if v == 0 then
+        buf[0] = 48
+        return 1
+    end
+    local tmp: [24]u8
+    local n: u64 = 0
+    local x: u64 = v
+    while x > 0 do
+        tmp[n] = (48 + (x & 7)) as u8
+        n += 1
+        x = x >> 3
+    end
+    for i in 0 ..< n do
+        buf[i] = tmp[n - 1 - i]
+    end
+    return n
+end
+
+function fmt_buf_free(vm: *core.VmState, fb: *FmtBuf)
+    if fb.is_heap ~= 0 then
+        core.heap_free_raw(vm, fb.ptr)
+        fb.is_heap = 0
+    end
+end
+
+function fmt_buf_ensure(vm: *core.VmState, fb: *FmtBuf, extra: u64): bool
+    local need: u64 = fb.len + extra
+    if need <= fb.cap then
+        return true
+    end
+    local nc: u64 = fb.cap * 2
+    while nc < need do
+        nc = nc * 2
+    end
+    local nb: *u8 = core.heap_alloc_raw(vm, nc)
+    if (nb as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        return false
+    end
+    if fb.len > 0 then
+        rt.rt_memcpy(nb, fb.ptr as *const u8, fb.len)
+    end
+    if fb.is_heap ~= 0 then
+        core.heap_free_raw(vm, fb.ptr)
+    end
+    fb.ptr = nb
+    fb.cap = nc
+    fb.is_heap = 1
+    return true
+end
+
+function fmt_buf_push(vm: *core.VmState, fb: *FmtBuf, ch: u8): bool
+    if fb.len + 1 > fb.cap then
+        if not fmt_buf_ensure(vm, fb, 1) then return false end
+    end
+    fb.ptr[fb.len] = ch
+    fb.len += 1
+    return true
+end
+
+function fmt_buf_append(vm: *core.VmState, fb: *FmtBuf, src: *const u8, n: u64): bool
+    if n == 0 then return true end
+    if not fmt_buf_ensure(vm, fb, n) then return false end
+    local dst: *u8 = ((fb.ptr as u64) + fb.len) as *u8
+    if n <= 8 then
+        for i in 0 ..< n do
+            dst[i] = src[i]
+        end
+    else
+        rt.rt_memcpy(dst, src, n)
+    end
+    fb.len += n
+    return true
+end
+
+function fmt_buf_repeat(vm: *core.VmState, fb: *FmtBuf, ch: u8, n: u64): bool
+    if n == 0 then return true end
+    if not fmt_buf_ensure(vm, fb, n) then return false end
+    local dst: *u8 = ((fb.ptr as u64) + fb.len) as *u8
+    for i in 0 ..< n do
+        dst[i] = ch
+    end
+    fb.len += n
+    return true
+end
+
+function fmt_f64_normalize(abs_bits: u64): (u64, i64)
+    local x: u64 = abs_bits
+    local exp10: i64 = 0
+    if rt.rt_f64_cmp(x, F64_1E1) >= 0 then
+        if rt.rt_f64_cmp(x, F64_1E256) >= 0 then x = rt.rt_f64_div(x, F64_1E256); exp10 += 256 end
+        if rt.rt_f64_cmp(x, F64_1E128) >= 0 then x = rt.rt_f64_div(x, F64_1E128); exp10 += 128 end
+        if rt.rt_f64_cmp(x, F64_1E64)  >= 0 then x = rt.rt_f64_div(x, F64_1E64);  exp10 += 64  end
+        if rt.rt_f64_cmp(x, F64_1E32)  >= 0 then x = rt.rt_f64_div(x, F64_1E32);  exp10 += 32  end
+        if rt.rt_f64_cmp(x, F64_1E16)  >= 0 then x = rt.rt_f64_div(x, F64_1E16);  exp10 += 16  end
+        if rt.rt_f64_cmp(x, F64_1E8)   >= 0 then x = rt.rt_f64_div(x, F64_1E8);   exp10 += 8   end
+        if rt.rt_f64_cmp(x, F64_1E4)   >= 0 then x = rt.rt_f64_div(x, F64_1E4);   exp10 += 4   end
+        if rt.rt_f64_cmp(x, F64_1E2)   >= 0 then x = rt.rt_f64_div(x, F64_1E2);   exp10 += 2   end
+        if rt.rt_f64_cmp(x, F64_1E1)   >= 0 then x = rt.rt_f64_div(x, F64_1E1);   exp10 += 1   end
+    elseif rt.rt_f64_cmp(x, F64_ONE) < 0 then
+        if rt.rt_f64_cmp(x, F64_1EM256) < 0 then x = rt.rt_f64_mul(x, F64_1E256); exp10 -= 256 end
+        if rt.rt_f64_cmp(x, F64_1EM128) < 0 then x = rt.rt_f64_mul(x, F64_1E128); exp10 -= 128 end
+        if rt.rt_f64_cmp(x, F64_1EM64)  < 0 then x = rt.rt_f64_mul(x, F64_1E64);  exp10 -= 64  end
+        if rt.rt_f64_cmp(x, F64_1EM32)  < 0 then x = rt.rt_f64_mul(x, F64_1E32);  exp10 -= 32  end
+        if rt.rt_f64_cmp(x, F64_1EM16)  < 0 then x = rt.rt_f64_mul(x, F64_1E16);  exp10 -= 16  end
+        if rt.rt_f64_cmp(x, F64_1EM8)   < 0 then x = rt.rt_f64_mul(x, F64_1E8);   exp10 -= 8   end
+        if rt.rt_f64_cmp(x, F64_1EM4)   < 0 then x = rt.rt_f64_mul(x, F64_1E4);   exp10 -= 4   end
+        if rt.rt_f64_cmp(x, F64_1EM2)   < 0 then x = rt.rt_f64_mul(x, F64_1E2);   exp10 -= 2   end
+        if rt.rt_f64_cmp(x, F64_1EM1)   < 0 then x = rt.rt_f64_mul(x, F64_1E1);   exp10 -= 1   end
+        if rt.rt_f64_cmp(x, F64_ONE)    < 0 then x = rt.rt_f64_mul(x, F64_TEN);   exp10 -= 1   end
+    end
+    if rt.rt_f64_cmp(x, F64_TEN) >= 0 then
+        x = rt.rt_f64_div(x, F64_TEN)
+        exp10 += 1
+    elseif rt.rt_f64_cmp(x, F64_ONE) < 0 then
+        x = rt.rt_f64_mul(x, F64_TEN)
+        exp10 -= 1
+    end
+    return x, exp10
+end
+
+function fmt_f64_emit_fixed(dec: *FmtDec, out: *u8, out_cap: u64): u64
+    local digits: *const u8 = dec.digits
+    local ndig: u64 = dec.ndig
+    local exp10: i64 = dec.exp10
+    local prec: u64 = dec.prec
+    local alt_form: bool = (dec.opts & 1) ~= 0
+    local strip_zeros: bool = (dec.opts & 2) ~= 0
+    local pos: u64 = 0
+    if exp10 >= 0 then
+        local int_digits: u64 = (exp10 as u64) + 1
+        for i in 0 ..< int_digits do
+            if pos < out_cap then
+                if i < ndig then
+                    out[pos] = (48 + (digits[i] as u64)) as u8
+                else
+                    out[pos] = 48
+                end
+                pos += 1
+            end
+        end
+        if prec > 0 or alt_form then
+            local dot_pos: u64 = pos
+            if pos < out_cap then
+                out[pos] = 46 // '.'
+                pos += 1
+            end
+            for j in 0 ..< prec do
+                local di: u64 = int_digits + j
+                if pos < out_cap then
+                    if di < ndig then
+                        out[pos] = (48 + (digits[di] as u64)) as u8
+                    else
+                        out[pos] = 48
+                    end
+                    pos += 1
+                end
+            end
+            if strip_zeros and (not alt_form) then
+                while pos > dot_pos + 1 and out[pos - 1] == 48 do
+                    pos -= 1
+                end
+                if pos == dot_pos + 1 then
+                    pos = dot_pos
+                end
+            end
+        end
+    else
+        if pos < out_cap then
+            out[pos] = 48
+            pos += 1
+        end
+        if prec > 0 or alt_form then
+            local dot_pos: u64 = pos
+            if pos < out_cap then
+                out[pos] = 46 // '.'
+                pos += 1
+            end
+            local lead_zeros: u64 = ((0 - exp10) as u64) - 1
+            for j in 0 ..< prec do
+                if pos < out_cap then
+                    if j < lead_zeros then
+                        out[pos] = 48
+                    else
+                        local di: u64 = j - lead_zeros
+                        if di < ndig then
+                            out[pos] = (48 + (digits[di] as u64)) as u8
+                        else
+                            out[pos] = 48
+                        end
+                    end
+                    pos += 1
+                end
+            end
+            if strip_zeros and (not alt_form) then
+                while pos > dot_pos + 1 and out[pos - 1] == 48 do
+                    pos -= 1
+                end
+                if pos == dot_pos + 1 then
+                    pos = dot_pos
+                end
+            end
+        end
+    end
+    return pos
+end
+
+function fmt_f64_emit_sci(dec: *FmtDec, out: *u8, out_cap: u64): u64
+    local digits: *const u8 = dec.digits
+    local ndig: u64 = dec.ndig
+    local exp10: i64 = dec.exp10
+    local prec: u64 = dec.prec
+    local alt_form: bool = (dec.opts & 1) ~= 0
+    local strip_zeros: bool = (dec.opts & 2) ~= 0
+    local upper: bool = (dec.opts & 4) ~= 0
+    local pos: u64 = 0
+    if pos < out_cap then
+        if ndig > 0 then
+            out[pos] = (48 + (digits[0] as u64)) as u8
+        else
+            out[pos] = 48
+        end
+        pos += 1
+    end
+    if prec > 0 or alt_form then
+        local dot_pos: u64 = pos
+        if pos < out_cap then
+            out[pos] = 46 // '.'
+            pos += 1
+        end
+        for j in 0 ..< prec do
+            local di: u64 = j + 1
+            if pos < out_cap then
+                if di < ndig then
+                    out[pos] = (48 + (digits[di] as u64)) as u8
+                else
+                    out[pos] = 48
+                end
+                pos += 1
+            end
+        end
+        if strip_zeros and (not alt_form) then
+            while pos > dot_pos + 1 and out[pos - 1] == 48 do
+                pos -= 1
+            end
+            if pos == dot_pos + 1 then
+                pos = dot_pos
+            end
+        end
+    end
+    if pos < out_cap then
+        if upper then out[pos] = 69 else out[pos] = 101 end // 'E' or 'e'
+        pos += 1
+    end
+    local eabs: u64 = 0
+    if exp10 < 0 then
+        if pos < out_cap then out[pos] = 45; pos += 1 end // '-'
+        eabs = (0 - exp10) as u64
+    else
+        if pos < out_cap then out[pos] = 43; pos += 1 end // '+'
+        eabs = exp10 as u64
+    end
+    if eabs < 10 then
+        if pos < out_cap then out[pos] = 48; pos += 1 end
+        if pos < out_cap then out[pos] = (48 + eabs) as u8; pos += 1 end
+    else
+        local ebuf: [8]u8
+        local elen: u64 = fmt_u64_dec(eabs, (&ebuf[0]) as *u8)
+        for ei in 0 ..< elen do
+            if pos < out_cap then
+                out[pos] = ebuf[ei]
+                pos += 1
+            end
+        end
+    end
+    return pos
+end
+
+function fmt_f64_spec(bits: u64, spec: u8, prec: u64, flags: u32, out: *u8, out_cap: u64): u64
+    local pos: u64 = 0
+    local is_neg: bool = (bits & F64_SIGN_MASK) ~= 0
+    if is_neg then
+        if pos < out_cap then out[pos] = 45; pos += 1 end // '-'
+    elseif (flags & FMT_FLAG_PLUS) ~= 0 then
+        if pos < out_cap then out[pos] = 43; pos += 1 end // '+'
+    elseif (flags & FMT_FLAG_SPACE) ~= 0 then
+        if pos < out_cap then out[pos] = 32; pos += 1 end // ' '
+    end
+    local abs_bits: u64 = bits & (~F64_SIGN_MASK)
+    local digits: [24]u8
+    local ndig: u64 = 0
+    local exp10: i64 = 0
+    local is_zero: bool = (abs_bits == 0)
+    if not is_zero then
+        local x, e10 = fmt_f64_normalize(abs_bits)
+        exp10 = e10
+        local req_ndig: u64 = 0
+        if spec == 102 then // 'f'
+            local sig_signed: i64 = exp10 + 1 + (prec as i64)
+            if sig_signed < 0 then
+                is_zero = true
+                exp10 = 0
+            elseif sig_signed == 0 then
+                local d0: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(x))
+                if d0 >= 5 then
+                    digits[0] = 1
+                    ndig = 1
+                    exp10 = 0 - (prec as i64)
+                else
+                    is_zero = true
+                    exp10 = 0
+                end
+            else
+                req_ndig = sig_signed as u64
+            end
+        elseif spec == 101 or spec == 69 then // 'e', 'E'
+            req_ndig = prec + 1
+        else // 'g', 'G'
+            req_ndig = prec
+            if req_ndig == 0 then req_ndig = 1 end
+        end
+        if (not is_zero) and ndig == 0 then
+            local extract_n: u64 = req_ndig
+            if extract_n > 20 then extract_n = 20 end
+            for i in 0 ..< extract_n do
+                local d: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(x))
+                if d < 0 then d = 0 end
+                if d > 9 then d = 9 end
+                digits[i] = d as u8
+                x = rt.rt_f64_mul(rt.rt_f64_sub(x, rt.rt_i64_to_f64(d)), F64_TEN)
+            end
+            ndig = extract_n
+            if req_ndig <= 20 then
+                local guard: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(x))
+                if guard >= 5 then
+                    local carry: bool = true
+                    local k: u64 = ndig
+                    while k > 0 and carry do
+                        k -= 1
+                        if digits[k] < 9 then
+                            digits[k] = digits[k] + 1
+                            carry = false
+                        else
+                            digits[k] = 0
+                        end
+                    end
+                    if carry then
+                        digits[0] = 1
+                        exp10 += 1
+                    end
+                end
+            end
+        end
+    end
+    if is_zero then
+        digits[0] = 0
+        ndig = 1
+        exp10 = 0
+    end
+    local rem_ptr: *u8 = ((out as u64) + pos) as *u8
+    local rem_cap: u64 = 0
+    if out_cap > pos then rem_cap = out_cap - pos end
+    local dec: FmtDec
+    dec.digits = (&digits[0]) as *const u8
+    dec.ndig = ndig
+    dec.exp10 = exp10
+    local base_opts: u32 = 0
+    if (flags & FMT_FLAG_ALT) ~= 0 then base_opts = base_opts | 1 end
+    if spec == 102 then // 'f'
+        dec.prec = prec
+        dec.opts = base_opts
+        pos += fmt_f64_emit_fixed(&dec, rem_ptr, rem_cap)
+    elseif spec == 101 or spec == 69 then // 'e', 'E'
+        dec.prec = prec
+        if spec == 69 then base_opts = base_opts | 4 end
+        dec.opts = base_opts
+        pos += fmt_f64_emit_sci(&dec, rem_ptr, rem_cap)
+    else // 'g', 'G'
+        local p: u64 = prec
+        if p == 0 then p = 1 end
+        base_opts = base_opts | 2 // strip_zeros
+        if exp10 < -4 or exp10 >= (p as i64) then
+            dec.prec = p - 1
+            if spec == 71 then base_opts = base_opts | 4 end
+            dec.opts = base_opts
+            pos += fmt_f64_emit_sci(&dec, rem_ptr, rem_cap)
+        else
+            dec.prec = ((p as i64) - 1 - exp10) as u64
+            dec.opts = base_opts
+            pos += fmt_f64_emit_fixed(&dec, rem_ptr, rem_cap)
+        end
+    end
+    return pos
+end
+
+function fmt_emit_str_padded(vm: *core.VmState, fb: *FmtBuf, ptr: *const u8, len: u64, flags: u32, width: u64): i64
+    local left_align: bool = (flags & FMT_FLAG_LEFT) ~= 0
+    local pad_n: u64 = 0
+    if width > len then pad_n = width - len end
+    if not left_align then
+        if not fmt_buf_repeat(vm, fb, 32, pad_n) then return -1 end
+    end
+    if not fmt_buf_append(vm, fb, ptr, len) then return -1 end
+    if left_align then
+        if not fmt_buf_repeat(vm, fb, 32, pad_n) then return -1 end
+    end
+    return 0
+end
+
+function fmt_emit_int(vm: *core.VmState, fb: *FmtBuf, av: *core.KVal, fs: *FmtSpec): i64
+    local iv, ok = core.kval_to_i64(av)
+    if not ok then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local spec: u8 = fs.spec
+    local flags: u32 = fs.flags
+    local width: u64 = fs.width
+    local has_prec: bool = fs.has_prec ~= 0
+    local prec: u64 = fs.prec
+    local left_align: bool = (flags & FMT_FLAG_LEFT) ~= 0
+    local zero_pad: bool   = (flags & FMT_FLAG_ZERO) ~= 0
+    local plus_sign: bool  = (flags & FMT_FLAG_PLUS) ~= 0
+    local space_sign: bool = (flags & FMT_FLAG_SPACE) ~= 0
+    local alt_form: bool   = (flags & FMT_FLAG_ALT) ~= 0
+    local pfx: [2]u8
+    local pfx_len: u64 = 0
+    local mag: u64 = iv as u64
+    if spec == 100 or spec == 105 then // 'd', 'i'
+        if iv < 0 then
+            pfx[0] = 45 // '-'
+            pfx_len = 1
+            mag = 0 - (iv as u64)
+        elseif plus_sign then
+            pfx[0] = 43 // '+'
+            pfx_len = 1
+        elseif space_sign then
+            pfx[0] = 32 // ' '
+            pfx_len = 1
+        end
+    elseif (spec == 120 or spec == 88) and alt_form and mag ~= 0 then // 'x', 'X'
+        pfx[0] = 48 // '0'
+        pfx[1] = spec
+        pfx_len = 2
+    end
+    local dig_buf: [32]u8
+    local dig_len: u64 = 0
+    if not (has_prec and prec == 0 and mag == 0) then
+        if spec == 100 or spec == 105 or spec == 117 then
+            dig_len = fmt_u64_dec(mag, (&dig_buf[0]) as *u8)
+        elseif spec == 111 then // 'o'
+            dig_len = fmt_oct_u64(mag, (&dig_buf[0]) as *u8)
+        else // 'x', 'X'
+            dig_len = fmt_hex_u64(mag, spec == 88, (&dig_buf[0]) as *u8)
+        end
+    end
+    local prec_zeros: u64 = 0
+    if has_prec and prec > dig_len then
+        prec_zeros = prec - dig_len
+    end
+    if spec == 111 and alt_form then
+        local starts_zero: bool = (prec_zeros > 0) or (dig_len > 0 and dig_buf[0] == 48)
+        if not starts_zero then
+            prec_zeros = 1
+        end
+    end
+    local content_len: u64 = pfx_len + prec_zeros + dig_len
+    local pad_n: u64 = 0
+    if width > content_len then pad_n = width - content_len end
+    local use_zero_pad: bool = zero_pad and (not left_align) and (not has_prec)
+    if (not left_align) and (not use_zero_pad) then
+        if not fmt_buf_repeat(vm, fb, 32, pad_n) then return -1 end
+    end
+    if not fmt_buf_append(vm, fb, (&pfx[0]) as *const u8, pfx_len) then return -1 end
+    if use_zero_pad then
+        if not fmt_buf_repeat(vm, fb, 48, pad_n) then return -1 end
+    end
+    if not fmt_buf_repeat(vm, fb, 48, prec_zeros) then return -1 end
+    if not fmt_buf_append(vm, fb, (&dig_buf[0]) as *const u8, dig_len) then return -1 end
+    if left_align then
+        if not fmt_buf_repeat(vm, fb, 32, pad_n) then return -1 end
+    end
+    return 0
+end
+
+function fmt_emit_float(vm: *core.VmState, fb: *FmtBuf, av: *core.KVal, fs: *FmtSpec): i64
+    local fv, ok = core.kval_to_f64(av)
+    if not ok then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local spec: u8 = fs.spec
+    local flags: u32 = fs.flags
+    local width: u64 = fs.width
+    local fprec: u64 = 6
+    if fs.has_prec ~= 0 then
+        if fs.prec > 99 then
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+        end
+        fprec = fs.prec
+    end
+    local exp_bits: u64 = (fv >> 52) & 0x7FF
+    local frac_bits: u64 = fv & F64_FRAC_MASK
+    local is_neg: bool = (fv & F64_SIGN_MASK) ~= 0
+    local left_align: bool = (flags & FMT_FLAG_LEFT) ~= 0
+    if exp_bits == 0x7FF then
+        local sp_buf: [8]u8
+        local sp_len: u64 = 0
+        local is_upper: bool = (spec == 69 or spec == 71)
+        if frac_bits ~= 0 then
+            if is_upper then
+                sp_buf[0] = 78; sp_buf[1] = 65; sp_buf[2] = 78 // "NAN"
+            else
+                sp_buf[0] = 110; sp_buf[1] = 97; sp_buf[2] = 110 // "nan"
+            end
+            sp_len = 3
+        else
+            if is_neg then
+                sp_buf[0] = 45 // '-'
+                sp_len = 1
+            elseif (flags & FMT_FLAG_PLUS) ~= 0 then
+                sp_buf[0] = 43 // '+'
+                sp_len = 1
+            elseif (flags & FMT_FLAG_SPACE) ~= 0 then
+                sp_buf[0] = 32 // ' '
+                sp_len = 1
+            end
+            if is_upper then
+                sp_buf[sp_len] = 73; sp_buf[sp_len + 1] = 78; sp_buf[sp_len + 2] = 70 // "INF"
+            else
+                sp_buf[sp_len] = 105; sp_buf[sp_len + 1] = 110; sp_buf[sp_len + 2] = 102 // "inf"
+            end
+            sp_len += 3
+        end
+        return fmt_emit_str_padded(vm, fb, (&sp_buf[0]) as *const u8, sp_len, flags, width)
+    end
+    local fbuf: [512]u8
+    local flen: u64 = fmt_f64_spec(fv, spec, fprec, flags, (&fbuf[0]) as *u8, 512)
+    local pad_n: u64 = 0
+    if width > flen then pad_n = width - flen end
+    local use_zero_pad: bool = ((flags & FMT_FLAG_ZERO) ~= 0) and (not left_align)
+    local has_sign: bool = flen > 0 and (fbuf[0] == 45 or fbuf[0] == 43 or fbuf[0] == 32)
+    if use_zero_pad and has_sign then
+        if not fmt_buf_push(vm, fb, fbuf[0]) then return -1 end
+        if not fmt_buf_repeat(vm, fb, 48, pad_n) then return -1 end
+        if not fmt_buf_append(vm, fb, (&fbuf[1]) as *const u8, flen - 1) then return -1 end
+    else
+        if not left_align then
+            local pch: u8 = 32
+            if use_zero_pad then pch = 48 end
+            if not fmt_buf_repeat(vm, fb, pch, pad_n) then return -1 end
+        end
+        if not fmt_buf_append(vm, fb, (&fbuf[0]) as *const u8, flen) then return -1 end
+        if left_align then
+            if not fmt_buf_repeat(vm, fb, 32, pad_n) then return -1 end
+        end
+    end
+    return 0
+end
+
+function fmt_emit_quoted(vm: *core.VmState, fb: *FmtBuf, av: *core.KVal): i64
+    if av.tag == KVAL_STR then
+        local s: *core.KStr = av.data as *core.KStr
+        local slen: u64 = s.len as u64
+        if not fmt_buf_push(vm, fb, 34) then return -1 end // '"'
+        for si in 0 ..< slen do
+            local b: u8 = s.ptr[si]
+            if b == 34 or b == 92 or b == 10 then // '"', '\\', '\n'
+                if not fmt_buf_push(vm, fb, 92) then return -1 end
+                if not fmt_buf_push(vm, fb, b) then return -1 end
+            elseif b < 32 or b == 127 then
+                if not fmt_buf_push(vm, fb, 92) then return -1 end
+                local next_digit: bool = (si + 1 < slen) and (s.ptr[si + 1] >= 48 and s.ptr[si + 1] <= 57)
+                local bv: u64 = b as u64
+                if next_digit or bv >= 100 then
+                    local d2: u64 = rt.rt_udiv_u64(bv, 100)
+                    local rem: u64 = bv - d2 * 100
+                    local d1: u64 = rt.rt_udiv_u64(rem, 10)
+                    local d0: u64 = rem - d1 * 10
+                    if not fmt_buf_push(vm, fb, (48 + d2) as u8) then return -1 end
+                    if not fmt_buf_push(vm, fb, (48 + d1) as u8) then return -1 end
+                    if not fmt_buf_push(vm, fb, (48 + d0) as u8) then return -1 end
+                elseif bv >= 10 then
+                    local d1: u64 = rt.rt_udiv_u64(bv, 10)
+                    local d0: u64 = bv - d1 * 10
+                    if not fmt_buf_push(vm, fb, (48 + d1) as u8) then return -1 end
+                    if not fmt_buf_push(vm, fb, (48 + d0) as u8) then return -1 end
+                else
+                    if not fmt_buf_push(vm, fb, (48 + bv) as u8) then return -1 end
+                end
+            else
+                if not fmt_buf_push(vm, fb, b) then return -1 end
+            end
+        end
+        if not fmt_buf_push(vm, fb, 34) then return -1 end // '"'
+        return 0
+    elseif av.tag == KVAL_NIL then
+        if not fmt_buf_append(vm, fb, rt.rt_str_ptr(RT_STR_NIL), 3) then return -1 end
+        return 0
+    elseif av.tag == KVAL_BOOL then
+        local bbuf: [8]u8
+        if av.aux ~= 0 then
+            bbuf[0] = 116; bbuf[1] = 114; bbuf[2] = 117; bbuf[3] = 101 // "true"
+            if not fmt_buf_append(vm, fb, (&bbuf[0]) as *const u8, 4) then return -1 end
+        else
+            bbuf[0] = 102; bbuf[1] = 97; bbuf[2] = 108; bbuf[3] = 115; bbuf[4] = 101 // "false"
+            if not fmt_buf_append(vm, fb, (&bbuf[0]) as *const u8, 5) then return -1 end
+        end
+        return 0
+    elseif av.tag == KVAL_INT then
+        local ibuf: [32]u8
+        if av.data == 0x8000000000000000 then
+            // "(-9223372036854775807-1)"
+            ibuf[0] = 40; ibuf[1] = 45
+            local n: u64 = fmt_u64_dec(0x7FFFFFFFFFFFFFFF, (&ibuf[2]) as *u8)
+            ibuf[n + 2] = 45; ibuf[n + 3] = 49; ibuf[n + 4] = 41
+            if not fmt_buf_append(vm, fb, (&ibuf[0]) as *const u8, n + 5) then return -1 end
+        else
+            local iv: i64 = av.data as i64
+            local ilen: u64 = 0
+            if iv < 0 then
+                ibuf[0] = 45
+                ilen = 1 + fmt_u64_dec(0 - (iv as u64), (&ibuf[1]) as *u8)
+            else
+                ilen = fmt_u64_dec(iv as u64, (&ibuf[0]) as *u8)
+            end
+            if not fmt_buf_append(vm, fb, (&ibuf[0]) as *const u8, ilen) then return -1 end
+        end
+        return 0
+    elseif av.tag == KVAL_FLOAT then
+        local fv: u64 = av.data
+        local exp_bits: u64 = (fv >> 52) & 0x7FF
+        local frac_bits: u64 = fv & F64_FRAC_MASK
+        local is_neg: bool = (fv & F64_SIGN_MASK) ~= 0
+        if exp_bits == 0x7FF then
+            local sbuf: [8]u8
+            if frac_bits ~= 0 then
+                sbuf[0] = 40; sbuf[1] = 48; sbuf[2] = 47; sbuf[3] = 48; sbuf[4] = 41 // "(0/0)"
+                if not fmt_buf_append(vm, fb, (&sbuf[0]) as *const u8, 5) then return -1 end
+            elseif is_neg then
+                sbuf[0] = 45; sbuf[1] = 49; sbuf[2] = 101; sbuf[3] = 57; sbuf[4] = 57; sbuf[5] = 57; sbuf[6] = 57 // "-1e9999"
+                if not fmt_buf_append(vm, fb, (&sbuf[0]) as *const u8, 7) then return -1 end
+            else
+                sbuf[0] = 49; sbuf[1] = 101; sbuf[2] = 57; sbuf[3] = 57; sbuf[4] = 57; sbuf[5] = 57 // "1e9999"
+                if not fmt_buf_append(vm, fb, (&sbuf[0]) as *const u8, 6) then return -1 end
+            end
+            return 0
+        end
+        local qfbuf: [64]u8
+        local qflen: u64 = fmt_f64_spec(fv, 103, 17, 0, (&qfbuf[0]) as *u8, 60)
+        local has_dot_or_e: bool = false
+        for qi in 0 ..< qflen do
+            if qfbuf[qi] == 46 or qfbuf[qi] == 101 or qfbuf[qi] == 69 then
+                has_dot_or_e = true
+            end
+        end
+        if not has_dot_or_e then
+            qfbuf[qflen] = 46; qfbuf[qflen + 1] = 48 // ".0"
+            qflen += 2
+        end
+        if not fmt_buf_append(vm, fb, (&qfbuf[0]) as *const u8, qflen) then return -1 end
+        return 0
+    end
+    return set_err_rt(vm, RT_STR_ERR_BADARG)
+end
+
 function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local a0: *core.KVal = slot_ptr(vm, base)
     if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local fmt: *core.KStr = a0.data as *core.KStr
     local stack_buf: [256]u8
-    local buf: *u8 = (&stack_buf[0]) as *u8
-    local cap: u64 = 256
-    local is_heap: bool = false
-    local out_len: u64 = 0
+    local fb: FmtBuf
+    fb.ptr = (&stack_buf[0]) as *u8
+    fb.len = 0
+    fb.cap = 256
+    fb.is_heap = 0
     local arg_i: u32 = 1
     local fi: u64 = 0
     local flen: u64 = fmt.len as u64
-    local num_buf: [32]u8
     while fi < flen do
         local c: u8 = fmt.ptr[fi]
         if c ~= 37 then // '%'
-            if out_len + 1 > cap then
-                local nc: u64 = cap * 2
-                local nb: *u8 = core.heap_alloc_raw(vm, nc)
-                if (nb as u64) == 0 then
-                    if is_heap then core.heap_free_raw(vm, buf) end
-                    vm.err_kind = ERR_OOM
+            if fb.len + 1 <= fb.cap then
+                fb.ptr[fb.len] = c
+                fb.len += 1
+            else
+                if not fmt_buf_push(vm, &fb, c) then
+                    fmt_buf_free(vm, &fb)
                     return -1
                 end
-                if out_len > 0 then
-                    rt.rt_memcpy(nb, buf as *const u8, out_len)
-                end
-                if is_heap then core.heap_free_raw(vm, buf) end
-                buf = nb
-                cap = nc
-                is_heap = true
             end
-            buf[out_len] = c
-            out_len += 1
             fi += 1
             continue
         end
         fi += 1
         if fi >= flen then
-            if is_heap then core.heap_free_raw(vm, buf) end
+            fmt_buf_free(vm, &fb)
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
         if fmt.ptr[fi] == 37 then
-            if out_len + 1 > cap then
-                local nc: u64 = cap * 2
-                local nb: *u8 = core.heap_alloc_raw(vm, nc)
-                if (nb as u64) == 0 then
-                    if is_heap then core.heap_free_raw(vm, buf) end
-                    vm.err_kind = ERR_OOM
+            if fb.len + 1 <= fb.cap then
+                fb.ptr[fb.len] = 37
+                fb.len += 1
+            else
+                if not fmt_buf_push(vm, &fb, 37) then
+                    fmt_buf_free(vm, &fb)
                     return -1
                 end
-                if out_len > 0 then
-                    rt.rt_memcpy(nb, buf as *const u8, out_len)
-                end
-                if is_heap then core.heap_free_raw(vm, buf) end
-                buf = nb
-                cap = nc
-                is_heap = true
             end
-            buf[out_len] = 37
-            out_len += 1
             fi += 1
             continue
         end
-        // Parse optional flags ('-', '0') and width
-        local left_align: bool = false
-        local zero_pad: bool = false
-        while fi < flen and (fmt.ptr[fi] == 45 or fmt.ptr[fi] == 48) do
-            if fmt.ptr[fi] == 45 then left_align = true end
-            if fmt.ptr[fi] == 48 then zero_pad = true end
+        // Parse flags: '-', '0', '+', ' ', '#'
+        local fs: FmtSpec
+        fs.flags = 0
+        fs.width = 0
+        fs.prec = 0
+        fs.has_prec = 0
+        while fi < flen do
+            local fc: u8 = fmt.ptr[fi]
+            if fc == 45 then fs.flags = fs.flags | FMT_FLAG_LEFT
+            elseif fc == 48 then fs.flags = fs.flags | FMT_FLAG_ZERO
+            elseif fc == 43 then fs.flags = fs.flags | FMT_FLAG_PLUS
+            elseif fc == 32 then fs.flags = fs.flags | FMT_FLAG_SPACE
+            elseif fc == 35 then fs.flags = fs.flags | FMT_FLAG_ALT
+            else break end
             fi += 1
         end
-        local width: u64 = 0
+        // Parse width
+        local has_width: bool = false
         while fi < flen and fmt.ptr[fi] >= 48 and fmt.ptr[fi] <= 57 do
-            width = width * 10 + ((fmt.ptr[fi] - 48) as u64)
-            if width > 65536 then
-                if is_heap then core.heap_free_raw(vm, buf) end
+            has_width = true
+            fs.width = fs.width * 10 + ((fmt.ptr[fi] - 48) as u64)
+            if fs.width > 65536 then
+                fmt_buf_free(vm, &fb)
                 return set_err_rt(vm, RT_STR_ERR_BADARG)
             end
             fi += 1
         end
-        // Skip optional .precision
+        // Parse .precision
         if fi < flen and fmt.ptr[fi] == 46 then
+            fs.has_prec = 1
             fi += 1
             while fi < flen and fmt.ptr[fi] >= 48 and fmt.ptr[fi] <= 57 do
+                fs.prec = fs.prec * 10 + ((fmt.ptr[fi] - 48) as u64)
+                if fs.prec > 65536 then
+                    fmt_buf_free(vm, &fb)
+                    return set_err_rt(vm, RT_STR_ERR_BADARG)
+                end
                 fi += 1
             end
         end
         if fi >= flen or arg_i >= nargs then
-            if is_heap then core.heap_free_raw(vm, buf) end
+            fmt_buf_free(vm, &fb)
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
         local spec: u8 = fmt.ptr[fi]
+        fs.spec = spec
         fi += 1
         local av: *core.KVal = slot_ptr(vm, base + arg_i)
         arg_i += 1
-        local piece_ptr: *const u8 = nil
-        local piece_len: u64 = 0
-        local tmp_s: *core.KStr = nil
-        local rooted_tmp: bool = false
+        local rc: i64 = 0
         if spec == 115 then // 's'
-            tmp_s = core.kval_tostring(vm, av)
+            local tmp_s: *core.KStr = core.kval_tostring(vm, av)
             if (tmp_s as u64) == 0 then
-                if is_heap then core.heap_free_raw(vm, buf) end
+                fmt_buf_free(vm, &fb)
                 vm.err_kind = ERR_OOM
                 return -1
             end
             core.gc_push_root(vm, tmp_s as *core.GCHdr)
-            rooted_tmp = true
-            piece_ptr = tmp_s.ptr
-            piece_len = tmp_s.len as u64
-        elseif spec == 100 or spec == 105 then // 'd', 'i'
-            local iv, ok = core.kval_to_i64(av)
-            if not ok then
-                if is_heap then core.heap_free_raw(vm, buf) end
-                return set_err_rt(vm, RT_STR_ERR_BADARG)
-            end
-            if iv < 0 then
-                num_buf[0] = 45
-                local mag: u64 = (0 - (iv as u64))
-                piece_len = 1 + fmt_u64_dec(mag, (&num_buf[1]) as *u8)
-            else
-                piece_len = fmt_u64_dec(iv as u64, (&num_buf[0]) as *u8)
-            end
-            piece_ptr = (&num_buf[0]) as *const u8
-        elseif spec == 117 then // 'u'
-            local iv, ok = core.kval_to_i64(av)
-            if not ok then
-                if is_heap then core.heap_free_raw(vm, buf) end
-                return set_err_rt(vm, RT_STR_ERR_BADARG)
-            end
-            piece_len = fmt_u64_dec(iv as u64, (&num_buf[0]) as *u8)
-            piece_ptr = (&num_buf[0]) as *const u8
-        elseif spec == 120 or spec == 88 then // 'x', 'X'
-            local iv, ok = core.kval_to_i64(av)
-            if not ok then
-                if is_heap then core.heap_free_raw(vm, buf) end
-                return set_err_rt(vm, RT_STR_ERR_BADARG)
-            end
-            piece_len = fmt_hex_u64(iv as u64, spec == 88, (&num_buf[0]) as *u8)
-            piece_ptr = (&num_buf[0]) as *const u8
+            local plen: u64 = tmp_s.len as u64
+            if fs.has_prec ~= 0 and plen > fs.prec then plen = fs.prec end
+            rc = fmt_emit_str_padded(vm, &fb, tmp_s.ptr, plen, fs.flags, fs.width)
+            core.gc_pop_roots(vm, 1)
         elseif spec == 99 then // 'c'
             local iv, ok = core.kval_to_i64(av)
             if not ok then
-                if is_heap then core.heap_free_raw(vm, buf) end
+                fmt_buf_free(vm, &fb)
                 return set_err_rt(vm, RT_STR_ERR_BADARG)
             end
-            num_buf[0] = (iv & 0xFF) as u8
-            piece_ptr = (&num_buf[0]) as *const u8
-            piece_len = 1
-        elseif spec == 102 or spec == 103 then // 'f', 'g'
-            local fv, ok = core.kval_to_f64(av)
-            if not ok then
-                if is_heap then core.heap_free_raw(vm, buf) end
+            local cb: [1]u8
+            cb[0] = (iv & 0xFF) as u8
+            rc = fmt_emit_str_padded(vm, &fb, (&cb[0]) as *const u8, 1, fs.flags, fs.width)
+        elseif spec == 100 or spec == 105 or spec == 117 or spec == 111 or spec == 120 or spec == 88 then
+            rc = fmt_emit_int(vm, &fb, av, &fs)
+        elseif spec == 102 or spec == 101 or spec == 69 or spec == 103 or spec == 71 then
+            rc = fmt_emit_float(vm, &fb, av, &fs)
+        elseif spec == 113 then // 'q'
+            if fs.flags ~= 0 or has_width or fs.has_prec ~= 0 then
+                fmt_buf_free(vm, &fb)
                 return set_err_rt(vm, RT_STR_ERR_BADARG)
             end
-            local fval: core.KVal
-            core.kval_set_float(&fval, fv)
-            tmp_s = core.kval_tostring(vm, &fval)
-            if (tmp_s as u64) == 0 then
-                if is_heap then core.heap_free_raw(vm, buf) end
-                vm.err_kind = ERR_OOM
-                return -1
-            end
-            core.gc_push_root(vm, tmp_s as *core.GCHdr)
-            rooted_tmp = true
-            piece_ptr = tmp_s.ptr
-            piece_len = tmp_s.len as u64
+            rc = fmt_emit_quoted(vm, &fb, av)
         else
-            if is_heap then core.heap_free_raw(vm, buf) end
+            fmt_buf_free(vm, &fb)
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
-        local pad_n: u64 = 0
-        if width > piece_len then pad_n = width - piece_len end
-        local need: u64 = out_len + piece_len + pad_n
-        if need > cap then
-            local nc: u64 = cap * 2
-            while nc < need do nc = nc * 2 end
-            local nb: *u8 = core.heap_alloc_raw(vm, nc)
-            if (nb as u64) == 0 then
-                if rooted_tmp then core.gc_pop_roots(vm, 1) end
-                if is_heap then core.heap_free_raw(vm, buf) end
-                vm.err_kind = ERR_OOM
-                return -1
-            end
-            if out_len > 0 then
-                rt.rt_memcpy(nb, buf as *const u8, out_len)
-            end
-            if is_heap then core.heap_free_raw(vm, buf) end
-            buf = nb
-            cap = nc
-            is_heap = true
-        end
-        local use_zero_pad: bool = zero_pad and (not left_align) and spec ~= 115 and spec ~= 99
-        local pad_ch: u8 = 32
-        if use_zero_pad then pad_ch = 48 end
-        if use_zero_pad and piece_len > 0 and piece_ptr[0] == 45 then
-            buf[out_len] = 45
-            out_len += 1
-            for pi in 0 ..< pad_n do
-                buf[out_len] = 48
-                out_len += 1
-            end
-            if piece_len > 1 then
-                local copy_len: u64 = piece_len - 1
-                if copy_len <= 8 then
-                    for ci in 0 ..< copy_len do
-                        buf[out_len + ci] = piece_ptr[ci + 1]
-                    end
-                else
-                    rt.rt_memcpy(((buf as u64) + out_len) as *u8, ((piece_ptr as u64) + 1) as *const u8, copy_len)
-                end
-                out_len += copy_len
-            end
-        else
-            if not left_align then
-                for pi in 0 ..< pad_n do
-                    buf[out_len] = pad_ch
-                    out_len += 1
-                end
-            end
-            if piece_len > 0 then
-                if piece_len <= 8 then
-                    for ci in 0 ..< piece_len do
-                        buf[out_len + ci] = piece_ptr[ci]
-                    end
-                else
-                    rt.rt_memcpy(((buf as u64) + out_len) as *u8, piece_ptr, piece_len)
-                end
-                out_len += piece_len
-            end
-            if left_align then
-                for pi in 0 ..< pad_n do
-                    buf[out_len] = 32
-                    out_len += 1
-                end
-            end
-        end
-        if rooted_tmp then
-            core.gc_pop_roots(vm, 1)
+        if rc < 0 then
+            fmt_buf_free(vm, &fb)
+            return rc
         end
     end
-    local res: *core.KStr = core.kstr_new(vm, buf as *const u8, out_len)
-    if is_heap then core.heap_free_raw(vm, buf) end
+    local res: *core.KStr = core.kstr_new(vm, fb.ptr as *const u8, fb.len)
+    fmt_buf_free(vm, &fb)
     if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
     core.kval_set_str(slot_ptr(vm, base), res)
     return 1
