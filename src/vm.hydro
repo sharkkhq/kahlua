@@ -606,6 +606,19 @@ export function vm_fuel_err(vm: *core.VmState): i32
     return -1
 end
 
+export function vm_on_native_err(vm: *core.VmState): i32
+    if vm.err_kind == ERR_OK then
+        vm.err_kind = ERR_RUNTIME
+    end
+    if vm.err_kind == ERR_OOM or vm.err_kind == ERR_FUEL then
+        return -1
+    end
+    if not vm_handle_error(vm) then
+        return -1
+    end
+    return 0
+end
+
 export function vm_step_slow(vm: *core.VmState, instr: u32): i32
     local fr: *core.CallFrame = ((vm.frames as u64) + ((vm.frame_count - 1) as u64) * 48) as *core.CallFrame
     local cl: *core.KClosure = fr.closure

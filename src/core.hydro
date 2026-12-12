@@ -757,13 +757,28 @@ end
 
 // ---- Strings (Heap + External Zero-Copy) ----
 
-function kstr_hash(ptr: *const u8, len: u32): u32
+export function kstr_hash(ptr: *const u8, len: u32): u32
     local h: u32 = 2166136261
     for i in 0 ..< (len as u64) do
         h = h ^ (ptr[i] as u32)
         h = h * 16777619
     end
     return h
+end
+
+export function kstr_alloc_uninit(vm: *VmState, len: u64): *KStr
+    local total: u64 = 32 + len + 1
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, total, 32)
+    if (h as u64) == 0 then
+        return nil
+    end
+    local s: *KStr = h as *KStr
+    local dst: *u8 = ((s as u64) + 32) as *u8
+    dst[len] = 0
+    s.len = len as u32
+    s.ptr = dst as *const u8
+    s.hash = 0
+    return s
 end
 
 export function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
@@ -776,7 +791,13 @@ export function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
     local dst: *u8 = ((s as u64) + 32) as *u8
     if len > 0 then
         if (ptr as u64) ~= 0 then
-            rt.rt_memcpy(dst, ptr, len)
+            if len <= 8 then
+                for i in 0 ..< len do
+                    dst[i] = ptr[i]
+                end
+            else
+                rt.rt_memcpy(dst, ptr, len)
+            end
         else
             rt.rt_memset(dst, 0, len)
         end
@@ -1501,7 +1522,7 @@ function fmt_i64(val: i64, buf: *u8): u64
     local n: u64 = 0
     while u > 0 do
         local q: u64 = rt.rt_udiv_u64(u, 10)
-        local r: u64 = rt.rt_umod_u64(u, 10)
+        local r: u64 = u - q * 10
         tmp[n] = (48 + r) as u8
         n += 1
         u = q

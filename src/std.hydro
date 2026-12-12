@@ -712,6 +712,8 @@ function nat_table_concat(vm: *core.VmState, base: u32, nargs: u32): i64
     local total_len: u64 = 0
     local sep_len: u64 = 0
     if (sep as u64) ~= 0 then sep_len = sep.len as u64 end
+    local direct_arr: bool = (lo >= 1 and (hi as u64) <= (tbl.arr_cap as u64))
+    local arr: *core.KVal = tbl.arr
     local i: i64 = lo
     local item: core.KVal
     while true do
@@ -722,12 +724,17 @@ function nat_table_concat(vm: *core.VmState, base: u32, nargs: u32): i64
         end
         vm.fuel -= 1
         if i > lo then total_len += sep_len end
-        core.ktable_get_int(tbl, i, &item)
-        if item.tag == KVAL_STR then
-            local ks: *core.KStr = item.data as *core.KStr
+        local elem: *core.KVal = &item
+        if direct_arr then
+            elem = &arr[(i - 1) as u64]
+        else
+            core.ktable_get_int(tbl, i, &item)
+        end
+        if elem.tag == KVAL_STR then
+            local ks: *core.KStr = elem.data as *core.KStr
             total_len += ks.len as u64
-        elseif item.tag == KVAL_INT or item.tag == KVAL_FLOAT then
-            local is: *core.KStr = core.kval_tostring(vm, &item)
+        elseif elem.tag == KVAL_INT or elem.tag == KVAL_FLOAT then
+            local is: *core.KStr = core.kval_tostring(vm, elem)
             if (is as u64) == 0 then
                 if (sep as u64) ~= 0 then core.gc_pop_roots(vm, 1) end
                 vm.err_kind = ERR_OOM
@@ -747,53 +754,81 @@ function nat_table_concat(vm: *core.VmState, base: u32, nargs: u32): i64
         i += 1
     end
 
-    // Allocate single result string and fill in Pass 2
-    local out_s: *core.KStr = core.kstr_new(vm, nil, total_len) as *core.KStr
+    // Allocate single uninitialized result string and fill in Pass 2
+    local out_s: *core.KStr = core.kstr_alloc_uninit(vm, total_len)
     if (out_s as u64) == 0 then
         if (sep as u64) ~= 0 then core.gc_pop_roots(vm, 1) end
         vm.err_kind = ERR_OOM
         return -1
     end
     core.gc_push_root(vm, (out_s as *u8) as *core.GCHdr)
+    local dst: *u8 = out_s.ptr as *u8
     local dst_base: u64 = out_s.ptr as u64
     local off: u64 = 0
+    local sep0: u8 = 0
+    if sep_len == 1 then sep0 = sep.ptr[0] end
     i = lo
     while true do
         if i > lo and sep_len > 0 then
-            rt.rt_memcpy((dst_base + off) as *u8, sep.ptr, sep_len)
-            off += sep_len
+            if sep_len == 1 then
+                dst[off] = sep0
+                off += 1
+            elseif sep_len <= 8 then
+                local sp: *const u8 = sep.ptr
+                for si in 0 ..< sep_len do
+                    dst[off + si] = sp[si]
+                end
+                off += sep_len
+            else
+                rt.rt_memcpy((dst_base + off) as *u8, sep.ptr, sep_len)
+                off += sep_len
+            end
         end
-        core.ktable_get_int(tbl, i, &item)
-        if item.tag == KVAL_STR then
-            local ks: *core.KStr = item.data as *core.KStr
-            if ks.len > 0 then
-                rt.rt_memcpy((dst_base + off) as *u8, ks.ptr, ks.len as u64)
-                off += ks.len as u64
+        local elem: *core.KVal = &item
+        if direct_arr then
+            elem = &arr[(i - 1) as u64]
+        else
+            core.ktable_get_int(tbl, i, &item)
+        end
+        if elem.tag == KVAL_STR then
+            local ks: *core.KStr = elem.data as *core.KStr
+            local klen: u64 = ks.len as u64
+            if klen > 0 then
+                if klen <= 8 then
+                    local kp: *const u8 = ks.ptr
+                    for ki in 0 ..< klen do
+                        dst[off + ki] = kp[ki]
+                    end
+                else
+                    rt.rt_memcpy((dst_base + off) as *u8, ks.ptr, klen)
+                end
+                off += klen
             end
         else
-            local is: *core.KStr = core.kval_tostring(vm, &item)
+            local is: *core.KStr = core.kval_tostring(vm, elem)
             if (is as u64) == 0 then
                 core.gc_pop_roots(vm, 1)
                 if (sep as u64) ~= 0 then core.gc_pop_roots(vm, 1) end
                 vm.err_kind = ERR_OOM
                 return -1
             end
-            if is.len > 0 then
-                rt.rt_memcpy((dst_base + off) as *u8, is.ptr, is.len as u64)
-                off += is.len as u64
+            local ilen: u64 = is.len as u64
+            if ilen > 0 then
+                if ilen <= 8 then
+                    local ip: *const u8 = is.ptr
+                    for ki in 0 ..< ilen do
+                        dst[off + ki] = ip[ki]
+                    end
+                else
+                    rt.rt_memcpy((dst_base + off) as *u8, is.ptr, ilen)
+                end
+                off += ilen
             end
         end
         if i == hi then break end
         i += 1
     end
-    // Recompute FNV-1a hash of the filled result string
-    local h: u32 = 2166136261
-    local p: *const u8 = out_s.ptr
-    for k in 0 ..< total_len do
-        h = h ^ (p[k] as u32)
-        h = h * 16777619
-    end
-    out_s.hash = h
+    out_s.hash = core.kstr_hash(out_s.ptr, out_s.len)
     core.gc_pop_roots(vm, 1)
     if (sep as u64) ~= 0 then
         core.gc_pop_roots(vm, 1)
@@ -899,28 +934,25 @@ function nat_string_case(vm: *core.VmState, base: u32, nargs: u32, to_upper: boo
     local a0: *core.KVal = slot_ptr(vm, base)
     if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local s: *core.KStr = a0.data as *core.KStr
-    local res: *core.KStr = core.kstr_new(vm, s.ptr, s.len as u64) as *core.KStr
-    if (res as u64) == 0 then return -1 end
+    local n: u64 = s.len as u64
+    local res: *core.KStr = core.kstr_alloc_uninit(vm, n)
+    if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    local src: *const u8 = s.ptr
     local dst: *u8 = res.ptr as *u8
-    for i in 0 ..< (res.len as u64) do
-        local c: u8 = dst[i]
+    for i in 0 ..< n do
+        local c: u8 = src[i]
         if to_upper then
             if c >= 97 and c <= 122 then
-                dst[i] = c - 32
+                c = c - 32
             end
         else
             if c >= 65 and c <= 90 then
-                dst[i] = c + 32
+                c = c + 32
             end
         end
+        dst[i] = c
     end
-    // Recompute hash since bytes changed
-    local h: u32 = 2166136261
-    for i in 0 ..< (res.len as u64) do
-        h = h ^ (dst[i] as u32)
-        h = h * 16777619
-    end
-    res.hash = h
+    res.hash = core.kstr_hash(res.ptr, res.len)
     core.kval_set_str(a0, res)
     return 1
 end
@@ -1198,6 +1230,158 @@ function sort_sift_down(vm: *core.VmState, tbl: *core.KTable, start: i64, end_i:
     return 0
 end
 
+function sort_int_heap(vm: *core.VmState, arr: *core.KVal, lo: i64, hi: i64): i32
+    local len: i64 = hi - lo + 1
+    if len <= 1 then return 0 end
+    // Build max-heap on arr[lo .. hi] (.data only)
+    local start: i64 = (len >> 1) - 1
+    while start >= 0 do
+        local root: i64 = start
+        while true do
+            local left: i64 = root * 2 + 1
+            if left >= len then break end
+            if vm.fuel == 0 then
+                vm.err_kind = ERR_FUEL
+                return -1
+            end
+            vm.fuel -= 1
+            local swap_k: i64 = root
+            local sv: i64 = arr[(lo + root) as u64].data as i64
+            local lv: i64 = arr[(lo + left) as u64].data as i64
+            if sv < lv then
+                swap_k = left
+                sv = lv
+            end
+            local right: i64 = left + 1
+            if right < len then
+                local rv: i64 = arr[(lo + right) as u64].data as i64
+                if sv < rv then
+                    swap_k = right
+                end
+            end
+            if swap_k == root then break end
+            local tmp: u64 = arr[(lo + root) as u64].data
+            arr[(lo + root) as u64].data = arr[(lo + swap_k) as u64].data
+            arr[(lo + swap_k) as u64].data = tmp
+            root = swap_k
+        end
+        start -= 1
+    end
+    // Extract elements
+    local end_len: i64 = len - 1
+    while end_len > 0 do
+        local tmp: u64 = arr[lo as u64].data
+        arr[lo as u64].data = arr[(lo + end_len) as u64].data
+        arr[(lo + end_len) as u64].data = tmp
+        local root: i64 = 0
+        while true do
+            local left: i64 = root * 2 + 1
+            if left >= end_len then break end
+            if vm.fuel == 0 then
+                vm.err_kind = ERR_FUEL
+                return -1
+            end
+            vm.fuel -= 1
+            local swap_k: i64 = root
+            local sv: i64 = arr[(lo + root) as u64].data as i64
+            local lv: i64 = arr[(lo + left) as u64].data as i64
+            if sv < lv then
+                swap_k = left
+                sv = lv
+            end
+            local right: i64 = left + 1
+            if right < end_len then
+                local rv: i64 = arr[(lo + right) as u64].data as i64
+                if sv < rv then
+                    swap_k = right
+                end
+            end
+            if swap_k == root then break end
+            local t2: u64 = arr[(lo + root) as u64].data
+            arr[(lo + root) as u64].data = arr[(lo + swap_k) as u64].data
+            arr[(lo + swap_k) as u64].data = t2
+            root = swap_k
+        end
+        end_len -= 1
+    end
+    return 0
+end
+
+function sort_kval_heap(vm: *core.VmState, arr: *core.KVal, lo: i64, hi: i64): i32
+    local len: i64 = hi - lo + 1
+    if len <= 1 then return 0 end
+    // Build max-heap on arr[lo .. hi]
+    local start: i64 = (len >> 1) - 1
+    while start >= 0 do
+        local root: i64 = start
+        while true do
+            local left: i64 = root * 2 + 1
+            if left >= len then break end
+            if vm.fuel == 0 then
+                vm.err_kind = ERR_FUEL
+                return -1
+            end
+            vm.fuel -= 1
+            local swap_k: i64 = root
+            local c1: i32 = core.kval_lt(&arr[(lo + swap_k) as u64], &arr[(lo + left) as u64])
+            if c1 < 0 then return -2 end
+            if c1 == 1 then swap_k = left end
+            local right: i64 = left + 1
+            if right < len then
+                local c2: i32 = core.kval_lt(&arr[(lo + swap_k) as u64], &arr[(lo + right) as u64])
+                if c2 < 0 then return -2 end
+                if c2 == 1 then swap_k = right end
+            end
+            if swap_k == root then break end
+            local ri: u64 = (lo + root) as u64
+            local si: u64 = (lo + swap_k) as u64
+            local tt: u32 = arr[ri].tag; local ta: u32 = arr[ri].aux; local td: u64 = arr[ri].data
+            arr[ri].tag = arr[si].tag; arr[ri].aux = arr[si].aux; arr[ri].data = arr[si].data
+            arr[si].tag = tt; arr[si].aux = ta; arr[si].data = td
+            root = swap_k
+        end
+        start -= 1
+    end
+    // Extract elements
+    local end_len: i64 = len - 1
+    while end_len > 0 do
+        local li: u64 = lo as u64
+        local ei: u64 = (lo + end_len) as u64
+        local tt: u32 = arr[li].tag; local ta: u32 = arr[li].aux; local td: u64 = arr[li].data
+        arr[li].tag = arr[ei].tag; arr[li].aux = arr[ei].aux; arr[li].data = arr[ei].data
+        arr[ei].tag = tt; arr[ei].aux = ta; arr[ei].data = td
+        local root: i64 = 0
+        while true do
+            local left: i64 = root * 2 + 1
+            if left >= end_len then break end
+            if vm.fuel == 0 then
+                vm.err_kind = ERR_FUEL
+                return -1
+            end
+            vm.fuel -= 1
+            local swap_k: i64 = root
+            local c1: i32 = core.kval_lt(&arr[(lo + swap_k) as u64], &arr[(lo + left) as u64])
+            if c1 < 0 then return -2 end
+            if c1 == 1 then swap_k = left end
+            local right: i64 = left + 1
+            if right < end_len then
+                local c2: i32 = core.kval_lt(&arr[(lo + swap_k) as u64], &arr[(lo + right) as u64])
+                if c2 < 0 then return -2 end
+                if c2 == 1 then swap_k = right end
+            end
+            if swap_k == root then break end
+            local ri: u64 = (lo + root) as u64
+            local si: u64 = (lo + swap_k) as u64
+            local t2: u32 = arr[ri].tag; local a2: u32 = arr[ri].aux; local d2: u64 = arr[ri].data
+            arr[ri].tag = arr[si].tag; arr[ri].aux = arr[si].aux; arr[ri].data = arr[si].data
+            arr[si].tag = t2; arr[si].aux = a2; arr[si].data = d2
+            root = swap_k
+        end
+        end_len -= 1
+    end
+    return 0
+end
+
 function nat_table_sort(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local a0: *core.KVal = slot_ptr(vm, base)
@@ -1205,7 +1389,249 @@ function nat_table_sort(vm: *core.VmState, base: u32, nargs: u32): i64
     local tbl: *core.KTable = a0.data as *core.KTable
     local n: i64 = core.ktable_len(tbl)
     if n <= 1 then return 0 end
-    // Build max-heap
+
+    local has_cmp: bool = (nargs >= 2 and slot_ptr(vm, base + 1).tag ~= KVAL_NIL)
+    if (not has_cmp) and (n as u64) <= (tbl.arr_cap as u64) then
+        if vm.fuel < (n as u64) then
+            vm.fuel = 0
+            vm.err_kind = ERR_FUEL
+            return -1
+        end
+        vm.fuel -= (n as u64)
+
+        local arr: *core.KVal = tbl.arr
+        local all_int: bool = true
+        for i in 0 ..< (n as u64) do
+            if arr[i].tag ~= KVAL_INT then
+                all_int = false
+                break
+            end
+        end
+
+        local d: i64 = 0
+        local p2: i64 = 1
+        while p2 < n do
+            p2 = p2 << 1
+            d += 1
+        end
+        local max_depth: i64 = d * 2
+        local lo_stk: [64]i64
+        local hi_stk: [64]i64
+        local dep_stk: [64]i64
+        lo_stk[0] = 0
+        hi_stk[0] = n - 1
+        dep_stk[0] = max_depth
+        local sp: u64 = 1
+
+        if all_int then
+            // Fast Path A: Homogeneous KVAL_INT Iterative Introsort (.data only)
+            while sp > 0 do
+                sp -= 1
+                local lo: i64 = lo_stk[sp]
+                local hi: i64 = hi_stk[sp]
+                local depth: i64 = dep_stk[sp]
+                while hi - lo > 16 do
+                    if vm.fuel == 0 then
+                        vm.err_kind = ERR_FUEL
+                        return -1
+                    end
+                    vm.fuel -= 1
+                    if depth == 0 then
+                        if sort_int_heap(vm, arr, lo, hi) < 0 then return -1 end
+                        lo = hi
+                        break
+                    end
+                    depth -= 1
+                    // Median-of-3 pivot
+                    local mid: i64 = lo + ((hi - lo) >> 1)
+                    local vlo: i64 = arr[lo as u64].data as i64
+                    local vmid: i64 = arr[mid as u64].data as i64
+                    local vhi: i64 = arr[hi as u64].data as i64
+                    if vmid < vlo then
+                        arr[lo as u64].data = vmid as u64
+                        arr[mid as u64].data = vlo as u64
+                        local t: i64 = vlo; vlo = vmid; vmid = t
+                    end
+                    if vhi < vmid then
+                        arr[mid as u64].data = vhi as u64
+                        arr[hi as u64].data = vmid as u64
+                        local t: i64 = vmid; vmid = vhi; vhi = t
+                        if vmid < vlo then
+                            arr[lo as u64].data = vmid as u64
+                            arr[mid as u64].data = vlo as u64
+                            t = vlo; vlo = vmid; vmid = t
+                        end
+                    end
+                    local piv: i64 = vmid
+                    // Hoare partition
+                    local i: i64 = lo - 1
+                    local j: i64 = hi + 1
+                    while true do
+                        i += 1
+                        while (arr[i as u64].data as i64) < piv do
+                            i += 1
+                        end
+                        j -= 1
+                        while (arr[j as u64].data as i64) > piv do
+                            j -= 1
+                        end
+                        if i >= j then break end
+                        local tmp: u64 = arr[i as u64].data
+                        arr[i as u64].data = arr[j as u64].data
+                        arr[j as u64].data = tmp
+                    end
+                    // Push larger partition, iterate on smaller
+                    if (j - lo + 1) > (hi - j) then
+                        lo_stk[sp] = lo
+                        hi_stk[sp] = j
+                        dep_stk[sp] = depth
+                        sp += 1
+                        lo = j + 1
+                    else
+                        lo_stk[sp] = j + 1
+                        hi_stk[sp] = hi
+                        dep_stk[sp] = depth
+                        sp += 1
+                        hi = j
+                    end
+                end
+                // Insertion sort for small subarray (<= 16 elements)
+                local k: i64 = lo + 1
+                while k <= hi do
+                    local key: i64 = arr[k as u64].data as i64
+                    local m: i64 = k - 1
+                    while m >= lo do
+                        local mv: i64 = arr[m as u64].data as i64
+                        if mv <= key then break end
+                        arr[(m + 1) as u64].data = mv as u64
+                        m -= 1
+                    end
+                    arr[(m + 1) as u64].data = key as u64
+                    k += 1
+                end
+            end
+            return 0
+        else
+            // Fast Path B: Generic KVal Array Iterative Introsort
+            local piv: core.KVal
+            local key: core.KVal
+            while sp > 0 do
+                sp -= 1
+                local lo: i64 = lo_stk[sp]
+                local hi: i64 = hi_stk[sp]
+                local depth: i64 = dep_stk[sp]
+                while hi - lo > 16 do
+                    if vm.fuel == 0 then
+                        vm.err_kind = ERR_FUEL
+                        return -1
+                    end
+                    vm.fuel -= 1
+                    if depth == 0 then
+                        local rc: i32 = sort_kval_heap(vm, arr, lo, hi)
+                        if rc == -1 then return -1 end
+                        if rc == -2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                        lo = hi
+                        break
+                    end
+                    depth -= 1
+                    // Median-of-3 pivot
+                    local mid: i64 = lo + ((hi - lo) >> 1)
+                    local li: u64 = lo as u64
+                    local mi: u64 = mid as u64
+                    local hi_u: u64 = hi as u64
+                    local c1: i32 = core.kval_lt(&arr[mi], &arr[li])
+                    if c1 < 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                    if c1 == 1 then
+                        local tt: u32 = arr[li].tag; local ta: u32 = arr[li].aux; local td: u64 = arr[li].data
+                        arr[li].tag = arr[mi].tag; arr[li].aux = arr[mi].aux; arr[li].data = arr[mi].data
+                        arr[mi].tag = tt; arr[mi].aux = ta; arr[mi].data = td
+                    end
+                    local c2: i32 = core.kval_lt(&arr[hi_u], &arr[mi])
+                    if c2 < 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                    if c2 == 1 then
+                        local tt: u32 = arr[mi].tag; local ta: u32 = arr[mi].aux; local td: u64 = arr[mi].data
+                        arr[mi].tag = arr[hi_u].tag; arr[mi].aux = arr[hi_u].aux; arr[mi].data = arr[hi_u].data
+                        arr[hi_u].tag = tt; arr[hi_u].aux = ta; arr[hi_u].data = td
+                        local c3: i32 = core.kval_lt(&arr[mi], &arr[li])
+                        if c3 < 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                        if c3 == 1 then
+                            tt = arr[li].tag; ta = arr[li].aux; td = arr[li].data
+                            arr[li].tag = arr[mi].tag; arr[li].aux = arr[mi].aux; arr[li].data = arr[mi].data
+                            arr[mi].tag = tt; arr[mi].aux = ta; arr[mi].data = td
+                        end
+                    end
+                    piv.tag = arr[mi].tag
+                    piv.aux = arr[mi].aux
+                    piv.data = arr[mi].data
+                    // Hoare partition
+                    local i: i64 = lo - 1
+                    local j: i64 = hi + 1
+                    while true do
+                        while true do
+                            i += 1
+                            local cl: i32 = core.kval_lt(&arr[i as u64], &piv)
+                            if cl < 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                            if cl == 0 then break end
+                        end
+                        while true do
+                            j -= 1
+                            local cr: i32 = core.kval_lt(&piv, &arr[j as u64])
+                            if cr < 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                            if cr == 0 then break end
+                        end
+                        if i >= j then break end
+                        local iu: u64 = i as u64
+                        local ju: u64 = j as u64
+                        local tt: u32 = arr[iu].tag; local ta: u32 = arr[iu].aux; local td: u64 = arr[iu].data
+                        arr[iu].tag = arr[ju].tag; arr[iu].aux = arr[ju].aux; arr[iu].data = arr[ju].data
+                        arr[ju].tag = tt; arr[ju].aux = ta; arr[ju].data = td
+                    end
+                    // Push larger partition, iterate on smaller
+                    if (j - lo + 1) > (hi - j) then
+                        lo_stk[sp] = lo
+                        hi_stk[sp] = j
+                        dep_stk[sp] = depth
+                        sp += 1
+                        lo = j + 1
+                    else
+                        lo_stk[sp] = j + 1
+                        hi_stk[sp] = hi
+                        dep_stk[sp] = depth
+                        sp += 1
+                        hi = j
+                    end
+                end
+                // Insertion sort for small subarray (<= 16 elements)
+                local k: i64 = lo + 1
+                while k <= hi do
+                    local ku: u64 = k as u64
+                    key.tag = arr[ku].tag
+                    key.aux = arr[ku].aux
+                    key.data = arr[ku].data
+                    local m: i64 = k - 1
+                    while m >= lo do
+                        local cmp: i32 = core.kval_lt(&key, &arr[m as u64])
+                        if cmp < 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+                        if cmp == 0 then break end
+                        local mu: u64 = m as u64
+                        local m1: u64 = (m + 1) as u64
+                        arr[m1].tag = arr[mu].tag
+                        arr[m1].aux = arr[mu].aux
+                        arr[m1].data = arr[mu].data
+                        m -= 1
+                    end
+                    local dst_u: u64 = (m + 1) as u64
+                    arr[dst_u].tag = key.tag
+                    arr[dst_u].aux = key.aux
+                    arr[dst_u].data = key.data
+                    k += 1
+                end
+            end
+            return 0
+        end
+    end
+
+    // Fallback: Build max-heap via ktable_get_int/ktable_set_int
     local start: i64 = n >> 1
     while start >= 1 do
         local rc: i32 = sort_sift_down(vm, tbl, start, n)
@@ -1271,24 +1697,20 @@ function nat_string_byte(vm: *core.VmState, base: u32, nargs: u32): i64
 end
 
 function nat_string_char(vm: *core.VmState, base: u32, nargs: u32): i64
-    local res: *core.KStr = core.kstr_new(vm, nil, nargs as u64)
+    local res: *core.KStr = core.kstr_alloc_uninit(vm, nargs as u64)
     if (res as u64) == 0 then
         vm.err_kind = ERR_OOM
         return -1
     end
     local dst: *u8 = res.ptr as *u8
-    local h: u32 = 2166136261
     for i in 0 ..< (nargs as u64) do
         local v, ok = core.kval_to_i64(slot_ptr(vm, base + (i as u32)))
         if (not ok) or v < 0 or v > 255 then
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
-        local b: u8 = v as u8
-        dst[i] = b
-        h = h ^ (b as u32)
-        h = h * 16777619
+        dst[i] = v as u8
     end
-    res.hash = h
+    res.hash = core.kstr_hash(res.ptr, res.len)
     core.kval_set_str(slot_ptr(vm, base), res)
     return 1
 end
@@ -1320,7 +1742,7 @@ function nat_string_rep(vm: *core.VmState, base: u32, nargs: u32): i64
         return -1
     end
     local total: u64 = nu * slen + (nu - 1) * sep_len
-    local res: *core.KStr = core.kstr_new(vm, nil, total)
+    local res: *core.KStr = core.kstr_alloc_uninit(vm, total)
     if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
     local dst: *u8 = res.ptr as *u8
     local pos: u64 = 0
@@ -1336,12 +1758,7 @@ function nat_string_rep(vm: *core.VmState, base: u32, nargs: u32): i64
             pos += slen
         end
     end
-    local h: u32 = 2166136261
-    for i in 0 ..< total do
-        h = h ^ (dst[i] as u32)
-        h = h * 16777619
-    end
-    res.hash = h
+    res.hash = core.kstr_hash(res.ptr, res.len)
     core.kval_set_str(a0, res)
     return 1
 end
@@ -1352,17 +1769,14 @@ function nat_string_reverse(vm: *core.VmState, base: u32, nargs: u32): i64
     if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local s: *core.KStr = a0.data as *core.KStr
     local n: u64 = s.len as u64
-    local res: *core.KStr = core.kstr_new(vm, nil, n)
+    local res: *core.KStr = core.kstr_alloc_uninit(vm, n)
     if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    local src: *const u8 = s.ptr
     local dst: *u8 = res.ptr as *u8
-    local h: u32 = 2166136261
     for i in 0 ..< n do
-        local b: u8 = s.ptr[n - 1 - i]
-        dst[i] = b
-        h = h ^ (b as u32)
-        h = h * 16777619
+        dst[i] = src[n - 1 - i]
     end
-    res.hash = h
+    res.hash = core.kstr_hash(res.ptr, res.len)
     core.kval_set_str(a0, res)
     return 1
 end
@@ -1403,7 +1817,7 @@ function fmt_u64_dec(v: u64, buf: *u8): u64
     local x: u64 = v
     while x > 0 do
         local q: u64 = rt.rt_udiv_u64(x, 10)
-        local r: u64 = rt.rt_umod_u64(x, 10)
+        local r: u64 = x - q * 10
         tmp[n] = (48 + r) as u8
         n += 1
         x = q
@@ -1419,9 +1833,10 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
     local a0: *core.KVal = slot_ptr(vm, base)
     if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local fmt: *core.KStr = a0.data as *core.KStr
-    local cap: u64 = (fmt.len as u64) + 64
-    local buf: *u8 = core.heap_alloc_raw(vm, cap)
-    if (buf as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    local stack_buf: [256]u8
+    local buf: *u8 = (&stack_buf[0]) as *u8
+    local cap: u64 = 256
+    local is_heap: bool = false
     local out_len: u64 = 0
     local arg_i: u32 = 1
     local fi: u64 = 0
@@ -1433,11 +1848,18 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
             if out_len + 1 > cap then
                 local nc: u64 = cap * 2
                 local nb: *u8 = core.heap_alloc_raw(vm, nc)
-                if (nb as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
-                rt.rt_memcpy(nb, buf as *const u8, out_len)
-                core.heap_free_raw(vm, buf)
+                if (nb as u64) == 0 then
+                    if is_heap then core.heap_free_raw(vm, buf) end
+                    vm.err_kind = ERR_OOM
+                    return -1
+                end
+                if out_len > 0 then
+                    rt.rt_memcpy(nb, buf as *const u8, out_len)
+                end
+                if is_heap then core.heap_free_raw(vm, buf) end
                 buf = nb
                 cap = nc
+                is_heap = true
             end
             buf[out_len] = c
             out_len += 1
@@ -1446,18 +1868,25 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
         end
         fi += 1
         if fi >= flen then
-            core.heap_free_raw(vm, buf)
+            if is_heap then core.heap_free_raw(vm, buf) end
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
         if fmt.ptr[fi] == 37 then
             if out_len + 1 > cap then
                 local nc: u64 = cap * 2
                 local nb: *u8 = core.heap_alloc_raw(vm, nc)
-                if (nb as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
-                rt.rt_memcpy(nb, buf as *const u8, out_len)
-                core.heap_free_raw(vm, buf)
+                if (nb as u64) == 0 then
+                    if is_heap then core.heap_free_raw(vm, buf) end
+                    vm.err_kind = ERR_OOM
+                    return -1
+                end
+                if out_len > 0 then
+                    rt.rt_memcpy(nb, buf as *const u8, out_len)
+                end
+                if is_heap then core.heap_free_raw(vm, buf) end
                 buf = nb
                 cap = nc
+                is_heap = true
             end
             buf[out_len] = 37
             out_len += 1
@@ -1476,7 +1905,7 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
         while fi < flen and fmt.ptr[fi] >= 48 and fmt.ptr[fi] <= 57 do
             width = width * 10 + ((fmt.ptr[fi] - 48) as u64)
             if width > 65536 then
-                core.heap_free_raw(vm, buf)
+                if is_heap then core.heap_free_raw(vm, buf) end
                 return set_err_rt(vm, RT_STR_ERR_BADARG)
             end
             fi += 1
@@ -1489,7 +1918,7 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
             end
         end
         if fi >= flen or arg_i >= nargs then
-            core.heap_free_raw(vm, buf)
+            if is_heap then core.heap_free_raw(vm, buf) end
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
         local spec: u8 = fmt.ptr[fi]
@@ -1502,14 +1931,21 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
         local rooted_tmp: bool = false
         if spec == 115 then // 's'
             tmp_s = core.kval_tostring(vm, av)
-            if (tmp_s as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+            if (tmp_s as u64) == 0 then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                vm.err_kind = ERR_OOM
+                return -1
+            end
             core.gc_push_root(vm, tmp_s as *core.GCHdr)
             rooted_tmp = true
             piece_ptr = tmp_s.ptr
             piece_len = tmp_s.len as u64
         elseif spec == 100 or spec == 105 then // 'd', 'i'
             local iv, ok = core.kval_to_i64(av)
-            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if not ok then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                return set_err_rt(vm, RT_STR_ERR_BADARG)
+            end
             if iv < 0 then
                 num_buf[0] = 45
                 local mag: u64 = (0 - (iv as u64))
@@ -1520,33 +1956,49 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
             piece_ptr = (&num_buf[0]) as *const u8
         elseif spec == 117 then // 'u'
             local iv, ok = core.kval_to_i64(av)
-            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if not ok then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                return set_err_rt(vm, RT_STR_ERR_BADARG)
+            end
             piece_len = fmt_u64_dec(iv as u64, (&num_buf[0]) as *u8)
             piece_ptr = (&num_buf[0]) as *const u8
         elseif spec == 120 or spec == 88 then // 'x', 'X'
             local iv, ok = core.kval_to_i64(av)
-            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if not ok then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                return set_err_rt(vm, RT_STR_ERR_BADARG)
+            end
             piece_len = fmt_hex_u64(iv as u64, spec == 88, (&num_buf[0]) as *u8)
             piece_ptr = (&num_buf[0]) as *const u8
         elseif spec == 99 then // 'c'
             local iv, ok = core.kval_to_i64(av)
-            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if not ok then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                return set_err_rt(vm, RT_STR_ERR_BADARG)
+            end
             num_buf[0] = (iv & 0xFF) as u8
             piece_ptr = (&num_buf[0]) as *const u8
             piece_len = 1
         elseif spec == 102 or spec == 103 then // 'f', 'g'
             local fv, ok = core.kval_to_f64(av)
-            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if not ok then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                return set_err_rt(vm, RT_STR_ERR_BADARG)
+            end
             local fval: core.KVal
             core.kval_set_float(&fval, fv)
             tmp_s = core.kval_tostring(vm, &fval)
-            if (tmp_s as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+            if (tmp_s as u64) == 0 then
+                if is_heap then core.heap_free_raw(vm, buf) end
+                vm.err_kind = ERR_OOM
+                return -1
+            end
             core.gc_push_root(vm, tmp_s as *core.GCHdr)
             rooted_tmp = true
             piece_ptr = tmp_s.ptr
             piece_len = tmp_s.len as u64
         else
-            core.heap_free_raw(vm, buf)
+            if is_heap then core.heap_free_raw(vm, buf) end
             return set_err_rt(vm, RT_STR_ERR_BADARG)
         end
         local pad_n: u64 = 0
@@ -1558,14 +2010,17 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
             local nb: *u8 = core.heap_alloc_raw(vm, nc)
             if (nb as u64) == 0 then
                 if rooted_tmp then core.gc_pop_roots(vm, 1) end
-                core.heap_free_raw(vm, buf)
+                if is_heap then core.heap_free_raw(vm, buf) end
                 vm.err_kind = ERR_OOM
                 return -1
             end
-            rt.rt_memcpy(nb, buf as *const u8, out_len)
-            core.heap_free_raw(vm, buf)
+            if out_len > 0 then
+                rt.rt_memcpy(nb, buf as *const u8, out_len)
+            end
+            if is_heap then core.heap_free_raw(vm, buf) end
             buf = nb
             cap = nc
+            is_heap = true
         end
         local use_zero_pad: bool = zero_pad and (not left_align) and spec ~= 115 and spec ~= 99
         local pad_ch: u8 = 32
@@ -1578,8 +2033,15 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
                 out_len += 1
             end
             if piece_len > 1 then
-                rt.rt_memcpy(((buf as u64) + out_len) as *u8, ((piece_ptr as u64) + 1) as *const u8, piece_len - 1)
-                out_len += piece_len - 1
+                local copy_len: u64 = piece_len - 1
+                if copy_len <= 8 then
+                    for ci in 0 ..< copy_len do
+                        buf[out_len + ci] = piece_ptr[ci + 1]
+                    end
+                else
+                    rt.rt_memcpy(((buf as u64) + out_len) as *u8, ((piece_ptr as u64) + 1) as *const u8, copy_len)
+                end
+                out_len += copy_len
             end
         else
             if not left_align then
@@ -1589,7 +2051,13 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
                 end
             end
             if piece_len > 0 then
-                rt.rt_memcpy(((buf as u64) + out_len) as *u8, piece_ptr, piece_len)
+                if piece_len <= 8 then
+                    for ci in 0 ..< piece_len do
+                        buf[out_len + ci] = piece_ptr[ci]
+                    end
+                else
+                    rt.rt_memcpy(((buf as u64) + out_len) as *u8, piece_ptr, piece_len)
+                end
                 out_len += piece_len
             end
             if left_align then
@@ -1604,7 +2072,7 @@ function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
         end
     end
     local res: *core.KStr = core.kstr_new(vm, buf as *const u8, out_len)
-    core.heap_free_raw(vm, buf)
+    if is_heap then core.heap_free_raw(vm, buf) end
     if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
     core.kval_set_str(slot_ptr(vm, base), res)
     return 1
