@@ -14,22 +14,19 @@ $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)
 
 # Recompile Hydro (.hydro) sources to portable dual-arch Sapphire assembly (.asm)
-# Note: preserves `// hydro:` module interop headers (.hdr) for downstream Hydro modules.
+# Hydro `export struct/function` emits typed `// hydro:` interop headers automatically.
 hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/vm.asm
 
-kahlua/core.asm: src/core.hydro src/core.hdr kahlua/rt.asm | $(BUILD_DIR)
-	$(HYDRO) compile -t portable $< -o $(BUILD_DIR)/core.gen.asm
-	cat src/core.hdr $(BUILD_DIR)/core.gen.asm > $@
+kahlua/core.asm: src/core.hydro kahlua/rt.asm
+	$(HYDRO) compile -t portable $< -o $@
 
-kahlua/std.asm: src/std.hydro src/std.hdr kahlua/core.asm | $(BUILD_DIR)
-	$(HYDRO) compile -t portable $< -o $(BUILD_DIR)/std.gen.asm
-	cat src/std.hdr $(BUILD_DIR)/std.gen.asm > $@
+kahlua/std.asm: src/std.hydro kahlua/core.asm
+	$(HYDRO) compile -t portable $< -o $@
 
-kahlua/comp.asm: src/comp.hydro src/comp.hdr kahlua/core.asm | $(BUILD_DIR)
-	$(HYDRO) compile -t portable $< -o $(BUILD_DIR)/comp.gen.asm
-	cat src/comp.hdr $(BUILD_DIR)/comp.gen.asm > $@
+kahlua/comp.asm: src/comp.hydro kahlua/core.asm
+	$(HYDRO) compile -t portable $< -o $@
 
-kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm | $(BUILD_DIR)
+kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm
 	$(HYDRO) compile -t portable $< -o $@
 
 # Portable dual-arch Linux ELF64 CLI runners (sysv_x64 + aapcs64)

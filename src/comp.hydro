@@ -6,7 +6,7 @@
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 
-// ---- KVal Tags ----
+// ---- core.KVal Tags ----
 const KVAL_NIL:     u32 = 0
 const KVAL_BOOL:    u32 = 1
 const KVAL_INT:     u32 = 2
@@ -186,74 +186,6 @@ const LHS_GLOBAL: u32 = 3
 const LHS_INDEX:  u32 = 4
 
 // ---- Structs ----
-struct KVal
-    tag:  u32
-    aux:  u32
-    data: u64
-end
-
-struct GCHdr
-    next_gc: *GCHdr
-    kind:    u8
-    marked:  u8
-    flags:   u16
-    aux32:   u32
-end
-
-struct KProto
-    gc:         GCHdr
-    code:       *u32
-    consts:     *KVal
-    protos:     *u64
-    upval_info: *u32
-    code_len:   u32
-    code_cap:   u32
-    const_len:  u32
-    const_cap:  u32
-    proto_len:  u32
-    upval_len:  u32
-    num_params: u32
-    flags:      u32
-end
-const assert(sizeof(KProto) == 80)
-
-struct VmState
-    heap_base:        *u8
-    heap_size:        u64
-    free_list:        *u8
-    gc_all:           *u8
-    gc_used:          u64
-    gc_threshold:     u64
-    gc_paused:        u32
-    err_kind:         u32
-    stack:            *KVal
-    frames:           *u8
-    gc_roots:         *u64
-    env:              *u8
-    open_upvals:      *u8
-    out_buf:          *u8
-    out_cap:          u64
-    out_len:          u64
-    fuel:             u64
-    host_dispatch_fn: u64
-    stack_top:        u32
-    frame_count:      u32
-    gc_root_top:      u32
-    last_nret:        u32
-    err_val:          KVal
-    gc_count:         u64
-    comp_proto_root:  *KProto
-    pad0:             u64
-    pad1:             u64
-    pad2:             u64
-    pad3:             u64
-    pad4:             u64
-    pad5:             u64
-    pad6:             u64
-    pad7:             u64
-    pad8:             u64
-end
-const assert(sizeof(VmState) == 256)
 
 struct Tok
     kind:   u32
@@ -313,7 +245,7 @@ end
 const assert(sizeof(TypeAlias) == 12)
 
 struct FuncState
-    proto:            *KProto
+    proto:            *core.KProto
     upvals:           *UpvalDesc
     parent:           i32
     scope_depth:      u32
@@ -342,7 +274,7 @@ end
 const assert(sizeof(LhsTarget) == 16)
 
 struct Compiler
-    vm:              *VmState
+    vm:              *core.VmState
     src:             *const u8
     src_len:         u64
     pos:             u64
@@ -440,12 +372,12 @@ function comp_err_line(c: *Compiler, str_id: u32, line: u32)
         rt.rt_memcpy(((&buf[0] as u64) + n) as *u8, mptr, mlen)
         n += mlen
     end
-    local s: *u8 = core.kstr_new(c.vm as *u8, (&buf[0]) as *const u8, n)
+    local s: *core.KStr = core.kstr_new(c.vm, (&buf[0]) as *const u8, n)
     if (s as u64) == 0 then
-        s = core.kstr_new_rt(c.vm as *u8, str_id)
+        s = core.kstr_new_rt(c.vm, str_id)
     end
     if (s as u64) ~= 0 then
-        core.kval_set_str(ev, s)
+        core.kval_set_str(&c.vm.err_val, s)
     end
 end
 
@@ -469,18 +401,18 @@ end
 
 function emit_op(c: *Compiler, op: u32, a: u32, b: u32): u32
     local fs: *FuncState = cur_fs(c)
-    local p: *KProto = fs.proto
+    local p: *core.KProto = fs.proto
     if p.code_len >= p.code_cap then
         local nc: u32 = p.code_cap * 2
         if nc < 32 then nc = 32 end
-        local np: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 4)
+        local np: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 4)
         if (np as u64) == 0 then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return 0
         end
         if (p.code as u64) ~= 0 and p.code_len > 0 then
             rt.rt_memcpy(np, p.code as *const u8, (p.code_len as u64) * 4)
-            core.heap_free_raw(c.vm as *u8, p.code as *u8)
+            core.heap_free_raw(c.vm, p.code as *u8)
         end
         p.code = np as *u32
         p.code_cap = nc
@@ -497,7 +429,7 @@ end
 
 function patch_jmp_to(c: *Compiler, jmp_pc: u32, target_pc: u32)
     local fs: *FuncState = cur_fs(c)
-    local p: *KProto = fs.proto
+    local p: *core.KProto = fs.proto
     local delta: i32 = (target_pc as i32) - ((jmp_pc + 1) as i32)
     local old: u32 = p.code[jmp_pc as u64]
     p.code[jmp_pc as u64] = (old & 0xFFFF) | (((delta as u32) & 0xFFFF) << 16)
@@ -510,18 +442,18 @@ end
 
 function patch_b(c: *Compiler, pc: u32, new_b: u32)
     local fs: *FuncState = cur_fs(c)
-    local p: *KProto = fs.proto
+    local p: *core.KProto = fs.proto
     local old: u32 = p.code[pc as u64]
     p.code[pc as u64] = (old & 0xFFFF) | ((new_b & 0xFFFF) << 16)
 end
 
-function add_const(c: *Compiler, fs: *FuncState, v: *KVal): u32
-    local p: *KProto = fs.proto
+function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
+    local p: *core.KProto = fs.proto
     // Deduplicate identical constants
     for i in 0 ..< (p.const_len as u64) do
-        local existing: *KVal = ((p.consts as u64) + i * 16) as *KVal
+        local existing: *core.KVal = ((p.consts as u64) + i * 16) as *core.KVal
         if existing.tag == v.tag then
-            if core.kval_eq(existing as *u8, v as *u8) then
+            if core.kval_eq(existing, v) then
                 return i as u32
             end
         end
@@ -529,52 +461,52 @@ function add_const(c: *Compiler, fs: *FuncState, v: *KVal): u32
     if p.const_len >= p.const_cap then
         local nc: u32 = p.const_cap * 2
         if nc < 16 then nc = 16 end
-        local np: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 16)
+        local np: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 16)
         if (np as u64) == 0 then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return 0
         end
         if (p.consts as u64) ~= 0 and p.const_len > 0 then
             rt.rt_memcpy(np, p.consts as *const u8, (p.const_len as u64) * 16)
-            core.heap_free_raw(c.vm as *u8, p.consts as *u8)
+            core.heap_free_raw(c.vm, p.consts as *u8)
         end
-        p.consts = np as *KVal
+        p.consts = np as *core.KVal
         p.const_cap = nc
     end
     local idx: u32 = p.const_len
-    local dst: *KVal = ((p.consts as u64) + (idx as u64) * 16) as *KVal
-    core.kval_copy(dst as *u8, v as *u8)
+    local dst: *core.KVal = ((p.consts as u64) + (idx as u64) * 16) as *core.KVal
+    core.kval_copy(dst, v)
     p.const_len = idx + 1
     return idx
 end
 
 function add_str_const(c: *Compiler, fs: *FuncState, ptr: *const u8, len: u64): u32
-    local s: *u8 = core.kstr_new(c.vm as *u8, ptr, len)
+    local s: *core.KStr = core.kstr_new(c.vm, ptr, len)
     if (s as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return 0
     end
-    local v: KVal
-    core.kval_set_str((&v) as *u8, s)
+    local v: core.KVal
+    core.kval_set_str(&v, s)
     return add_const(c, fs, &v)
 end
 
-function add_child_proto(c: *Compiler, parent_fs: *FuncState, child: *KProto): u32
-    local p: *KProto = parent_fs.proto
+function add_child_proto(c: *Compiler, parent_fs: *FuncState, child: *core.KProto): u32
+    local p: *core.KProto = parent_fs.proto
     local old_n: u32 = p.proto_len
     if old_n >= parent_fs.proto_cap then
         local nc: u32 = parent_fs.proto_cap * 2
         if nc < 4 then nc = 4 end
-        local np: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 8)
+        local np: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 8)
         if (np as u64) == 0 then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return 0
         end
         if (p.protos as u64) ~= 0 and old_n > 0 then
             rt.rt_memcpy(np, p.protos as *const u8, (old_n as u64) * 8)
-            core.heap_free_raw(c.vm as *u8, p.protos as *u8)
+            core.heap_free_raw(c.vm, p.protos as *u8)
         elseif (p.protos as u64) ~= 0 then
-            core.heap_free_raw(c.vm as *u8, p.protos as *u8)
+            core.heap_free_raw(c.vm, p.protos as *u8)
         end
         p.protos = np as *u64
         parent_fs.proto_cap = nc
@@ -792,8 +724,8 @@ function lex_next(c: *Compiler, out: *Tok)
             end
         end
         out.len = (c.pos - start) as u32
-        local kv: KVal
-        if not core.kval_tonumber(((c.src as u64) + start) as *const u8, out.len as u64, 0, (&kv) as *u8) then
+        local kv: core.KVal
+        if not core.kval_tonumber(((c.src as u64) + start) as *const u8, out.len as u64, 0, &kv) then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return
         end
@@ -940,13 +872,13 @@ function decode_str_tok(c: *Compiler, tok: *Tok): u32
     // Decode escapes into c.str_buf
     if n + 1 > (c.str_cap as u64) then
         local nc: u64 = n + 64
-        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, nc)
+        local nb: *u8 = core.heap_alloc_raw(c.vm, nc)
         if (nb as u64) == 0 then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return 0
         end
         if (c.str_buf as u64) ~= 0 then
-            core.heap_free_raw(c.vm as *u8, c.str_buf)
+            core.heap_free_raw(c.vm, c.str_buf)
         end
         c.str_buf = nb
         c.str_cap = nc as u32
@@ -1020,16 +952,16 @@ function ensure_decls(c: *Compiler, need: u32): bool
     local nc: u32 = c.decls_cap * 2
     if nc < 64 then nc = 64 end
     while nc < need do nc = nc * 2 end
-    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(Decl) as u64))
+    local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(Decl) as u64))
     if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return false
     end
     if (c.decls as u64) ~= 0 and c.decls_len > 0 then
         rt.rt_memcpy(nb, c.decls as *const u8, (c.decls_len as u64) * (sizeof(Decl) as u64))
-        core.heap_free_raw(c.vm as *u8, c.decls as *u8)
+        core.heap_free_raw(c.vm, c.decls as *u8)
     elseif (c.decls as u64) ~= 0 then
-        core.heap_free_raw(c.vm as *u8, c.decls as *u8)
+        core.heap_free_raw(c.vm, c.decls as *u8)
     end
     c.decls = nb as *Decl
     c.decls_cap = nc
@@ -1043,16 +975,16 @@ function ensure_loops(c: *Compiler, need: u32): bool
     local nc: u32 = c.loops_cap * 2
     if nc < 16 then nc = 16 end
     while nc < need do nc = nc * 2 end
-    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(LoopInfo) as u64))
+    local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(LoopInfo) as u64))
     if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return false
     end
     if (c.loops as u64) ~= 0 and c.loops_len > 0 then
         rt.rt_memcpy(nb, c.loops as *const u8, (c.loops_len as u64) * (sizeof(LoopInfo) as u64))
-        core.heap_free_raw(c.vm as *u8, c.loops as *u8)
+        core.heap_free_raw(c.vm, c.loops as *u8)
     elseif (c.loops as u64) ~= 0 then
-        core.heap_free_raw(c.vm as *u8, c.loops as *u8)
+        core.heap_free_raw(c.vm, c.loops as *u8)
     end
     c.loops = nb as *LoopInfo
     c.loops_cap = nc
@@ -1066,16 +998,16 @@ function ensure_fs_upvals(c: *Compiler, fs: *FuncState, need: u32): bool
     local nc: u32 = fs.upvals_cap * 2
     if nc < 16 then nc = 16 end
     while nc < need do nc = nc * 2 end
-    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(UpvalDesc) as u64))
+    local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(UpvalDesc) as u64))
     if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return false
     end
     if (fs.upvals as u64) ~= 0 and fs.num_upvals > 0 then
         rt.rt_memcpy(nb, fs.upvals as *const u8, (fs.num_upvals as u64) * (sizeof(UpvalDesc) as u64))
-        core.heap_free_raw(c.vm as *u8, fs.upvals as *u8)
+        core.heap_free_raw(c.vm, fs.upvals as *u8)
     elseif (fs.upvals as u64) ~= 0 then
-        core.heap_free_raw(c.vm as *u8, fs.upvals as *u8)
+        core.heap_free_raw(c.vm, fs.upvals as *u8)
     end
     fs.upvals = nb as *UpvalDesc
     fs.upvals_cap = nc
@@ -1086,16 +1018,16 @@ function push_break_pc(c: *Compiler, pc: u32): bool
     if c.break_len >= c.break_cap then
         local nc: u32 = c.break_cap * 2
         if nc < 16 then nc = 16 end
-        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 4)
+        local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 4)
         if (nb as u64) == 0 then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return false
         end
         if (c.break_pcs as u64) ~= 0 and c.break_len > 0 then
             rt.rt_memcpy(nb, c.break_pcs as *const u8, (c.break_len as u64) * 4)
-            core.heap_free_raw(c.vm as *u8, c.break_pcs as *u8)
+            core.heap_free_raw(c.vm, c.break_pcs as *u8)
         elseif (c.break_pcs as u64) ~= 0 then
-            core.heap_free_raw(c.vm as *u8, c.break_pcs as *u8)
+            core.heap_free_raw(c.vm, c.break_pcs as *u8)
         end
         c.break_pcs = nb as *u32
         c.break_cap = nc
@@ -1109,16 +1041,16 @@ function push_if_jmp(c: *Compiler, pc: u32): bool
     if c.if_jmps_len >= c.if_jmps_cap then
         local nc: u32 = c.if_jmps_cap * 2
         if nc < 16 then nc = 16 end
-        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * 4)
+        local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 4)
         if (nb as u64) == 0 then
             comp_err(c, RT_STR_ERR_SYNTAX)
             return false
         end
         if (c.if_jmps as u64) ~= 0 and c.if_jmps_len > 0 then
             rt.rt_memcpy(nb, c.if_jmps as *const u8, (c.if_jmps_len as u64) * 4)
-            core.heap_free_raw(c.vm as *u8, c.if_jmps as *u8)
+            core.heap_free_raw(c.vm, c.if_jmps as *u8)
         elseif (c.if_jmps as u64) ~= 0 then
-            core.heap_free_raw(c.vm as *u8, c.if_jmps as *u8)
+            core.heap_free_raw(c.vm, c.if_jmps as *u8)
         end
         c.if_jmps = nb as *u32
         c.if_jmps_cap = nc
@@ -1136,16 +1068,16 @@ function push_var_item(c: *Compiler, ns: u32, nl: u32, is_const: u8, ty: u16): b
     if c.var_len >= c.var_cap then
         local nc: u32 = c.var_cap * 2
         if nc < 16 then nc = 16 end
-        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(VarItem) as u64))
+        local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(VarItem) as u64))
         if (nb as u64) == 0 then
             comp_err(c, RT_STR_ERR_OOM)
             return false
         end
         if (c.var_buf as u64) ~= 0 and c.var_len > 0 then
             rt.rt_memcpy(nb, c.var_buf as *const u8, (c.var_len as u64) * (sizeof(VarItem) as u64))
-            core.heap_free_raw(c.vm as *u8, c.var_buf as *u8)
+            core.heap_free_raw(c.vm, c.var_buf as *u8)
         elseif (c.var_buf as u64) ~= 0 then
-            core.heap_free_raw(c.vm as *u8, c.var_buf as *u8)
+            core.heap_free_raw(c.vm, c.var_buf as *u8)
         end
         c.var_buf = nb as *VarItem
         c.var_cap = nc
@@ -1179,16 +1111,16 @@ function add_type_alias(c: *Compiler, ns: u32, nl: u32, ty: u16)
     if c.type_aliases_len >= c.type_aliases_cap then
         local nc: u32 = c.type_aliases_cap * 2
         if nc < 16 then nc = 16 end
-        local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(TypeAlias) as u64))
+        local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(TypeAlias) as u64))
         if (nb as u64) == 0 then
             comp_err(c, RT_STR_ERR_OOM)
             return
         end
         if (c.type_aliases as u64) ~= 0 and c.type_aliases_len > 0 then
             rt.rt_memcpy(nb, c.type_aliases as *const u8, (c.type_aliases_len as u64) * (sizeof(TypeAlias) as u64))
-            core.heap_free_raw(c.vm as *u8, c.type_aliases as *u8)
+            core.heap_free_raw(c.vm, c.type_aliases as *u8)
         elseif (c.type_aliases as u64) ~= 0 then
-            core.heap_free_raw(c.vm as *u8, c.type_aliases as *u8)
+            core.heap_free_raw(c.vm, c.type_aliases as *u8)
         end
         c.type_aliases = nb as *TypeAlias
         c.type_aliases_cap = nc
@@ -1281,16 +1213,16 @@ function ensure_lhs(c: *Compiler, need: u32): bool
     local nc: u32 = c.lhs_cap * 2
     if nc < 16 then nc = 16 end
     while nc < need do nc = nc * 2 end
-    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(LhsTarget) as u64))
+    local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(LhsTarget) as u64))
     if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return false
     end
     if (c.lhs_buf as u64) ~= 0 and c.lhs_len > 0 then
         rt.rt_memcpy(nb, c.lhs_buf as *const u8, (c.lhs_len as u64) * (sizeof(LhsTarget) as u64))
-        core.heap_free_raw(c.vm as *u8, c.lhs_buf as *u8)
+        core.heap_free_raw(c.vm, c.lhs_buf as *u8)
     elseif (c.lhs_buf as u64) ~= 0 then
-        core.heap_free_raw(c.vm as *u8, c.lhs_buf as *u8)
+        core.heap_free_raw(c.vm, c.lhs_buf as *u8)
     end
     c.lhs_buf = nb as *LhsTarget
     c.lhs_cap = nc
@@ -1487,16 +1419,16 @@ function ensure_funcs(c: *Compiler, need: u32): bool
     local nc: u32 = c.funcs_cap * 2
     if nc < 16 then nc = 16 end
     while nc < need do nc = nc * 2 end
-    local nb: *u8 = core.heap_alloc_raw(c.vm as *u8, (nc as u64) * (sizeof(FuncState) as u64))
+    local nb: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * (sizeof(FuncState) as u64))
     if (nb as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return false
     end
     if (c.funcs as u64) ~= 0 and c.num_funcs > 0 then
         rt.rt_memcpy(nb, c.funcs as *const u8, (c.num_funcs as u64) * (sizeof(FuncState) as u64))
-        core.heap_free_raw(c.vm as *u8, c.funcs as *u8)
+        core.heap_free_raw(c.vm, c.funcs as *u8)
     elseif (c.funcs as u64) ~= 0 then
-        core.heap_free_raw(c.vm as *u8, c.funcs as *u8)
+        core.heap_free_raw(c.vm, c.funcs as *u8)
     end
     c.funcs = nb as *FuncState
     c.funcs_cap = nc
@@ -1507,7 +1439,7 @@ function open_func(c: *Compiler, parent: i32): i32
     if not ensure_funcs(c, (c.num_funcs + 1) as u32) then
         return -1
     end
-    local p: *KProto = core.kproto_new(c.vm as *u8) as *KProto
+    local p: *core.KProto = core.kproto_new(c.vm) as *core.KProto
     if (p as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return -1
@@ -1526,14 +1458,14 @@ function open_func(c: *Compiler, parent: i32): i32
     return idx
 end
 
-function close_func(c: *Compiler): *KProto
+function close_func(c: *Compiler): *core.KProto
     local fs: *FuncState = cur_fs(c)
-    local p: *KProto = fs.proto
+    local p: *core.KProto = fs.proto
     // Emit implicit `return` (0 values)
     emit_op(c, OP_RETURN, 0, 0)
     // Copy upval descriptors into p.upval_info
     if fs.num_upvals > 0 then
-        local ub: *u8 = core.heap_alloc_raw(c.vm as *u8, (fs.num_upvals as u64) * 4)
+        local ub: *u8 = core.heap_alloc_raw(c.vm, (fs.num_upvals as u64) * 4)
         if (ub as u64) == 0 then
             comp_err(c, RT_STR_ERR_OOM)
         else
@@ -1546,7 +1478,7 @@ function close_func(c: *Compiler): *KProto
         end
     end
     if (fs.upvals as u64) ~= 0 then
-        core.heap_free_raw(c.vm as *u8, fs.upvals as *u8)
+        core.heap_free_raw(c.vm, fs.upvals as *u8)
         fs.upvals = nil
         fs.upvals_cap = 0
     end
@@ -1567,7 +1499,7 @@ function parse_func_body(c: *Compiler, is_method: bool)
         return
     end
     local fs: *FuncState = get_fs(c, fidx)
-    local p: *KProto = fs.proto
+    local p: *core.KProto = fs.proto
 
     expect(c, TOK_LPAREN)
     local nparams: u32 = 0
@@ -1626,7 +1558,7 @@ function parse_func_body(c: *Compiler, is_method: bool)
     fs = get_fs(c, fidx)
     patch_b(c, top_pc, fs.max_locals)
 
-    local child_proto: *KProto = close_func(c)
+    local child_proto: *core.KProto = close_func(c)
     if parent_idx >= 0 then
         local pfs: *FuncState = get_fs(c, parent_idx)
         local pidx: u32 = add_child_proto(c, pfs, child_proto)
@@ -1768,16 +1700,16 @@ function parse_primary(c: *Compiler): bool
         c.last_expr_ty = TY_BOOL
         return false
     elseif k == TOK_INT then
-        local kv: KVal
-        core.kval_set_int((&kv) as *u8, c.cur.ival)
+        local kv: core.KVal
+        core.kval_set_int(&kv, c.cur.ival)
         advance(c)
         local ci: u32 = add_const(c, cur_fs(c), &kv)
         emit_op(c, OP_LOAD_K, 0, ci)
         c.last_expr_ty = TY_INT
         return false
     elseif k == TOK_FLOAT then
-        local kv: KVal
-        core.kval_set_float((&kv) as *u8, c.cur.fbits)
+        local kv: core.KVal
+        core.kval_set_float(&kv, c.cur.fbits)
         advance(c)
         local ci: u32 = add_const(c, cur_fs(c), &kv)
         emit_op(c, OP_LOAD_K, 0, ci)
@@ -2408,8 +2340,8 @@ function parse_for_stmt(c: *Compiler)
             advance(c)
             parse_expr(c)
         else
-            local kv: KVal
-            core.kval_set_int((&kv) as *u8, 1)
+            local kv: core.KVal
+            core.kval_set_int(&kv, 1)
             fs = cur_fs(c)
             local ci: u32 = add_const(c, fs, &kv)
             emit_op(c, OP_LOAD_K, 0, ci)
@@ -2820,7 +2752,7 @@ end
 
 // ---- Top-Level Compile Entrypoint ----
 
-function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
+export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64): *core.KProto
     local comp: Compiler
     rt.rt_memset((&comp) as *u8, 0, sizeof(Compiler) as u64)
     comp.vm = vm
@@ -2839,7 +2771,7 @@ function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
     lex_next(&comp, &comp.nxt)
 
     // Open chunk function (vararg, implicit `global *` at depth 0)
-    local res: *KProto = nil
+    local res: *core.KProto = nil
     local fidx: i32 = open_func(&comp, -1)
     if fidx >= 0 then
         local fs: *FuncState = get_fs(&comp, fidx)
@@ -2863,34 +2795,34 @@ function kahlua_compile(vm: *VmState, src: *const u8, src_len: u64): *KProto
         for i in 0 ..< (comp.num_funcs as u64) do
             local ufs: *FuncState = get_fs(&comp, i as i32)
             if (ufs.upvals as u64) ~= 0 then
-                core.heap_free_raw(vm as *u8, ufs.upvals as *u8)
+                core.heap_free_raw(vm, ufs.upvals as *u8)
             end
         end
-        core.heap_free_raw(vm as *u8, comp.funcs as *u8)
+        core.heap_free_raw(vm, comp.funcs as *u8)
     end
     if (comp.decls as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.decls as *u8)
+        core.heap_free_raw(vm, comp.decls as *u8)
     end
     if (comp.loops as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.loops as *u8)
+        core.heap_free_raw(vm, comp.loops as *u8)
     end
     if (comp.break_pcs as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.break_pcs as *u8)
+        core.heap_free_raw(vm, comp.break_pcs as *u8)
     end
     if (comp.if_jmps as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.if_jmps as *u8)
+        core.heap_free_raw(vm, comp.if_jmps as *u8)
     end
     if (comp.var_buf as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.var_buf as *u8)
+        core.heap_free_raw(vm, comp.var_buf as *u8)
     end
     if (comp.lhs_buf as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.lhs_buf as *u8)
+        core.heap_free_raw(vm, comp.lhs_buf as *u8)
     end
     if (comp.type_aliases as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.type_aliases as *u8)
+        core.heap_free_raw(vm, comp.type_aliases as *u8)
     end
     if (comp.str_buf as u64) ~= 0 then
-        core.heap_free_raw(vm as *u8, comp.str_buf)
+        core.heap_free_raw(vm, comp.str_buf)
     end
     vm.gc_paused = prev_gc
 

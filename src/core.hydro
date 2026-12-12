@@ -57,21 +57,21 @@ const F64_ONE:       u64 = 0x3FF0000000000000
 const F64_TEN:       u64 = 0x4024000000000000
 
 // ---- Core Structs (layout=c) ----
-struct KVal
+export struct KVal
     tag:  u32
     aux:  u32
     data: u64
 end
 const assert(sizeof(KVal) == 16)
 
-struct BlockHdr
+export struct BlockHdr
     size:      u32
     flags:     u32
     next_free: *BlockHdr
 end
 const assert(sizeof(BlockHdr) == 16)
 
-struct GCHdr
+export struct GCHdr
     next_gc: *GCHdr
     kind:    u8
     marked:  u8
@@ -80,7 +80,7 @@ struct GCHdr
 end
 const assert(sizeof(GCHdr) == 16)
 
-struct KStr
+export struct KStr
     gc:   GCHdr
     len:  u32
     hash: u32
@@ -88,13 +88,13 @@ struct KStr
 end
 const assert(sizeof(KStr) == 32)
 
-struct KTableEntry
+export struct KTableEntry
     key: KVal
     val: KVal
 end
 const assert(sizeof(KTableEntry) == 32)
 
-struct KTable
+export struct KTable
     gc:        GCHdr
     arr:       *KVal
     entries:   *KTableEntry
@@ -106,16 +106,16 @@ struct KTable
 end
 const assert(sizeof(KTable) == 56)
 
-struct KUpval
+export struct KUpval
     gc:        GCHdr
-    loc:       *KVal
+    stack_idx: u64
     next_open: *KUpval
     closed:    KVal
     gray_next: *GCHdr
 end
 const assert(sizeof(KUpval) == 56)
 
-struct KProto
+export struct KProto
     gc:         GCHdr
     code:       *u32
     consts:     *KVal
@@ -133,7 +133,7 @@ struct KProto
 end
 const assert(sizeof(KProto) == 88)
 
-struct KClosure
+export struct KClosure
     gc:        GCHdr
     proto:     *KProto
     upvals:    *u64
@@ -141,7 +141,7 @@ struct KClosure
 end
 const assert(sizeof(KClosure) == 40)
 
-struct CallFrame
+export struct CallFrame
     closure:    *KClosure
     vararg_tab: *KTable
     pc:         u32
@@ -154,7 +154,7 @@ struct CallFrame
 end
 const assert(sizeof(CallFrame) == 48)
 
-struct VmState
+export struct VmState
     heap_base:        *u8
     heap_size:        u64
     free_list:        *BlockHdr
@@ -198,61 +198,61 @@ region text
 
 // ---- Value Copy / Helpers ----
 
-function kval_copy(dst: *KVal, src: *KVal)
+export function kval_copy(dst: *KVal, src: *KVal)
     dst.tag = src.tag
     dst.aux = src.aux
     dst.data = src.data
 end
 
-function kval_set_nil(dst: *KVal)
+export function kval_set_nil(dst: *KVal)
     dst.tag = KVAL_NIL
     dst.aux = 0
     dst.data = 0
 end
 
-function kval_set_bool(dst: *KVal, b: u32)
+export function kval_set_bool(dst: *KVal, b: u32)
     dst.tag = KVAL_BOOL
     dst.aux = b
     dst.data = 0
 end
 
-function kval_set_int(dst: *KVal, v: i64)
+export function kval_set_int(dst: *KVal, v: i64)
     dst.tag = KVAL_INT
     dst.aux = 0
     dst.data = v as u64
 end
 
-function kval_set_float(dst: *KVal, bits: u64)
+export function kval_set_float(dst: *KVal, bits: u64)
     dst.tag = KVAL_FLOAT
     dst.aux = 0
     dst.data = bits
 end
 
-function kval_set_str(dst: *KVal, s: *KStr)
+export function kval_set_str(dst: *KVal, s: *KStr)
     dst.tag = KVAL_STR
     dst.aux = 0
     dst.data = s as u64
 end
 
-function kval_set_table(dst: *KVal, t: *KTable)
+export function kval_set_table(dst: *KVal, t: *KTable)
     dst.tag = KVAL_TABLE
     dst.aux = 0
     dst.data = t as u64
 end
 
-function kval_set_closure(dst: *KVal, c: *KClosure)
+export function kval_set_closure(dst: *KVal, c: *KClosure)
     dst.tag = KVAL_CLOSURE
     dst.aux = 0
     dst.data = c as u64
 end
 
-function kval_set_native(dst: *KVal, id: u32)
+export function kval_set_native(dst: *KVal, id: u32)
     dst.tag = KVAL_NATIVE
     dst.aux = id
     dst.data = 0
 end
 
-function kval_truthy(v: *KVal): bool
+export function kval_truthy(v: *KVal): bool
     if v.tag == KVAL_NIL then
         return false
     end
@@ -262,19 +262,19 @@ function kval_truthy(v: *KVal): bool
     return true
 end
 
-function f64_is_nan(bits: u64): bool
+export function f64_is_nan(bits: u64): bool
     local exp: u64 = bits & F64_EXP_MASK
     local frac: u64 = bits & F64_FRAC_MASK
     return (exp == F64_EXP_MASK) and (frac ~= 0)
 end
 
-function f64_is_inf(bits: u64): bool
+export function f64_is_inf(bits: u64): bool
     local exp: u64 = bits & F64_EXP_MASK
     local frac: u64 = bits & F64_FRAC_MASK
     return (exp == F64_EXP_MASK) and (frac == 0)
 end
 
-function kval_to_f64(v: *KVal): (u64, bool)
+export function kval_to_f64(v: *KVal): (u64, bool)
     if v.tag == KVAL_FLOAT then
         return v.data, true
     elseif v.tag == KVAL_INT then
@@ -283,7 +283,7 @@ function kval_to_f64(v: *KVal): (u64, bool)
     return 0, false
 end
 
-function kval_to_i64(v: *KVal): (i64, bool)
+export function kval_to_i64(v: *KVal): (i64, bool)
     if v.tag == KVAL_INT then
         return v.data as i64, true
     elseif v.tag == KVAL_FLOAT then
@@ -306,7 +306,7 @@ end
 
 // ---- Output Buffer Helpers ----
 
-function vm_out_byte(vm: *VmState, b: u8)
+export function vm_out_byte(vm: *VmState, b: u8)
     if (vm.out_buf as u64) == 0 then
         return
     end
@@ -316,7 +316,7 @@ function vm_out_byte(vm: *VmState, b: u8)
     end
 end
 
-function vm_out_bytes(vm: *VmState, ptr: *const u8, len: u64)
+export function vm_out_bytes(vm: *VmState, ptr: *const u8, len: u64)
     if (vm.out_buf as u64) == 0 or len == 0 or vm.out_len >= vm.out_cap then
         return
     end
@@ -334,7 +334,7 @@ end
 
 // ---- Coalescing Free-List Heap Allocator & Mark-Sweep GC ----
 
-function heap_free_raw(vm: *VmState, ptr: *u8)
+export function heap_free_raw(vm: *VmState, ptr: *u8)
     if (ptr as u64) == 0 then
         return
     end
@@ -423,7 +423,7 @@ function heap_try_alloc(vm: *VmState, need: u64): *u8
     return nil
 end
 
-function gc_push_root(vm: *VmState, obj: *GCHdr)
+export function gc_push_root(vm: *VmState, obj: *GCHdr)
     if (obj as u64) == 0 then
         return
     end
@@ -462,7 +462,7 @@ function gc_push_val_root(vm: *VmState, v: *KVal): u32
     return 0
 end
 
-function gc_pop_roots(vm: *VmState, n: u32)
+export function gc_pop_roots(vm: *VmState, n: u32)
     if vm.gc_root_top >= n then
         vm.gc_root_top -= n
     else
@@ -577,7 +577,7 @@ function gc_drain_gray(vm: *VmState)
     end
 end
 
-function gc_collect(vm: *VmState)
+export function gc_collect(vm: *VmState)
     if vm.gc_paused ~= 0 then
         return
     end
@@ -674,7 +674,7 @@ function gc_collect(vm: *VmState)
     vm.gc_paused = 0
 end
 
-function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
+export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if bytes == 0 then
         return nil
     end
@@ -734,7 +734,7 @@ function kstr_hash(ptr: *const u8, len: u32): u32
     return h
 end
 
-function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
+export function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
     local total: u64 = 32 + len + 1
     local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, total, 32)
     if (h as u64) == 0 then
@@ -756,7 +756,7 @@ function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
     return s
 end
 
-function kstr_new_ext(vm: *VmState, ptr: *const u8, len: u64): *KStr
+export function kstr_new_ext(vm: *VmState, ptr: *const u8, len: u64): *KStr
     if (ptr as u64) == 0 and len > 0 then
         return nil
     end
@@ -772,13 +772,13 @@ function kstr_new_ext(vm: *VmState, ptr: *const u8, len: u64): *KStr
     return s
 end
 
-function kstr_new_rt(vm: *VmState, str_id: u32): *KStr
+export function kstr_new_rt(vm: *VmState, str_id: u32): *KStr
     local p: *const u8 = rt.rt_str_ptr(str_id)
     local l: u64 = rt.rt_str_len(str_id)
     return kstr_new_ext(vm, p, l)
 end
 
-function kstr_eq(a: *KStr, b: *KStr): bool
+export function kstr_eq(a: *KStr, b: *KStr): bool
     if (a as u64) == (b as u64) then
         return true
     end
@@ -791,7 +791,7 @@ function kstr_eq(a: *KStr, b: *KStr): bool
     return rt.rt_memcmp(a.ptr, b.ptr, a.len as u64) == 0
 end
 
-function kstr_cmp(a: *KStr, b: *KStr): i64
+export function kstr_cmp(a: *KStr, b: *KStr): i64
     local minl: u32 = a.len
     if b.len < minl then
         minl = b.len
@@ -810,7 +810,7 @@ function kstr_cmp(a: *KStr, b: *KStr): i64
     return 0
 end
 
-function kstr_concat(vm: *VmState, a: *KStr, b: *KStr): *KStr
+export function kstr_concat(vm: *VmState, a: *KStr, b: *KStr): *KStr
     gc_push_root(vm, a as *GCHdr)
     gc_push_root(vm, b as *GCHdr)
     local alen: u64 = a.len as u64
@@ -838,7 +838,7 @@ end
 
 // ---- Value Equality & Ordering ----
 
-function kval_eq(a: *KVal, b: *KVal): bool
+export function kval_eq(a: *KVal, b: *KVal): bool
     local ta: u32 = a.tag
     local tb: u32 = b.tag
     if ta == tb then
@@ -869,7 +869,7 @@ function kval_eq(a: *KVal, b: *KVal): bool
     return false
 end
 
-function kval_lt(a: *KVal, b: *KVal): i32
+export function kval_lt(a: *KVal, b: *KVal): i32
     local ta: u32 = a.tag
     local tb: u32 = b.tag
     if ta == KVAL_INT and tb == KVAL_INT then
@@ -893,7 +893,7 @@ function kval_lt(a: *KVal, b: *KVal): i32
     return -1
 end
 
-function kval_le(a: *KVal, b: *KVal): i32
+export function kval_le(a: *KVal, b: *KVal): i32
     local ta: u32 = a.tag
     local tb: u32 = b.tag
     if ta == KVAL_INT and tb == KVAL_INT then
@@ -959,7 +959,7 @@ function next_pow2(n: u32): u32
     return p
 end
 
-function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
+export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
     local h: *GCHdr = gc_alloc_obj(vm, GC_TABLE, sizeof(KTable) as u64)
     if (h as u64) == 0 then
         return nil
@@ -993,7 +993,7 @@ function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
     return t
 end
 
-function ktable_get(t: *KTable, key: *KVal, out: *KVal)
+export function ktable_get(t: *KTable, key: *KVal, out: *KVal)
     if key.tag == KVAL_NIL then
         kval_set_nil(out)
         return
@@ -1123,7 +1123,7 @@ function ktable_grow_arr(vm: *VmState, t: *KTable, min_cap: u32): i32
     return 0
 end
 
-function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i32
+export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i32
     if key.tag == KVAL_NIL then
         return -1
     end
@@ -1236,31 +1236,31 @@ function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i32
     return -2
 end
 
-function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)
+export function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)
     local k: KVal
     kval_set_str(&k, s)
     ktable_get(t, &k, out)
 end
 
-function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): i32
+export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): i32
     local k: KVal
     kval_set_str(&k, s)
     return ktable_set(vm, t, &k, val)
 end
 
-function ktable_get_int(t: *KTable, idx: i64, out: *KVal)
+export function ktable_get_int(t: *KTable, idx: i64, out: *KVal)
     local k: KVal
     kval_set_int(&k, idx)
     ktable_get(t, &k, out)
 end
 
-function ktable_set_int(vm: *VmState, t: *KTable, idx: i64, val: *KVal): i32
+export function ktable_set_int(vm: *VmState, t: *KTable, idx: i64, val: *KVal): i32
     local k: KVal
     kval_set_int(&k, idx)
     return ktable_set(vm, t, &k, val)
 end
 
-function ktable_len(t: *KTable): i64
+export function ktable_len(t: *KTable): i64
     // O(log N) binary search for border i where t[i] ~= nil and t[i+1] == nil
     local j: u64 = t.arr_cap as u64
     if j > 0 then
@@ -1311,7 +1311,7 @@ function ktable_len(t: *KTable): i64
     return lo as i64
 end
 
-function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal): i32
+export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal): i32
     local start_arr: u32 = 0
     local start_hash: u32 = 0
     local in_hash: bool = false
@@ -1486,7 +1486,7 @@ function fmt_f64(bits: u64, buf: *u8): u64
     return pos
 end
 
-function kval_tostring(vm: *VmState, v: *KVal): *KStr
+export function kval_tostring(vm: *VmState, v: *KVal): *KStr
     local tag: u32 = v.tag
     if tag == KVAL_STR then
         return v.data as *KStr
@@ -1529,7 +1529,7 @@ function is_space(c: u8): bool
     return c == 32 or c == 9 or c == 10 or c == 13 or c == 11 or c == 12
 end
 
-function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): bool
+export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): bool
     local i: u64 = 0
     while i < len and is_space(ptr[i]) do
         i += 1
@@ -1686,12 +1686,12 @@ end
 
 // ---- Proto, Closure, Upval Constructors ----
 
-function kproto_new(vm: *VmState): *KProto
+export function kproto_new(vm: *VmState): *KProto
     local h: *GCHdr = gc_alloc_obj(vm, GC_PROTO, sizeof(KProto) as u64)
     return h as *KProto
 end
 
-function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
+export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     gc_push_root(vm, proto as *GCHdr)
     local h: *GCHdr = gc_alloc_obj(vm, GC_CLOSURE, sizeof(KClosure) as u64)
     if (h as u64) == 0 then
@@ -1716,19 +1716,19 @@ function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     return cl
 end
 
-function kupval_new(vm: *VmState, loc: *KVal): *KUpval
+export function kupval_new(vm: *VmState, stack_idx: u64): *KUpval
     local h: *GCHdr = gc_alloc_obj(vm, GC_UPVAL, sizeof(KUpval) as u64)
     if (h as u64) == 0 then
         return nil
     end
     local uv: *KUpval = h as *KUpval
-    uv.loc = loc
+    uv.stack_idx = stack_idx
     return uv
 end
 
 // ---- VM Core Initialization ----
 
-function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
+export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
     rt.rt_memset(vm as *u8, 0, 256)
     // Align heap_ptr up to 16 bytes
     local base_addr: u64 = ((heap_ptr as u64) + 15) & (~(15 as u64))
