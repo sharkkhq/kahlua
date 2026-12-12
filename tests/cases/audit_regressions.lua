@@ -1,0 +1,136 @@
+-- expect: ok-jit-rec
+-- expect: ok-jit-uninit
+-- expect: ok-pairs-del
+-- expect: ok-num-float
+-- expect: ok-std
+-- expect: ok-for-limit
+
+-- 1. JIT Bug J1: OSR deopt inside nested native self-recursion (native_depth > 0)
+local function rec_deopt_tbl(n)
+    if n == 0 then
+        local t = { v = 1 } -- OP_NEW_TABLE deopts at native_depth > 0
+        return t.v
+    end
+    return rec_deopt_tbl(n - 1) + 1
+end
+for i = 1, 6 do
+    assert(rec_deopt_tbl(1) == 2)
+end
+assert(rec_deopt_tbl(10) == 11)
+
+local function rec_deopt_type(n)
+    if n == 0 then
+        return 1.5 -- float forces OP_ADD guard deopt during unwind
+    end
+    return rec_deopt_type(n - 1) + 1
+end
+for i = 1, 6 do
+    assert(rec_deopt_type(1) == 2.5)
+end
+assert(rec_deopt_type(8) == 9.5)
+print("ok-jit-rec")
+
+-- 2. JIT Bug J2: uninitialized locals across native self-tailcall & self-call
+local function tail_uninit(n)
+    local x
+    if n == 2 then
+        x = 42
+    end
+    if n == 1 then
+        return x
+    end
+    return tail_uninit(n - 1)
+end
+for i = 1, 6 do
+    assert(tail_uninit(1) == nil)
+end
+assert(tail_uninit(2) == nil)
+
+local function rec_uninit(n, flag)
+    local y
+    if flag == 1 then
+        y = 777
+    end
+    if n == 0 then
+        return y
+    end
+    local a = rec_uninit(n - 1, 1)
+    local b = rec_uninit(n - 1, 0)
+    if a == 777 and b == nil then
+        return y
+    end
+    return -1
+end
+for i = 1, 6 do
+    assert(rec_uninit(0, 0) == nil)
+end
+assert(rec_uninit(1, 0) == nil)
+assert(rec_uninit(1, 1) == 777)
+print("ok-jit-uninit")
+
+-- 3. Core: delete during pairs(t) traversal (array + hash + GC pressure)
+local dt = { 10, 20, 30, a = 1, b = 2, c = 3, d = 4 }
+local seen = 0
+for k, v in pairs(dt) do
+    seen = seen + 1
+    dt[k] = nil
+    local junk = { x = seen, s = "tmp_" .. tostring(seen) }
+end
+assert(seen == 7)
+local rem = 0
+for k, v in pairs(dt) do
+    rem = rem + 1
+end
+assert(rem == 0)
+dt.a = 99
+assert(dt.a == 99)
+print("ok-pairs-del")
+
+-- 4. Core + Comp: fmt_f64 |x|>=2^63, tonumber huge exp & overflow, int/float <, -0.0
+local big_s = tostring(1e20)
+assert(tonumber(big_s) == 1e20)
+assert(tonumber("1e999999999") == math.huge)
+assert(tonumber("-1e999999999") == -math.huge)
+assert(tonumber("1e-999999999") == 0.0)
+assert(tonumber("9223372036854775808") == 9223372036854775808.0)
+assert(math.type(tonumber("9223372036854775808")) == "float")
+assert(math.maxinteger < 9223372036854775808.0)
+assert(math.maxinteger <= 9223372036854775808.0)
+assert(not (9223372036854775808.0 < math.maxinteger))
+local pos0 = 0.0
+local neg0 = -0.0
+assert(1.0 / pos0 == math.huge)
+assert(1.0 / neg0 == -math.huge)
+assert(1.0 / ((-0.0) // 1.0) == -math.huge)
+print("ok-num-float")
+
+-- 5. Stdlib: negative zero-padding, huge format width, fmod edge cases, floor(2^63), unpack wrap
+assert(string.format("%05d", -42) == "-0042")
+assert(string.format("%05s", "hi") == "   hi")
+local ok_fmt = pcall(string.format, "%10000000000000000000d", 1)
+assert(not ok_fmt)
+assert(math.fmod(math.mininteger, -1) == 0)
+assert(math.fmod(5.0, math.huge) == 5.0)
+assert(math.type(math.floor(9223372036854775808.0)) == "float")
+local ok_unp = pcall(table.unpack, { 1, 2 }, math.mininteger, math.maxinteger - 2)
+assert(not ok_unp)
+print("ok-std")
+
+-- 6. VM OP_FOR_PREP cross-arch float limits (math.huge, -math.huge, NaN)
+local c1 = 0
+for i = 1, math.huge do
+    c1 = c1 + 1
+    if c1 == 3 then break end
+end
+assert(c1 == 3)
+local c2 = 0
+for i = 1, -math.huge do
+    c2 = c2 + 1
+end
+assert(c2 == 0)
+local c3 = 0
+for i = -5, 0.0 / 0.0 do
+    c3 = c3 + 1
+end
+assert(c3 == 0)
+print("ok-for-limit")

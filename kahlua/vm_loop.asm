@@ -714,10 +714,6 @@ vm_run_fast:
 
         // ---- OP_FOR_LOOP_I1 (quickened step==1 integer loop!) ----
         .op_for_loop_i1:
-            if s_fuel == 0 then
-                goto .fuel_zero
-            end
-            s_fuel -= 1
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
                 goto .slow
@@ -737,6 +733,10 @@ vm_run_fast:
                 mem8[s_pc - 4] = t1         // de-quicken back to OP_FOR_LOOP
                 goto .slow
             end
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
             a2 = mem64[a1 + 8]              // iv
             a3 = mem64[a1 + 24]             // lv
             if a2 >=s a3 then
@@ -756,10 +756,6 @@ vm_run_fast:
 
         // ---- OP_FOR_LOOP (KVAL_INT & no open_upvals fast path + self-quickening to I1!) ----
         .op_for_loop:
-            if s_fuel == 0 then
-                goto .fuel_zero
-            end
-            s_fuel -= 1
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
                 goto .slow
@@ -773,6 +769,10 @@ vm_run_fast:
             if t0 ~= KVAL_INT then
                 goto .slow
             end
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
             a2 = mem64[a1 + 8]              // iv
             a3 = mem64[a1 + 24]             // lv (lim_v.data)
             a4 = mem64[a1 + 40]             // sv (step_v.data)
@@ -845,10 +845,6 @@ vm_run_fast:
 
         // ---- OP_CALL (non-vararg Lua closure fast path!) ----
         .op_call:
-            if s_fuel == 0 then
-                goto .fuel_zero
-            end
-            s_fuel -= 1
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF                      // B
@@ -891,6 +887,10 @@ vm_run_fast:
             if a1 >u t1 then
                 goto .slow
             end
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
 
             // Save caller fr.pc = (s_pc - code_base) >> 2
             t1 = mem64[stack + frame.code_base]
@@ -1009,8 +1009,14 @@ vm_run_fast:
                 mem32[s_vm + 136] = a2      // vm.stack_top
                 goto .reload_frame
             end
-            if r0 <s 0 then
+            t0 = -1
+            if r0 == t0 then
                 goto .fuel_zero
+            end
+            t0 = -2
+            if r0 == t0 then
+                // JIT already materialized CallFrames & updated fr.pc / vm.frame_count / vm.stack_top
+                goto .reload_frame
             end
             // OSR deopt at bytecode PC (r0 - 1)
             r0 -= 1
@@ -1019,10 +1025,6 @@ vm_run_fast:
 
         // ---- OP_TAILCALL (non-vararg Lua closure fast path!) ----
         .op_tailcall:
-            if s_fuel == 0 then
-                goto .fuel_zero
-            end
-            s_fuel -= 1
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
                 // If current frame's proto has no child protos (proto_len == 0), it cannot have open upvals in its own frame!
@@ -1065,6 +1067,10 @@ vm_run_fast:
             if t1 >u a1 then
                 goto .slow
             end
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
 
             // Copy nargs args from (a3 + 16) down to s_base
             a3 += 16                        // src = &R(A+1)

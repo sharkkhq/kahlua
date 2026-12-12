@@ -441,13 +441,27 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
         end
         core.gc_push_root(vm, vtab as *core.GCHdr)
         for i in 0 ..< (extra as u64) do
-            core.ktable_set_int(vm, vtab, (i as i64) + 1, slot(vm, base + nparams + (i as u32)))
+            if core.ktable_set_int(vm, vtab, (i as i64) + 1, slot(vm, base + nparams + (i as u32))) < 0 then
+                core.gc_pop_roots(vm, 1)
+                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                return false
+            end
         end
         local nk: *core.KStr = core.kstr_new_rt(vm, RT_STR_N)
+        if (nk as u64) == 0 then
+            core.gc_pop_roots(vm, 1)
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return false
+        end
+        core.gc_push_root(vm, nk as *core.GCHdr)
         local nv: core.KVal
         core.kval_set_int(&nv, extra as i64)
-        core.ktable_set_str(vm, vtab, nk, &nv)
-        core.gc_pop_roots(vm, 1)
+        local rc: i32 = core.ktable_set_str(vm, vtab, nk, &nv)
+        core.gc_pop_roots(vm, 2)
+        if rc < 0 then
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return false
+        end
     end
 
     // Pad missing fixed params with nil
@@ -849,14 +863,26 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
             if not vm_handle_error(vm) then return -1 end
         else
             local sl: *core.KStr = core.kval_tostring(vm, lhs)
+            if (sl as u64) == 0 then
+                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                if not vm_handle_error(vm) then return -1 end
+                return 0
+            end
             core.gc_push_root(vm, sl as *core.GCHdr)
             local sr: *core.KStr = core.kval_tostring(vm, slot(vm, base + cc))
+            if (sr as u64) == 0 then
+                core.gc_pop_roots(vm, 1)
+                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                if not vm_handle_error(vm) then return -1 end
+                return 0
+            end
             core.gc_push_root(vm, sr as *core.GCHdr)
             local cat: *core.KStr = core.kstr_concat(vm, sl, sr)
             core.gc_pop_roots(vm, 2)
             if (cat as u64) == 0 then
                 vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
-                return -1
+                if not vm_handle_error(vm) then return -1 end
+                return 0
             end
             core.kval_set_str(slot(vm, base + a), cat)
         end
@@ -1041,6 +1067,11 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         local n: i64 = 0
         if (fr.vararg_tab as u64) ~= 0 then
             local nk: *core.KStr = core.kstr_new_rt(vm, RT_STR_N)
+            if (nk as u64) == 0 then
+                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                if not vm_handle_error(vm) then return -1 end
+                return 0
+            end
             local nv: core.KVal
             core.ktable_get_str(fr.vararg_tab, nk, &nv)
             local ni, ok = core.kval_to_i64(&nv)
@@ -1098,8 +1129,35 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
                     if not vm_handle_error(vm) then return -1 end
                     return 0
                 end
-                if sv > 0 then lv = rt.rt_f64_to_i64(rt.rt_f64_floor(lf))
-                else lv = rt.rt_f64_to_i64(rt.rt_f64_ceil(lf)) end
+                if core.f64_is_nan(lf) then
+                    fr.pc = ((fr.pc as i32) + sbx) as u32
+                    return 0
+                end
+                local exp: u64 = (lf >> 52) & 0x7FF
+                local is_neg: bool = (lf >> 63) ~= 0
+                if exp >= 1086 then
+                    // kval_to_i64 already handled exact -2^63 (0xC3E0000000000000).
+                    // So is_neg => lf < -2^63 strictly, not is_neg => lf >= +2^63 strictly.
+                    if is_neg then
+                        if sv > 0 then
+                            fr.pc = ((fr.pc as i32) + sbx) as u32
+                            return 0
+                        end
+                        lv = (-9223372036854775807 - 1)
+                    else
+                        if sv < 0 then
+                            fr.pc = ((fr.pc as i32) + sbx) as u32
+                            return 0
+                        end
+                        lv = 9223372036854775807
+                    end
+                else
+                    if sv > 0 then
+                        lv = rt.rt_f64_to_i64(rt.rt_f64_floor(lf))
+                    else
+                        lv = rt.rt_f64_to_i64(rt.rt_f64_ceil(lf))
+                    end
+                end
             end
             lim_v.tag = KVAL_INT; lim_v.aux = 0; lim_v.data = lv as u64
             if (sv > 0 and iv > lv) or (sv < 0 and iv < lv) then
@@ -1366,15 +1424,22 @@ export function kahlua_vm_new_ext_str(vm: *core.VmState, ptr: *const u8, len: u6
 end
 
 export function kahlua_vm_set_global_str(vm: *core.VmState, name_ptr: *const u8, name_len: u64, kstr_ptr: *u8): i32
+    local pushed: u32 = 0
+    if (kstr_ptr as u64) ~= 0 then
+        core.gc_push_root(vm, kstr_ptr as *core.GCHdr)
+        pushed = 1
+    end
     local ns: *core.KStr = core.kstr_new(vm, name_ptr, name_len)
     if (ns as u64) == 0 then
+        if pushed ~= 0 then core.gc_pop_roots(vm, 1) end
         return -1
     end
     core.gc_push_root(vm, ns as *core.GCHdr)
+    pushed += 1
     local v: core.KVal
     core.kval_set_str(&v, kstr_ptr as *core.KStr)
     local rc: i32 = core.ktable_set_str(vm, vm.env, ns, &v)
-    core.gc_pop_roots(vm, 1)
+    core.gc_pop_roots(vm, pushed)
     return rc
 end
 

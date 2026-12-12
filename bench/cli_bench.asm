@@ -15,6 +15,7 @@ EVAL_FUEL  = 50000000   // 50M instructions
 
 SYS_MMAP     = 9
 SYS_MPROTECT = 10
+SYS_MUNMAP   = 11
 PROT_RW      = 3        // PROT_READ | PROT_WRITE
 PROT_RX      = 5        // PROT_READ | PROT_EXEC
 MAP_PRIV_AN  = 0x22     // MAP_PRIVATE | MAP_ANONYMOUS
@@ -56,6 +57,19 @@ linux_jit_seal:
     mov rax, rdi
     ret
 
+//   linux_jit_free(rdi=ptr, rsi=size) -> rax=0
+align 16
+linux_jit_free:
+    test rdi, rdi
+    jz .done
+    test rsi, rsi
+    jz .done
+    mov eax, SYS_MUNMAP
+    syscall
+.done:
+    xor eax, eax
+    ret
+
 align 16
 _start:
     do
@@ -94,7 +108,7 @@ _start:
         addr @a0, cli_vm
         addr @a1, linux_jit_alloc
         addr @a2, linux_jit_seal
-        a3 = 0
+        addr @a3, linux_jit_free
         invoke kahlua.kahlua_set_jit_hooks
 
         // Evaluate script
