@@ -35,64 +35,66 @@ const RT_STR_ERR_TYPE:            u32 = 63
 const PROTO_VARARG:       u32 = 1
 const PROTO_NAMED_VARARG: u32 = 2
 
-// ---- Bytecode Opcodes ----
-const OP_NOP:            u32 = 0
-const OP_LOAD_NIL:       u32 = 1
-const OP_LOAD_TRUE:      u32 = 2
-const OP_LOAD_FALSE:     u32 = 3
-const OP_LOAD_K:         u32 = 4
-const OP_GET_LOCAL:      u32 = 5
-const OP_SET_LOCAL:      u32 = 6
-const OP_GET_UPVAL:      u32 = 7
-const OP_SET_UPVAL:      u32 = 8
-const OP_CLOSE:          u32 = 9
-const OP_GET_GLOBAL:     u32 = 10
-const OP_SET_GLOBAL:     u32 = 11
-const OP_INIT_GLOBAL:    u32 = 12
-const OP_NEW_TABLE:      u32 = 13
-const OP_GET_TABLE:      u32 = 14
-const OP_SET_TABLE:      u32 = 15
-const OP_SET_LIST:       u32 = 16
-const OP_ADD:            u32 = 17
-const OP_SUB:            u32 = 18
-const OP_MUL:            u32 = 19
-const OP_DIV:            u32 = 20
-const OP_IDIV:           u32 = 21
-const OP_MOD:            u32 = 22
-const OP_UNM:            u32 = 23
-const OP_BAND:           u32 = 24
-const OP_BOR:            u32 = 25
-const OP_BXOR:           u32 = 26
-const OP_BNOT:           u32 = 27
-const OP_SHL:            u32 = 28
-const OP_SHR:            u32 = 29
-const OP_CONCAT:         u32 = 30
-const OP_LEN:            u32 = 31
-const OP_NOT:            u32 = 32
-const OP_EQ:             u32 = 33
-const OP_LT:             u32 = 34
-const OP_LE:             u32 = 35
-const OP_JMP:            u32 = 36
-const OP_JMP_FALSE:      u32 = 37
-const OP_JMP_TRUE:       u32 = 38
-const OP_JMP_FALSE_KEEP: u32 = 39
-const OP_JMP_TRUE_KEEP:  u32 = 40
-const OP_CLOSURE:        u32 = 41
-const OP_CALL:           u32 = 42
-const OP_CALL_M:         u32 = 43
-const OP_RETURN:         u32 = 44
-const OP_VARARG:         u32 = 45
-const OP_POP:            u32 = 46
-const OP_DUP:            u32 = 47
-const OP_SET_STACK_TOP:  u32 = 48
-const OP_FOR_PREP:       u32 = 49
-const OP_FOR_LOOP:       u32 = 50
-const OP_TFOR_CALL:      u32 = 51
-const OP_SELF:           u32 = 52
-const OP_POW:            u32 = 53
-const OP_TAILCALL:       u32 = 54
+// ---- Register VM Bytecode Opcodes (32-bit fixed width: iABC / iABx / iAsBx / isJ) ----
+const OP_NOP:          u32 = 0
+const OP_MOVE:         u32 = 1   // iABC:  R(A) = R(B)
+const OP_LOAD_NIL:     u32 = 2   // iABC:  R(A .. A+B) = nil (B = count - 1)
+const OP_LOAD_BOOL:    u32 = 3   // iABC:  R(A) = (B ~= 0); if C ~= 0 then pc += 1
+const OP_LOAD_I:       u32 = 4   // iAsBx: R(A) = sext16(sBx)
+const OP_LOAD_K:       u32 = 5   // iABx:  R(A) = K(Bx)
+const OP_GET_LOCAL_W:  u32 = 6   // iABx:  R(A) = R(Bx) (wide local >= 240)
+const OP_SET_LOCAL_W:  u32 = 7   // iABx:  R(Bx) = R(A) (wide local >= 240)
+const OP_GET_UPVAL:    u32 = 8   // iABx:  R(A) = UpVal[Bx]
+const OP_SET_UPVAL:    u32 = 9   // iABx:  UpVal[Bx] = R(A)
+const OP_CLOSE:        u32 = 10  // iABx:  close upvals >= base + Bx
+const OP_GET_GLOBAL:   u32 = 11  // iABx:  R(A) = _ENV[K(Bx)]
+const OP_SET_GLOBAL:   u32 = 12  // iABx:  _ENV[K(Bx)] = R(A)
+const OP_INIT_GLOBAL:  u32 = 13  // iABx:  if _ENV[K(Bx)] ~= nil err else _ENV[K(Bx)] = R(A)
+const OP_NEW_TABLE:    u32 = 14  // iABC:  R(A) = new_table(nseq=B, nrec=C)
+const OP_GET_TABLE:    u32 = 15  // iABC:  R(A) = R(B)[R(C)]
+const OP_SET_TABLE:    u32 = 16  // iABC:  R(A)[R(B)] = R(C)
+const OP_GET_FIELD:    u32 = 17  // iABC:  R(A) = R(B)[K(C)]
+const OP_SET_FIELD:    u32 = 18  // iABC:  R(A)[K(B)] = R(C)
+const OP_SET_LIST:     u32 = 19  // iABC:  R(A)[C + i] = R(A + i) for i=1..B (B==0 -> multret)
+const OP_SELF:         u32 = 20  // iABC:  R(A+1) = R(B); R(A) = R(B)[K(C)]
+const OP_ADD:          u32 = 21  // iABC:  R(A) = R(B) + R(C)
+const OP_SUB:          u32 = 22  // iABC:  R(A) = R(B) - R(C)
+const OP_MUL:          u32 = 23  // iABC:  R(A) = R(B) * R(C)
+const OP_DIV:          u32 = 24  // iABC:  R(A) = R(B) / R(C)
+const OP_IDIV:         u32 = 25  // iABC:  R(A) = R(B) // R(C)
+const OP_MOD:          u32 = 26  // iABC:  R(A) = R(B) % R(C)
+const OP_POW:          u32 = 27  // iABC:  R(A) = R(B) ^ R(C)
+const OP_ADDI:         u32 = 28  // iABC:  R(A) = R(B) + sext8(C)
+const OP_BAND:         u32 = 29  // iABC:  R(A) = R(B) & R(C)
+const OP_BOR:          u32 = 30  // iABC:  R(A) = R(B) | R(C)
+const OP_BXOR:         u32 = 31  // iABC:  R(A) = R(B) ~ R(C)
+const OP_SHL:          u32 = 32  // iABC:  R(A) = R(B) << R(C)
+const OP_SHR:          u32 = 33  // iABC:  R(A) = R(B) >> R(C)
+const OP_UNM:          u32 = 34  // iABC:  R(A) = -R(B)
+const OP_BNOT:         u32 = 35  // iABC:  R(A) = ~R(B)
+const OP_NOT:          u32 = 36  // iABC:  R(A) = not R(B)
+const OP_LEN:          u32 = 37  // iABC:  R(A) = #R(B)
+const OP_CONCAT:       u32 = 38  // iABC:  R(A) = R(B) .. R(C)
+const OP_EQ:           u32 = 39  // iABC:  R(A) = (R(B) == R(C))
+const OP_NEQ:          u32 = 40  // iABC:  R(A) = (R(B) ~= R(C))
+const OP_LT:           u32 = 41  // iABC:  R(A) = (R(B) < R(C))
+const OP_LE:           u32 = 42  // iABC:  R(A) = (R(B) <= R(C))
+const OP_JMP:          u32 = 43  // isJ:   pc += sext24(sJ)
+const OP_JMP_FALSE:    u32 = 44  // iAsBx: if not truthy(R(A)) then pc += sext16(sBx)
+const OP_JMP_TRUE:     u32 = 45  // iAsBx: if truthy(R(A)) then pc += sext16(sBx)
+const OP_TEST_LTI:     u32 = 46  // iABC:  if (R(A) < sext8(B)) == (C ~= 0) then pc += 1
+const OP_CLOSURE:      u32 = 47  // iABx:  R(A) = closure(protos[Bx])
+const OP_CALL:         u32 = 48  // iABC:  call R(A), nargs=B-1 (0=multret), nret=C-1 (0=multret)
+const OP_TAILCALL:     u32 = 49  // iABC:  tailcall R(A), nargs=B-1 (0=multret)
+const OP_RETURN:       u32 = 50  // iABC:  return R(A .. A+B-2) (B==0 -> multret, B==1 -> 0 ret)
+const OP_VARARG:       u32 = 51  // iABC:  R(A ..) = vararg, want=C-1 (0=multret)
+const OP_FOR_PREP:     u32 = 52  // iAsBx: numeric for prep on R(A..A+3); if empty pc += sBx
+const OP_FOR_LOOP:     u32 = 53  // iAsBx: numeric for loop on R(A..A+3); if cont pc += sBx
+const OP_TFOR_CALL:    u32 = 54  // iABC:  generic for step on R(A..A+2), B=nvars -> R(A+3..), if nil pc += 1
+const OP_SET_LIST_W:   u32 = 55  // iABx:  R(A)[Bx] = R(A+1) (for table ctors with >255 positional items)
 
-const MULTRET: u32 = 0xFFFF
+const REG_DIRECT_MAX:  u32 = 240
+const MULTRET:         u32 = 0xFFFF
 
 // ---- Token Kinds ----
 const TOK_EOF:      u32 = 0
@@ -252,6 +254,8 @@ struct FuncState
     scope_depth:      u32
     num_locals:       u32
     max_locals:       u32
+    free_reg:         u32
+    max_reg:          u32
     decl_base:        u32
     num_decls:        u32
     upvals_cap:       u32
@@ -394,13 +398,21 @@ function cur_fs(c: *Compiler): *FuncState
     return get_fs(c, c.cur_fs)
 end
 
-// ---- Bytecode & Constant Pool Emission ----
+// ---- Register VM Bytecode & Constant Pool Emission ----
 
-function pack_op(op: u32, a: u32, b: u32): u32
-    return (op & 0xFF) | ((a & 0xFF) << 8) | ((b & 0xFFFF) << 16)
+function pack_abc(op: u32, a: u32, b: u32, cc: u32): u32
+    return (op & 0xFF) | ((a & 0xFF) << 8) | ((b & 0xFF) << 16) | ((cc & 0xFF) << 24)
 end
 
-function emit_op(c: *Compiler, op: u32, a: u32, b: u32): u32
+function pack_abx(op: u32, a: u32, bx: u32): u32
+    return (op & 0xFF) | ((a & 0xFF) << 8) | ((bx & 0xFFFF) << 16)
+end
+
+function pack_sj(op: u32, sj: i32): u32
+    return (op & 0xFF) | (((sj as u32) & 0xFFFFFF) << 8)
+end
+
+function emit_raw(c: *Compiler, word: u32): u32
     local fs: *FuncState = cur_fs(c)
     local p: *core.KProto = fs.proto
     if p.code_len >= p.code_cap then
@@ -419,13 +431,25 @@ function emit_op(c: *Compiler, op: u32, a: u32, b: u32): u32
         p.code_cap = nc
     end
     local pc: u32 = p.code_len
-    p.code[pc as u64] = pack_op(op, a, b)
+    p.code[pc as u64] = word
     p.code_len = pc + 1
     return pc
 end
 
-function emit_jmp(c: *Compiler, op: u32): u32
-    return emit_op(c, op, 0, 0)
+function emit_abc(c: *Compiler, op: u32, a: u32, b: u32, cc: u32): u32
+    return emit_raw(c, pack_abc(op, a, b, cc))
+end
+
+function emit_abx(c: *Compiler, op: u32, a: u32, bx: u32): u32
+    return emit_raw(c, pack_abx(op, a, bx))
+end
+
+function emit_sj(c: *Compiler, op: u32, sj: i32): u32
+    return emit_raw(c, pack_sj(op, sj))
+end
+
+function emit_jmp(c: *Compiler): u32
+    return emit_sj(c, OP_JMP, 0)
 end
 
 function patch_jmp_to(c: *Compiler, jmp_pc: u32, target_pc: u32)
@@ -433,7 +457,17 @@ function patch_jmp_to(c: *Compiler, jmp_pc: u32, target_pc: u32)
     local p: *core.KProto = fs.proto
     local delta: i32 = (target_pc as i32) - ((jmp_pc + 1) as i32)
     local old: u32 = p.code[jmp_pc as u64]
-    p.code[jmp_pc as u64] = (old & 0xFFFF) | (((delta as u32) & 0xFFFF) << 16)
+    local op: u32 = old & 0xFF
+    if op == OP_JMP then
+        p.code[jmp_pc as u64] = pack_sj(OP_JMP, delta)
+    else
+        // iAsBx (OP_JMP_FALSE, OP_JMP_TRUE, OP_FOR_PREP, OP_FOR_LOOP)
+        if delta < -32768 or delta > 32767 then
+            comp_err(c, RT_STR_ERR_JMP_RANGE)
+            return
+        end
+        p.code[jmp_pc as u64] = (old & 0xFFFF) | (((delta as u32) & 0xFFFF) << 16)
+    end
 end
 
 function patch_jmp(c: *Compiler, jmp_pc: u32)
@@ -441,11 +475,92 @@ function patch_jmp(c: *Compiler, jmp_pc: u32)
     patch_jmp_to(c, jmp_pc, fs.proto.code_len)
 end
 
-function patch_b(c: *Compiler, pc: u32, new_b: u32)
+function patch_c(c: *Compiler, pc: u32, new_c: u32)
     local fs: *FuncState = cur_fs(c)
     local p: *core.KProto = fs.proto
     local old: u32 = p.code[pc as u64]
-    p.code[pc as u64] = (old & 0xFFFF) | ((new_b & 0xFFFF) << 16)
+    p.code[pc as u64] = (old & 0x00FFFFFF) | ((new_c & 0xFF) << 24)
+end
+
+function local_stack_idx(slot: u32): u32
+    if slot < REG_DIRECT_MAX then
+        return slot
+    end
+    return 256 + (slot - REG_DIRECT_MAX)
+end
+
+function reset_free_reg(c: *Compiler)
+    local fs: *FuncState = cur_fs(c)
+    if fs.num_locals < REG_DIRECT_MAX then
+        fs.free_reg = fs.num_locals
+    else
+        fs.free_reg = REG_DIRECT_MAX
+    end
+    if fs.free_reg > fs.max_reg then
+        fs.max_reg = fs.free_reg
+    end
+end
+
+function reserve_regs(c: *Compiler, count: u32): u32
+    local fs: *FuncState = cur_fs(c)
+    local r: u32 = fs.free_reg
+    if r + count > 255 then
+        comp_err(c, RT_STR_ERR_TOO_MANY_LOCALS)
+        return 0
+    end
+    fs.free_reg = r + count
+    if fs.free_reg > fs.max_reg then
+        fs.max_reg = fs.free_reg
+    end
+    return r
+end
+
+function alloc_reg(c: *Compiler): u32
+    return reserve_regs(c, 1)
+end
+
+function emit_get_local(c: *Compiler, dst: u32, slot: u32)
+    if slot < REG_DIRECT_MAX then
+        if dst ~= slot then
+            emit_abc(c, OP_MOVE, dst, slot, 0)
+        end
+    else
+        emit_abx(c, OP_GET_LOCAL_W, dst, local_stack_idx(slot))
+    end
+end
+
+function emit_set_local(c: *Compiler, slot: u32, src: u32)
+    if slot < REG_DIRECT_MAX then
+        if src ~= slot then
+            emit_abc(c, OP_MOVE, slot, src, 0)
+        end
+    else
+        emit_abx(c, OP_SET_LOCAL_W, src, local_stack_idx(slot))
+    end
+end
+
+function emit_load_nils_reg(c: *Compiler, start_reg: u32, cnt: u32)
+    if cnt == 0 then return end
+    local r: u32 = start_reg
+    local rem: u32 = cnt
+    while rem > 0 do
+        local chunk: u32 = rem
+        if chunk > 256 then chunk = 256 end
+        emit_abc(c, OP_LOAD_NIL, r, chunk - 1, 0)
+        r += chunk
+        rem -= chunk
+    end
+end
+
+function emit_load_int(c: *Compiler, dst: u32, iv: i64)
+    if iv >= -32768 and iv <= 32767 then
+        emit_abx(c, OP_LOAD_I, dst, (iv as u32) & 0xFFFF)
+    else
+        local kv: core.KVal
+        core.kval_set_int(&kv, iv)
+        local ci: u32 = add_const(c, cur_fs(c), &kv)
+        emit_abx(c, OP_LOAD_K, dst, ci)
+    end
 end
 
 function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
@@ -1267,16 +1382,6 @@ function ensure_lhs(c: *Compiler, need: u32): bool
     return true
 end
 
-function emit_load_nils(c: *Compiler, count: u32)
-    local rem: u32 = count
-    while rem > 0 do
-        local chunk: u32 = rem
-        if chunk > 255 then chunk = 255 end
-        emit_op(c, OP_LOAD_NIL, chunk, 0)
-        rem -= chunk
-    end
-end
-
 function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_const: u8): u16
     local fs: *FuncState = cur_fs(c)
     if not ensure_decls(c, fs.decl_base + fs.num_decls + 1) then
@@ -1292,6 +1397,14 @@ function add_decl(c: *Compiler, name_start: u32, name_len: u32, kind: u8, is_con
         fs.num_locals += 1
         if fs.num_locals > fs.max_locals then
             fs.max_locals = fs.num_locals
+        end
+        if fs.num_locals < REG_DIRECT_MAX and fs.free_reg < fs.num_locals then
+            fs.free_reg = fs.num_locals
+        elseif fs.num_locals >= REG_DIRECT_MAX and fs.free_reg < REG_DIRECT_MAX then
+            fs.free_reg = REG_DIRECT_MAX
+        end
+        if fs.free_reg > fs.max_reg then
+            fs.max_reg = fs.free_reg
         end
     end
     local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls)
@@ -1313,16 +1426,6 @@ function set_last_decl_ty(c: *Compiler, ty: u16)
         local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls - 1)
         d.ty = ty
     end
-end
-
-function alloc_temp_slot(c: *Compiler): u32
-    local fs: *FuncState = cur_fs(c)
-    local s: u32 = fs.num_locals
-    fs.num_locals += 1
-    if fs.num_locals > fs.max_locals then
-        fs.max_locals = fs.num_locals
-    end
-    return s
 end
 
 function begin_scope(c: *Compiler)
@@ -1354,7 +1457,8 @@ function end_scope(c: *Compiler)
     end
     if popped_locals > 0 then
         fs.num_locals -= popped_locals
-        emit_op(c, OP_CLOSE, 0, fs.num_locals)
+        emit_abx(c, OP_CLOSE, 0, local_stack_idx(fs.num_locals))
+        reset_free_reg(c)
     end
     fs.scope_depth -= 1
 end
@@ -1414,7 +1518,7 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         local pk: u32 = (pinfo & 0xFF) as u32
         local pconst: u8 = ((pinfo >> 8) & 0xFF) as u8
         if pk == VAR_LOCAL then
-            local uv: u32 = add_upval_to_fs(c, fs, 1, pidx as u16, pconst)
+            local uv: u32 = add_upval_to_fs(c, fs, 1, local_stack_idx(pidx) as u16, pconst)
             return (VAR_UPVAL as u64) | ((pconst as u64) << 8) | (pinfo & 0xFFFF0000), uv
         elseif pk == VAR_UPVAL then
             local uv: u32 = add_upval_to_fs(c, fs, 0, pidx as u16, pconst)
@@ -1499,8 +1603,19 @@ end
 function close_func(c: *Compiler): *core.KProto
     local fs: *FuncState = cur_fs(c)
     local p: *core.KProto = fs.proto
-    // Emit implicit `return` (0 values)
-    emit_op(c, OP_RETURN, 0, 0)
+    // Emit implicit `return` (0 values: B=1 -> nret=0)
+    emit_abc(c, OP_RETURN, 0, 1, 0)
+    // Compute exact static register frame size for Register VM
+    local ms: u32 = fs.max_reg
+    if fs.max_locals > REG_DIRECT_MAX then
+        ms = 256 + (fs.max_locals - REG_DIRECT_MAX)
+    elseif fs.max_locals > ms then
+        ms = fs.max_locals
+    end
+    if ms < p.num_params + 2 then
+        ms = p.num_params + 2
+    end
+    p.max_stack = ms
     // Copy upval descriptors into p.upval_info
     if fs.num_upvals > 0 then
         local ub: *u8 = core.heap_alloc_raw(c.vm, (fs.num_upvals as u64) * 4)
@@ -1528,9 +1643,23 @@ function close_func(c: *Compiler): *core.KProto
     return p
 end
 
-// ---- Forward-style recursive parser functions (Hydro allows mutual recursion!) ----
+// ---- Register VM Expression & Statement Codegen ----
 
-function parse_func_body(c: *Compiler, is_method: bool)
+function is_suffix_tok(k: u32): bool
+    return k == TOK_DOT or k == TOK_LBRACK or k == TOK_COLON or k == TOK_LPAREN or k == TOK_STR or k == TOK_LBRACE
+end
+
+function names_eq_self(c: *Compiler, s1: u32, l1: u32, s2: u32, l2: u32): bool
+    if l1 ~= l2 then return false end
+    if s1 == 0xFFFFFFFF then
+        if l2 ~= 4 then return false end
+        local p2: *const u8 = ((c.src as u64) + (s2 as u64)) as *const u8
+        return p2[0] == 115 and p2[1] == 101 and p2[2] == 108 and p2[3] == 102 // "self"
+    end
+    return names_eq(c, s1, l1, s2, l2)
+end
+
+function parse_func_body_to(c: *Compiler, is_method: bool, dst: u32)
     local parent_idx: i32 = c.cur_fs
     local fidx: i32 = open_func(c, parent_idx)
     if fidx < 0 then
@@ -1542,10 +1671,6 @@ function parse_func_body(c: *Compiler, is_method: bool)
     expect(c, TOK_LPAREN)
     local nparams: u32 = 0
     if is_method then
-        // Implicit `self` parameter (name_len=4 from synthetic check: we store special slot 0)
-        // Wait: to let `self` be looked up by name, let's check! We can compare against "self" in names_eq?
-        // Even better: we pass `self` via rt_str or check! Let's handle `self` cleanly via a helper!
-        // Actually, for `function t:foo(a)`, we can check if `name_start == 0xFFFFFFFF` -> "self"!
         add_decl(c, 0xFFFFFFFF, 4, DECL_LOCAL, 0)
         nparams += 1
     end
@@ -1556,11 +1681,9 @@ function parse_func_body(c: *Compiler, is_method: bool)
                 advance(c)
                 fs.is_vararg = 1
                 p.flags = p.flags | PROTO_VARARG
-                // Lua 5.5 Named Vararg Table: `...args`
                 if c.cur.kind == TOK_IDENT then
                     fs.has_named_vararg = 1
                     p.flags = p.flags | PROTO_NAMED_VARARG
-                    // Binds `<const>` local at slot `nparams`!
                     add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 1)
                     advance(c)
                 end
@@ -1586,72 +1709,85 @@ function parse_func_body(c: *Compiler, is_method: bool)
     fs = get_fs(c, fidx)
     fs.ret_ty = parse_opt_type_annot(c)
     p.num_params = nparams
+    reset_free_reg(c)
 
-    // Reserve local slots on stack at function entry (max_locals patched later)
-    local top_pc: u32 = emit_op(c, OP_SET_STACK_TOP, 0, nparams)
     parse_block(c)
     expect(c, TOK_END)
-
-    // Patch initial stack top to reserve all locals in this function
-    fs = get_fs(c, fidx)
-    patch_b(c, top_pc, fs.max_locals)
 
     local child_proto: *core.KProto = close_func(c)
     if parent_idx >= 0 then
         local pfs: *FuncState = get_fs(c, parent_idx)
         local pidx: u32 = add_child_proto(c, pfs, child_proto)
-        emit_op(c, OP_CLOSURE, 0, pidx)
+        emit_abx(c, OP_CLOSURE, dst, pidx)
     end
 end
 
-function names_eq_self(c: *Compiler, s1: u32, l1: u32, s2: u32, l2: u32): bool
-    if l1 ~= l2 then return false end
-    if s1 == 0xFFFFFFFF then
-        if l2 ~= 4 then return false end
-        local p2: *const u8 = ((c.src as u64) + (s2 as u64)) as *const u8
-        return p2[0] == 115 and p2[1] == 101 and p2[2] == 108 and p2[3] == 102 // "self"
-    end
-    return names_eq(c, s1, l1, s2, l2)
-end
-
-function parse_table_ctor(c: *Compiler)
+function parse_table_ctor_to(c: *Compiler, dst: u32)
     expect(c, TOK_LBRACE)
-    local new_pc: u32 = emit_op(c, OP_NEW_TABLE, 0, 0)
+    local fs: *FuncState = cur_fs(c)
+    local saved_free: u32 = fs.free_reg
+    // Ensure tbl_reg + 1 is free for OP_SET_LIST multret
+    local tbl_reg: u32 = dst
+    local need_move: bool = false
+    if dst + 1 ~= saved_free then
+        tbl_reg = alloc_reg(c)
+        need_move = true
+    end
+    local new_pc: u32 = emit_abc(c, OP_NEW_TABLE, tbl_reg, 0, 0)
     local arr_idx: u32 = 1
     local rec_cnt: u32 = 0
 
     while c.cur.kind ~= TOK_RBRACE and c.cur.kind ~= TOK_EOF and c.has_err == 0 do
+        local iter_free: u32 = cur_fs(c).free_reg
         if c.cur.kind == TOK_LBRACK then
-            // [expr] = expr
-            emit_op(c, OP_DUP, 0, 0)
             advance(c)
-            parse_expr(c)
+            local kr: u32 = alloc_reg(c)
+            parse_expr_to(c, kr)
             expect(c, TOK_RBRACK)
             expect(c, TOK_EQ)
-            parse_expr(c)
-            emit_op(c, OP_SET_TABLE, 0, 0)
+            local vr: u32 = alloc_reg(c)
+            parse_expr_to(c, vr)
+            emit_abc(c, OP_SET_TABLE, tbl_reg, kr, vr)
+            cur_fs(c).free_reg = iter_free
             rec_cnt += 1
         elseif c.cur.kind == TOK_IDENT and c.nxt.kind == TOK_EQ then
-            // name = expr
-            emit_op(c, OP_DUP, 0, 0)
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
             advance(c)
-            emit_op(c, OP_LOAD_K, 0, ci)
-            parse_expr(c)
-            emit_op(c, OP_SET_TABLE, 0, 0)
+            if ci < 256 then
+                local vr: u32 = alloc_reg(c)
+                parse_expr_to(c, vr)
+                emit_abc(c, OP_SET_FIELD, tbl_reg, ci, vr)
+            else
+                local kr: u32 = alloc_reg(c)
+                emit_abx(c, OP_LOAD_K, kr, ci)
+                local vr: u32 = alloc_reg(c)
+                parse_expr_to(c, vr)
+                emit_abc(c, OP_SET_TABLE, tbl_reg, kr, vr)
+            end
+            cur_fs(c).free_reg = iter_free
             rec_cnt += 1
         else
-            // Positional array element
-            local is_mr: bool = parse_expr(c)
+            local vr: u32 = alloc_reg(c) // always tbl_reg + 1!
+            local is_mr: bool = parse_expr_to(c, vr)
             local is_last: bool = (c.cur.kind == TOK_RBRACE)
             if is_last and is_mr and c.last_multret_pc >= 0 then
-                patch_b(c, c.last_multret_pc as u32, MULTRET)
-                emit_op(c, OP_SET_LIST, 0, arr_idx)
+                patch_c(c, c.last_multret_pc as u32, 0) // MULTRET
+                if arr_idx <= 255 then
+                    emit_abc(c, OP_SET_LIST, tbl_reg, 0, arr_idx)
+                else
+                    // Set large starting index via OP_SET_LIST_W (only single item fallback? No: use OP_SET_LIST with C=0? Wait: arr_idx<=255 covers normal ctors; for >255 emit OP_SET_LIST_W for fixed items)
+                    emit_abx(c, OP_SET_LIST_W, tbl_reg, arr_idx)
+                end
             else
-                emit_op(c, OP_SET_LIST, 1, arr_idx)
+                if arr_idx <= 255 then
+                    emit_abc(c, OP_SET_LIST, tbl_reg, 1, arr_idx)
+                else
+                    emit_abx(c, OP_SET_LIST_W, tbl_reg, arr_idx)
+                end
                 arr_idx += 1
             end
+            cur_fs(c).free_reg = iter_free
         end
         if c.cur.kind == TOK_COMMA or c.cur.kind == TOK_SEMI then
             advance(c)
@@ -1660,16 +1796,20 @@ function parse_table_ctor(c: *Compiler)
         end
     end
     expect(c, TOK_RBRACE)
-    // Patch OP_NEW_TABLE pre-sizing hints
     local nseq: u32 = arr_idx - 1
     if nseq > 255 then nseq = 255 end
     if rec_cnt > 255 then rec_cnt = 255 end
-    local fs: *FuncState = cur_fs(c)
-    fs.proto.code[new_pc as u64] = pack_op(OP_NEW_TABLE, nseq, rec_cnt)
+    cur_fs(c).proto.code[new_pc as u64] = pack_abc(OP_NEW_TABLE, tbl_reg, nseq, rec_cnt)
+    if need_move then
+        emit_abc(c, OP_MOVE, dst, tbl_reg, 0)
+    end
+    cur_fs(c).free_reg = saved_free
 end
 
-function parse_call_args(c: *Compiler, has_self: bool): bool
-    // Parses `(args)` or `"str"` or `{...}` and emits OP_CALL / OP_CALL_M with nret=1
+function parse_call_args_at(c: *Compiler, call_base: u32, has_self: bool): bool
+    // Function is already in R(call_base); if has_self, self is already in R(call_base+1).
+    // Caller guarantees R(call_base+1..) are free (fs.free_reg == call_base + 1 + (has_self?1:0)).
+    local saved_free: u32 = cur_fs(c).free_reg
     local nargs: u32 = 0
     if has_self then nargs = 1 end
     local last_mr: bool = false
@@ -1677,14 +1817,15 @@ function parse_call_args(c: *Compiler, has_self: bool): bool
     if c.cur.kind == TOK_LPAREN then
         advance(c)
         if c.cur.kind ~= TOK_RPAREN then
-            while true do
-                local mr: bool = parse_expr(c)
+            while c.has_err == 0 do
+                local ar: u32 = alloc_reg(c) // call_base + 1 + nargs
+                local mr: bool = parse_expr_to(c, ar)
                 if c.cur.kind == TOK_COMMA then
                     nargs += 1
                     advance(c)
                 else
                     if mr and c.last_multret_pc >= 0 then
-                        patch_b(c, c.last_multret_pc as u32, MULTRET)
+                        patch_c(c, c.last_multret_pc as u32, 0) // MULTRET
                         last_mr = true
                     else
                         nargs += 1
@@ -1697,52 +1838,52 @@ function parse_call_args(c: *Compiler, has_self: bool): bool
     elseif c.cur.kind == TOK_STR then
         local ci: u32 = decode_str_tok(c, &c.cur)
         advance(c)
-        emit_op(c, OP_LOAD_K, 0, ci)
+        local ar: u32 = alloc_reg(c)
+        emit_abx(c, OP_LOAD_K, ar, ci)
         nargs += 1
     elseif c.cur.kind == TOK_LBRACE then
-        parse_table_ctor(c)
+        local ar: u32 = alloc_reg(c)
+        parse_table_ctor_to(c, ar)
         nargs += 1
     else
         comp_err(c, RT_STR_ERR_SYNTAX)
+        cur_fs(c).free_reg = saved_free
         return false
     end
 
-    local call_pc: u32 = 0
-    if last_mr then
-        call_pc = emit_op(c, OP_CALL_M, nargs, 1)
-    else
-        call_pc = emit_op(c, OP_CALL, nargs, 1)
-    end
+    local b_arg: u32 = nargs + 1
+    if last_mr then b_arg = 0 end
+    // Default C=2 (want 1 return value at R(call_base))
+    local call_pc: u32 = emit_abc(c, OP_CALL, call_base, b_arg, 2)
+    cur_fs(c).free_reg = saved_free
     c.last_multret_pc = call_pc as i32
     return true
 end
 
-function parse_primary(c: *Compiler): bool
+function parse_primary_to(c: *Compiler, dst: u32): bool
     c.last_multret_pc = -1
     c.last_expr_ty = TY_ANY
     local k: u32 = c.cur.kind
 
     if k == TOK_NIL then
         advance(c)
-        emit_op(c, OP_LOAD_NIL, 1, 0)
+        emit_abc(c, OP_LOAD_NIL, dst, 0, 0)
         c.last_expr_ty = TY_NIL
         return false
     elseif k == TOK_TRUE then
         advance(c)
-        emit_op(c, OP_LOAD_TRUE, 0, 0)
+        emit_abc(c, OP_LOAD_BOOL, dst, 1, 0)
         c.last_expr_ty = TY_BOOL
         return false
     elseif k == TOK_FALSE then
         advance(c)
-        emit_op(c, OP_LOAD_FALSE, 0, 0)
+        emit_abc(c, OP_LOAD_BOOL, dst, 0, 0)
         c.last_expr_ty = TY_BOOL
         return false
     elseif k == TOK_INT then
-        local kv: core.KVal
-        core.kval_set_int(&kv, c.cur.ival)
+        local iv: i64 = c.cur.ival
         advance(c)
-        local ci: u32 = add_const(c, cur_fs(c), &kv)
-        emit_op(c, OP_LOAD_K, 0, ci)
+        emit_load_int(c, dst, iv)
         c.last_expr_ty = TY_INT
         return false
     elseif k == TOK_FLOAT then
@@ -1750,55 +1891,53 @@ function parse_primary(c: *Compiler): bool
         core.kval_set_float(&kv, c.cur.fbits)
         advance(c)
         local ci: u32 = add_const(c, cur_fs(c), &kv)
-        emit_op(c, OP_LOAD_K, 0, ci)
+        emit_abx(c, OP_LOAD_K, dst, ci)
         c.last_expr_ty = TY_FLOAT
         return false
     elseif k == TOK_STR then
         local ci: u32 = decode_str_tok(c, &c.cur)
         advance(c)
-        emit_op(c, OP_LOAD_K, 0, ci)
+        emit_abx(c, OP_LOAD_K, dst, ci)
         c.last_expr_ty = TY_STRING
         return false
     elseif k == TOK_DOTS then
-        local fs: *FuncState = cur_fs(c)
-        if fs.is_vararg == 0 then
+        if cur_fs(c).is_vararg == 0 then
             comp_err(c, RT_STR_ERR_VARARG)
-            advance(c)
             return false
         end
         advance(c)
-        local pc: u32 = emit_op(c, OP_VARARG, 0, 1)
-        c.last_multret_pc = pc as i32
+        local vpc: u32 = emit_abc(c, OP_VARARG, dst, 0, 2) // default want 1
+        c.last_multret_pc = vpc as i32
         c.last_expr_ty = TY_ANY
         return true
+    elseif k == TOK_LBRACE then
+        parse_table_ctor_to(c, dst)
+        c.last_expr_ty = TY_TABLE
+        return false
     elseif k == TOK_FUNCTION then
         advance(c)
-        parse_func_body(c, false)
+        parse_func_body_to(c, false, dst)
         c.last_expr_ty = TY_FUNCTION
-        return false
-    elseif k == TOK_LBRACE then
-        parse_table_ctor(c)
-        c.last_expr_ty = TY_TABLE
         return false
     elseif k == TOK_LPAREN then
         advance(c)
-        parse_expr(c)
+        parse_expr_to(c, dst)
         expect(c, TOK_RPAREN)
-        // Parentheses force single result!
         c.last_multret_pc = -1
         return false
     elseif k == TOK_IDENT then
         local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
         local vk: u32 = (vinfo & 0xFF) as u32
-        c.last_expr_ty = ((vinfo >> 16) & 0xFFFF) as u16
+        local vty: u16 = ((vinfo >> 16) & 0xFFFF) as u16
         advance(c)
         if vk == VAR_LOCAL then
-            emit_op(c, OP_GET_LOCAL, 0, vidx)
+            emit_get_local(c, dst, vidx)
         elseif vk == VAR_UPVAL then
-            emit_op(c, OP_GET_UPVAL, 0, vidx)
+            emit_abx(c, OP_GET_UPVAL, dst, vidx)
         else
-            emit_op(c, OP_GET_GLOBAL, 0, vidx)
+            emit_abx(c, OP_GET_GLOBAL, dst, vidx)
         end
+        c.last_expr_ty = vty
         return false
     end
 
@@ -1806,8 +1945,9 @@ function parse_primary(c: *Compiler): bool
     return false
 end
 
-function parse_suffixed(c: *Compiler): bool
-    local is_mr: bool = parse_primary(c)
+function parse_suffixed_to(c: *Compiler, dst: u32): bool
+    local saved_free: u32 = cur_fs(c).free_reg
+    local is_mr: bool = parse_primary_to(c, dst)
     while c.has_err == 0 do
         local k: u32 = c.cur.kind
         if k == TOK_DOT then
@@ -1818,16 +1958,24 @@ function parse_suffixed(c: *Compiler): bool
             end
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
-            emit_op(c, OP_LOAD_K, 0, ci)
-            emit_op(c, OP_GET_TABLE, 0, 0)
+            if ci < 256 then
+                emit_abc(c, OP_GET_FIELD, dst, dst, ci)
+            else
+                local kr: u32 = alloc_reg(c)
+                emit_abx(c, OP_LOAD_K, kr, ci)
+                emit_abc(c, OP_GET_TABLE, dst, dst, kr)
+                cur_fs(c).free_reg = saved_free
+            end
             is_mr = false
             c.last_multret_pc = -1
             c.last_expr_ty = TY_ANY
         elseif k == TOK_LBRACK then
             advance(c)
-            parse_expr(c)
+            local kr: u32 = alloc_reg(c)
+            parse_expr_to(c, kr)
             expect(c, TOK_RBRACK)
-            emit_op(c, OP_GET_TABLE, 0, 0)
+            emit_abc(c, OP_GET_TABLE, dst, dst, kr)
+            cur_fs(c).free_reg = saved_free
             is_mr = false
             c.last_multret_pc = -1
             c.last_expr_ty = TY_ANY
@@ -1839,11 +1987,48 @@ function parse_suffixed(c: *Compiler): bool
             end
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
-            emit_op(c, OP_SELF, 0, ci)
-            is_mr = parse_call_args(c, true)
+            local call_base: u32 = dst
+            local need_move: bool = false
+            if dst + 1 ~= saved_free then
+                call_base = alloc_reg(c)
+                need_move = true
+            end
+            alloc_reg(c) // reserve call_base + 1 for `self`
+            if ci < 256 then
+                emit_abc(c, OP_SELF, call_base, dst, ci)
+            else
+                emit_abc(c, OP_MOVE, call_base + 1, dst, 0)
+                local kr: u32 = alloc_reg(c)
+                emit_abx(c, OP_LOAD_K, kr, ci)
+                emit_abc(c, OP_GET_TABLE, call_base, dst, kr)
+                cur_fs(c).free_reg = call_base + 2
+            end
+            is_mr = parse_call_args_at(c, call_base, true)
+            if need_move then
+                emit_abc(c, OP_MOVE, dst, call_base, 0)
+                // If we moved, multret is no longer at dst directly unless caller knows!
+                // Wait: if need_move is true, this call is inside a local-target expr (single result),
+                // so disallow patching C=0 on call_base when dst ~= call_base!
+                is_mr = false
+                c.last_multret_pc = -1
+            end
+            cur_fs(c).free_reg = saved_free
             c.last_expr_ty = TY_ANY
         elseif k == TOK_LPAREN or k == TOK_STR or k == TOK_LBRACE then
-            is_mr = parse_call_args(c, false)
+            local call_base: u32 = dst
+            local need_move: bool = false
+            if dst + 1 ~= saved_free then
+                call_base = alloc_reg(c)
+                emit_abc(c, OP_MOVE, call_base, dst, 0)
+                need_move = true
+            end
+            is_mr = parse_call_args_at(c, call_base, false)
+            if need_move then
+                emit_abc(c, OP_MOVE, dst, call_base, 0)
+                is_mr = false
+                c.last_multret_pc = -1
+            end
+            cur_fs(c).free_reg = saved_free
             c.last_expr_ty = TY_ANY
         else
             break
@@ -1853,7 +2038,6 @@ function parse_suffixed(c: *Compiler): bool
 end
 
 function binop_prec(k: u32): (u32, u32)
-    // Returns (left_prec, right_prec); 0 means not a binary operator
     if k == TOK_OR then return 1, 1
     elseif k == TOK_AND then return 2, 2
     elseif k == TOK_EQEQ or k == TOK_NEQ or k == TOK_LT or k == TOK_LE or k == TOK_GT or k == TOK_GE then return 3, 3
@@ -1861,43 +2045,89 @@ function binop_prec(k: u32): (u32, u32)
     elseif k == TOK_TILDE then return 5, 5
     elseif k == TOK_AMP then return 6, 6
     elseif k == TOK_SHL or k == TOK_SHR then return 7, 7
-    elseif k == TOK_CONCAT then return 8, 7 // right-associative
+    elseif k == TOK_CONCAT then return 8, 7
     elseif k == TOK_PLUS or k == TOK_MINUS then return 9, 9
     elseif k == TOK_STAR or k == TOK_SLASH or k == TOK_IDIV or k == TOK_MOD then return 10, 10
-    elseif k == TOK_CARET then return 12, 11 // right-associative
+    elseif k == TOK_CARET then return 12, 11
     end
     return 0, 0
 end
 
-function parse_subexpr(c: *Compiler, min_prec: u32): bool
+function try_direct_local(c: *Compiler): (u64, bool)
+    // Checks if current token is a direct local (< 240) with NO suffix following.
+    // Returns (reg | (ty << 16), ok). Does NOT consume the token.
+    if c.cur.kind ~= TOK_IDENT or is_suffix_tok(c.nxt.kind) then
+        return 0, false
+    end
+    local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
+    if (vinfo & 0xFF) == (VAR_LOCAL as u64) and vidx < REG_DIRECT_MAX then
+        return (vidx as u64) | (vinfo & 0xFFFF0000), true
+    end
+    return 0, false
+end
+
+function parse_subexpr_reg(c: *Compiler, min_prec: u32): (u32, bool)
+    // Evaluates a subexpression and returns (reg, is_temp).
+    // If it's a bare direct local not followed by a binop >= min_prec, returns (slot, false) with ZERO instructions!
+    local lpacked, lok = try_direct_local(c)
+    if lok then
+        local lp, _ = binop_prec(c.nxt.kind)
+        if lp == 0 or lp < min_prec then
+            advance(c)
+            c.last_expr_ty = ((lpacked >> 16) & 0xFFFF) as u16
+            c.last_multret_pc = -1
+            return (lpacked & 0xFFFF) as u32, false
+        end
+    end
+    local tmp: u32 = alloc_reg(c)
+    parse_subexpr_to(c, tmp, min_prec)
+    return tmp, true
+end
+
+function parse_subexpr_to(c: *Compiler, dst: u32, min_prec: u32): bool
     if c.parse_depth >= MAX_PARSE_DEPTH then
         comp_err(c, RT_STR_ERR_NESTING)
         return false
     end
     c.parse_depth += 1
+    local saved_free: u32 = cur_fs(c).free_reg
     local is_mr: bool = false
+    local lhs_reg: u32 = dst
     local k: u32 = c.cur.kind
-    // Unary operators (precedence 11)
+
     if k == TOK_MINUS or k == TOK_NOT or k == TOK_HASH or k == TOK_TILDE then
         advance(c)
-        parse_subexpr(c, 11)
+        local r, is_tmp = parse_subexpr_reg(c, 11)
         if k == TOK_MINUS then
-            emit_op(c, OP_UNM, 0, 0)
+            emit_abc(c, OP_UNM, dst, r, 0)
             if c.last_expr_ty ~= TY_INT and c.last_expr_ty ~= TY_FLOAT then c.last_expr_ty = TY_NUMBER end
         elseif k == TOK_NOT then
-            emit_op(c, OP_NOT, 0, 0)
+            emit_abc(c, OP_NOT, dst, r, 0)
             c.last_expr_ty = TY_BOOL
         elseif k == TOK_HASH then
-            emit_op(c, OP_LEN, 0, 0)
+            emit_abc(c, OP_LEN, dst, r, 0)
             c.last_expr_ty = TY_INT
         else
-            emit_op(c, OP_BNOT, 0, 0)
+            emit_abc(c, OP_BNOT, dst, r, 0)
             c.last_expr_ty = TY_INT
         end
+        if is_tmp then cur_fs(c).free_reg = saved_free end
         c.last_multret_pc = -1
         is_mr = false
     else
-        is_mr = parse_suffixed(c)
+        // Zero-copy LHS if it's a direct local followed by a binary op >= min_prec!
+        local lpacked, lok = try_direct_local(c)
+        local nlp, _ = binop_prec(c.nxt.kind)
+        if lok and nlp >= min_prec and c.nxt.kind ~= TOK_AND and c.nxt.kind ~= TOK_OR then
+            advance(c)
+            lhs_reg = (lpacked & 0xFFFF) as u32
+            c.last_expr_ty = ((lpacked >> 16) & 0xFFFF) as u16
+            c.last_multret_pc = -1
+            is_mr = false
+        else
+            is_mr = parse_suffixed_to(c, dst)
+            lhs_reg = dst
+        end
     end
 
     while c.has_err == 0 do
@@ -1912,63 +2142,120 @@ function parse_subexpr(c: *Compiler, min_prec: u32): bool
         c.last_multret_pc = -1
 
         if op == TOK_AND then
-            local jmp: u32 = emit_jmp(c, OP_JMP_FALSE_KEEP)
-            parse_subexpr(c, rp + 1)
+            if lhs_reg ~= dst then
+                emit_abc(c, OP_MOVE, dst, lhs_reg, 0)
+                lhs_reg = dst
+            end
+            local jmp: u32 = emit_abx(c, OP_JMP_FALSE, dst, 0)
+            parse_subexpr_to(c, dst, rp + 1)
             patch_jmp(c, jmp)
             c.last_expr_ty = lhs_ty | c.last_expr_ty
         elseif op == TOK_OR then
-            local jmp: u32 = emit_jmp(c, OP_JMP_TRUE_KEEP)
-            parse_subexpr(c, rp + 1)
+            if lhs_reg ~= dst then
+                emit_abc(c, OP_MOVE, dst, lhs_reg, 0)
+                lhs_reg = dst
+            end
+            local jmp: u32 = emit_abx(c, OP_JMP_TRUE, dst, 0)
+            parse_subexpr_to(c, dst, rp + 1)
             patch_jmp(c, jmp)
             c.last_expr_ty = (lhs_ty & (~TY_NIL)) | c.last_expr_ty
-        elseif op == TOK_GT then
-            parse_subexpr(c, rp + 1)
-            emit_op(c, OP_LT, 1, 0)
-            c.last_expr_ty = TY_BOOL
-        elseif op == TOK_GE then
-            parse_subexpr(c, rp + 1)
-            emit_op(c, OP_LE, 1, 0)
-            c.last_expr_ty = TY_BOOL
+        elseif (op == TOK_PLUS or op == TOK_MINUS) and c.cur.kind == TOK_INT then
+            // Superinstruction: OP_ADDI dst, lhs_reg, imm8 when RHS is a bare small int literal!
+            local imm_lp, _ = binop_prec(c.nxt.kind)
+            local iv: i64 = c.cur.ival
+            if op == TOK_MINUS then iv = 0 - iv end
+            if (imm_lp == 0 or imm_lp < rp + 1) and iv >= -128 and iv <= 127 then
+                advance(c)
+                emit_abc(c, OP_ADDI, dst, lhs_reg, (iv as u32) & 0xFF)
+                lhs_reg = dst
+                if lhs_ty == TY_INT then c.last_expr_ty = TY_INT
+                elseif lhs_ty == TY_ANY then c.last_expr_ty = TY_ANY
+                else c.last_expr_ty = TY_NUMBER end
+                continue
+            end
+            // Fall through to generic reg-reg op
+            local rr, rtmp = parse_subexpr_reg(c, rp + 1)
+            if op == TOK_PLUS then emit_abc(c, OP_ADD, dst, lhs_reg, rr)
+            else emit_abc(c, OP_SUB, dst, lhs_reg, rr) end
+            if rtmp then cur_fs(c).free_reg = saved_free end
+            lhs_reg = dst
+            if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
+            elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
+            else c.last_expr_ty = TY_NUMBER end
         else
-            parse_subexpr(c, rp + 1)
-            if op == TOK_PLUS or op == TOK_MINUS or op == TOK_STAR or op == TOK_MOD then
-                if op == TOK_PLUS then emit_op(c, OP_ADD, 0, 0)
-                elseif op == TOK_MINUS then emit_op(c, OP_SUB, 0, 0)
-                elseif op == TOK_STAR then emit_op(c, OP_MUL, 0, 0)
-                else emit_op(c, OP_MOD, 0, 0) end
+            local rr, rtmp = parse_subexpr_reg(c, rp + 1)
+            if op == TOK_PLUS then
+                emit_abc(c, OP_ADD, dst, lhs_reg, rr)
                 if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
                 elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
                 else c.last_expr_ty = TY_NUMBER end
-            elseif op == TOK_SLASH then emit_op(c, OP_DIV, 0, 0); c.last_expr_ty = TY_FLOAT
-            elseif op == TOK_IDIV then emit_op(c, OP_IDIV, 0, 0); c.last_expr_ty = TY_NUMBER
-            elseif op == TOK_CARET then emit_op(c, OP_POW, 0, 0); c.last_expr_ty = TY_FLOAT
-            elseif op == TOK_CONCAT then emit_op(c, OP_CONCAT, 0, 0); c.last_expr_ty = TY_STRING
-            elseif op == TOK_AMP then emit_op(c, OP_BAND, 0, 0); c.last_expr_ty = TY_INT
-            elseif op == TOK_PIPE then emit_op(c, OP_BOR, 0, 0); c.last_expr_ty = TY_INT
-            elseif op == TOK_TILDE then emit_op(c, OP_BXOR, 0, 0); c.last_expr_ty = TY_INT
-            elseif op == TOK_SHL then emit_op(c, OP_SHL, 0, 0); c.last_expr_ty = TY_INT
-            elseif op == TOK_SHR then emit_op(c, OP_SHR, 0, 0); c.last_expr_ty = TY_INT
-            elseif op == TOK_EQEQ then emit_op(c, OP_EQ, 0, 0); c.last_expr_ty = TY_BOOL
-            elseif op == TOK_NEQ then emit_op(c, OP_EQ, 1, 0); c.last_expr_ty = TY_BOOL
-            elseif op == TOK_LT then emit_op(c, OP_LT, 0, 0); c.last_expr_ty = TY_BOOL
-            elseif op == TOK_LE then emit_op(c, OP_LE, 0, 0); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_MINUS then
+                emit_abc(c, OP_SUB, dst, lhs_reg, rr)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
+                elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
+                else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_STAR then
+                emit_abc(c, OP_MUL, dst, lhs_reg, rr)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
+                elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
+                else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_MOD then
+                emit_abc(c, OP_MOD, dst, lhs_reg, rr)
+                if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
+                elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
+                else c.last_expr_ty = TY_NUMBER end
+            elseif op == TOK_SLASH then emit_abc(c, OP_DIV, dst, lhs_reg, rr); c.last_expr_ty = TY_FLOAT
+            elseif op == TOK_IDIV then emit_abc(c, OP_IDIV, dst, lhs_reg, rr); c.last_expr_ty = TY_NUMBER
+            elseif op == TOK_CARET then emit_abc(c, OP_POW, dst, lhs_reg, rr); c.last_expr_ty = TY_FLOAT
+            elseif op == TOK_CONCAT then emit_abc(c, OP_CONCAT, dst, lhs_reg, rr); c.last_expr_ty = TY_STRING
+            elseif op == TOK_AMP then emit_abc(c, OP_BAND, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
+            elseif op == TOK_PIPE then emit_abc(c, OP_BOR, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
+            elseif op == TOK_TILDE then emit_abc(c, OP_BXOR, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
+            elseif op == TOK_SHL then emit_abc(c, OP_SHL, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
+            elseif op == TOK_SHR then emit_abc(c, OP_SHR, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
+            elseif op == TOK_EQEQ then emit_abc(c, OP_EQ, dst, lhs_reg, rr); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_NEQ then emit_abc(c, OP_NEQ, dst, lhs_reg, rr); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_LT then emit_abc(c, OP_LT, dst, lhs_reg, rr); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_LE then emit_abc(c, OP_LE, dst, lhs_reg, rr); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_GT then emit_abc(c, OP_LT, dst, rr, lhs_reg); c.last_expr_ty = TY_BOOL
+            elseif op == TOK_GE then emit_abc(c, OP_LE, dst, rr, lhs_reg); c.last_expr_ty = TY_BOOL
             end
+            if rtmp then cur_fs(c).free_reg = saved_free end
+            lhs_reg = dst
         end
     end
+    if lhs_reg ~= dst then
+        emit_abc(c, OP_MOVE, dst, lhs_reg, 0)
+    end
+    cur_fs(c).free_reg = saved_free
     c.parse_depth -= 1
     return is_mr
 end
 
-function parse_expr(c: *Compiler): bool
-    return parse_subexpr(c, 1)
+function parse_expr_to(c: *Compiler, dst: u32): bool
+    return parse_subexpr_to(c, dst, 1)
 end
 
-function parse_expr_list_adjusted(c: *Compiler, want: u32)
-    // Evaluates comma-separated expressions and adjusts stack to push exactly `want` values
+function parse_expr_list_to(c: *Compiler, dst_base: u32, want: u32)
+    // Evaluates comma-separated expressions into R(dst_base .. dst_base + want - 1).
+    // Caller must have reserved R(dst_base .. dst_base + want - 1) so fs.free_reg >= dst_base + want!
+    local saved_free: u32 = cur_fs(c).free_reg
     local n: u32 = 0
     local last_mr: bool = false
     while c.has_err == 0 do
-        last_mr = parse_expr(c)
+        if n < want then
+            // Ensure free_reg == dst_base + n + 1 so calls/tables at dst_base + n can write directly!
+            cur_fs(c).free_reg = dst_base + n + 1
+            if cur_fs(c).free_reg > cur_fs(c).max_reg then
+                cur_fs(c).max_reg = cur_fs(c).free_reg
+            end
+            last_mr = parse_expr_to(c, dst_base + n)
+        else
+            local discard: u32 = alloc_reg(c)
+            parse_expr_to(c, discard)
+            cur_fs(c).free_reg = saved_free
+            last_mr = false
+        end
         n += 1
         if c.cur.kind == TOK_COMMA then
             advance(c)
@@ -1976,16 +2263,52 @@ function parse_expr_list_adjusted(c: *Compiler, want: u32)
             break
         end
     end
+    cur_fs(c).free_reg = saved_free
     if n < want then
         local need: u32 = want - n + 1
-        if last_mr and c.last_multret_pc >= 0 then
-            patch_b(c, c.last_multret_pc as u32, need)
+        if last_mr and c.last_multret_pc >= 0 and need <= 254 then
+            patch_c(c, c.last_multret_pc as u32, need + 1)
         else
-            emit_op(c, OP_LOAD_NIL, want - n, 0)
+            emit_load_nils_reg(c, dst_base + n, want - n)
         end
-    elseif n > want then
-        emit_op(c, OP_POP, 0, n - want)
     end
+end
+
+function parse_cond_jmp_false(c: *Compiler): u32
+    // Evaluates condition and emits a jump-if-false instruction, returning its PC.
+    local saved_free: u32 = cur_fs(c).free_reg
+    // Fast-path: `if local_var < imm8 then` -> OP_TEST_LTI + OP_JMP!
+    local lpacked, lok = try_direct_local(c)
+    if lok and c.nxt.kind == TOK_LT then
+        local lreg: u32 = (lpacked & 0xFFFF) as u32
+        // Peek: consume ident & '<', check if followed by bare imm8 int!
+        // Only safe if we know what follows the int — check via full parse_subexpr_reg otherwise.
+        // We can check after advancing ident + '<' if cur is TOK_INT and nxt is TOK_THEN or TOK_DO!
+        local saved_pos: u64 = c.pos
+        local saved_line: u32 = c.line
+        local saved_cur: Tok = c.cur
+        local saved_nxt: Tok = c.nxt
+        advance(c) // ident
+        advance(c) // '<'
+        if c.cur.kind == TOK_INT and (c.nxt.kind == TOK_THEN or c.nxt.kind == TOK_DO) then
+            local iv: i64 = c.cur.ival
+            if iv >= -128 and iv <= 127 then
+                advance(c) // int
+                // TEST_LTI lreg, iv, 1 -> if (R(lreg) < iv) is true, skip the JMP!
+                emit_abc(c, OP_TEST_LTI, lreg, (iv as u32) & 0xFF, 1)
+                return emit_jmp(c)
+            end
+        end
+        // Restore lookahead
+        c.pos = saved_pos
+        c.line = saved_line
+        c.cur = saved_cur
+        c.nxt = saved_nxt
+    end
+    local r, is_tmp = parse_subexpr_reg(c, 1)
+    local jpc: u32 = emit_abx(c, OP_JMP_FALSE, r, 0)
+    if is_tmp then cur_fs(c).free_reg = saved_free end
+    return jpc
 end
 
 // ---- Statements ----
@@ -1995,7 +2318,7 @@ function is_block_end(k: u32): bool
 end
 
 function parse_local_stmt(c: *Compiler)
-    advance(c) // consume 'local'
+    advance(c) // 'local'
     if c.cur.kind == TOK_FUNCTION then
         advance(c)
         if c.cur.kind ~= TOK_IDENT then
@@ -2004,12 +2327,17 @@ function parse_local_stmt(c: *Compiler)
         end
         local slot: u16 = add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 0)
         advance(c)
-        parse_func_body(c, false)
-        emit_op(c, OP_SET_LOCAL, 0, slot as u32)
+        if (slot as u32) < REG_DIRECT_MAX then
+            parse_func_body_to(c, false, slot as u32)
+        else
+            local tmp: u32 = alloc_reg(c)
+            parse_func_body_to(c, false, tmp)
+            emit_set_local(c, slot as u32, tmp)
+        end
+        reset_free_reg(c)
         return
     end
 
-    // local name [<const>], ... [= explist]
     local vbase: u32 = c.var_len
     local nvars: u32 = 0
     while c.has_err == 0 do
@@ -2036,10 +2364,19 @@ function parse_local_stmt(c: *Compiler)
         end
     end
 
+    local fs: *FuncState = cur_fs(c)
+    local all_direct: bool = (fs.num_locals + nvars <= REG_DIRECT_MAX)
+    local rbase: u32 = 0
+    if all_direct then
+        rbase = reserve_regs(c, nvars)
+    else
+        rbase = reserve_regs(c, nvars)
+    end
+
     if c.cur.kind == TOK_EQ then
         local eq_line: u32 = c.cur.line
         advance(c)
-        parse_expr_list_adjusted(c, nvars)
+        parse_expr_list_to(c, rbase, nvars)
         if nvars == 1 then
             local v0: *VarItem = var_item_ptr(c, vbase)
             if not ty_compat(c.last_expr_ty, v0.ty) then
@@ -2047,7 +2384,7 @@ function parse_local_stmt(c: *Compiler)
             end
         end
     else
-        emit_load_nils(c, nvars)
+        emit_load_nils_reg(c, rbase, nvars)
     end
 
     // Register locals AFTER evaluating RHS (per Lua scoping rules!)
@@ -2055,29 +2392,21 @@ function parse_local_stmt(c: *Compiler)
         local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
         vi.slot = add_decl(c, vi.name_start, vi.name_len, DECL_LOCAL, vi.is_const)
         set_last_decl_ty(c, vi.ty)
-    end
-    // Assign in reverse order from stack
-    local i: i32 = (nvars as i32) - 1
-    while i >= 0 do
-        local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
-        emit_op(c, OP_SET_LOCAL, 0, vi.slot as u32)
-        i -= 1
+        if not all_direct then
+            emit_set_local(c, vi.slot as u32, rbase + (i as u32))
+        end
     end
     c.var_len = vbase
+    reset_free_reg(c)
 end
 
 function parse_global_stmt(c: *Compiler)
-    // Lua 5.5 contextual `global` declaration:
-    //   global *
-    //   global <const> *
-    //   global function f(...) ... end
-    //   global [<const>] name [<const>], ... [= explist]
-    advance(c) // consume contextual 'global'
-    local default_const: u8 = parse_opt_attrib(c)
+    advance(c) // contextual 'global'
+    local def_const: u8 = parse_opt_attrib(c)
 
     if c.cur.kind == TOK_STAR then
         advance(c)
-        add_decl(c, 0, 0, DECL_GLOBAL_STAR, default_const)
+        add_decl(c, 0, 0, DECL_GLOBAL_STAR, def_const)
         return
     end
 
@@ -2090,10 +2419,12 @@ function parse_global_stmt(c: *Compiler)
         local ns: u32 = c.cur.start
         local nl: u32 = c.cur.len
         advance(c)
-        add_decl(c, ns, nl, DECL_GLOBAL_VAR, default_const)
-        parse_func_body(c, false)
+        add_decl(c, ns, nl, DECL_GLOBAL_VAR, def_const)
         local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (ns as u64)) as *const u8, nl as u64)
-        emit_op(c, OP_INIT_GLOBAL, 0, ci)
+        local tmp: u32 = alloc_reg(c)
+        parse_func_body_to(c, false, tmp)
+        emit_abx(c, OP_INIT_GLOBAL, tmp, ci)
+        reset_free_reg(c)
         return
     end
 
@@ -2109,12 +2440,10 @@ function parse_global_stmt(c: *Compiler)
         local nl: u32 = c.cur.len
         advance(c)
         local ty: u16 = parse_opt_type_annot(c)
-        local attr: u8 = parse_opt_attrib(c)
+        local ic: u8 = parse_opt_attrib(c)
         if ty == TY_ANY then ty = parse_opt_type_annot(c) end
-        if attr == 0 then
-            attr = default_const
-        end
-        if not push_var_item(c, ns, nl, attr, ty) then
+        if ic == 0 then ic = def_const end
+        if not push_var_item(c, ns, nl, ic, ty) then
             c.var_len = vbase
             return
         end
@@ -2127,11 +2456,13 @@ function parse_global_stmt(c: *Compiler)
     end
 
     local has_init: bool = false
+    local rbase: u32 = 0
     if c.cur.kind == TOK_EQ then
-        local eq_line: u32 = c.cur.line
         has_init = true
+        local eq_line: u32 = c.cur.line
         advance(c)
-        parse_expr_list_adjusted(c, nvars)
+        rbase = reserve_regs(c, nvars)
+        parse_expr_list_to(c, rbase, nvars)
         if nvars == 1 then
             local v0: *VarItem = var_item_ptr(c, vbase)
             if not ty_compat(c.last_expr_ty, v0.ty) then
@@ -2140,7 +2471,6 @@ function parse_global_stmt(c: *Compiler)
         end
     end
 
-    // Register global declarations in current lexical block
     for i in 0 ..< (nvars as u64) do
         local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
         add_decl(c, vi.name_start, vi.name_len, DECL_GLOBAL_VAR, vi.is_const)
@@ -2152,109 +2482,140 @@ function parse_global_stmt(c: *Compiler)
         while i >= 0 do
             local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (vi.name_start as u64)) as *const u8, vi.name_len as u64)
-            emit_op(c, OP_INIT_GLOBAL, 0, ci)
+            emit_abx(c, OP_INIT_GLOBAL, rbase + (i as u32), ci)
             i -= 1
         end
     end
     c.var_len = vbase
+    reset_free_reg(c)
 end
 
 function parse_func_stmt(c: *Compiler)
-    advance(c) // consume 'function'
+    advance(c) // 'function'
     if c.cur.kind ~= TOK_IDENT then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return
     end
-    local ns: u32 = c.cur.start
-    local nl: u32 = c.cur.len
+    local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
+    local vk: u32 = (vinfo & 0xFF) as u32
+    local vconst: u8 = ((vinfo >> 8) & 0xFF) as u8
     advance(c)
 
     if c.cur.kind ~= TOK_DOT and c.cur.kind ~= TOK_COLON then
-        local vinfo, vidx = resolve_in_fs(c, c.cur_fs, ns, nl)
-        local vk: u32 = (vinfo & 0xFF) as u32
-        local is_c: u8 = ((vinfo >> 8) & 0xFF) as u8
-        if is_c ~= 0 then
+        if vconst ~= 0 then
             comp_err(c, RT_STR_ERR_CONST)
             return
         end
-        parse_func_body(c, false)
-        if vk == VAR_LOCAL then emit_op(c, OP_SET_LOCAL, 0, vidx)
-        elseif vk == VAR_UPVAL then emit_op(c, OP_SET_UPVAL, 0, vidx)
-        else emit_op(c, OP_SET_GLOBAL, 0, vidx) end
+        if vk == VAR_LOCAL and vidx < REG_DIRECT_MAX then
+            parse_func_body_to(c, false, vidx)
+        else
+            local tmp: u32 = alloc_reg(c)
+            parse_func_body_to(c, false, tmp)
+            if vk == VAR_LOCAL then emit_set_local(c, vidx, tmp)
+            elseif vk == VAR_UPVAL then emit_abx(c, OP_SET_UPVAL, tmp, vidx)
+            else emit_abx(c, OP_SET_GLOBAL, tmp, vidx) end
+        end
+        reset_free_reg(c)
         return
     end
 
-    // Table field or method: `function a.b.c(...)` or `function a.b:m(...)`
-    local vinfo2, vidx2 = resolve_in_fs(c, c.cur_fs, ns, nl)
-    local vk2: u32 = (vinfo2 & 0xFF) as u32
-    if vk2 == VAR_LOCAL then emit_op(c, OP_GET_LOCAL, 0, vidx2)
-    elseif vk2 == VAR_UPVAL then emit_op(c, OP_GET_UPVAL, 0, vidx2)
-    else emit_op(c, OP_GET_GLOBAL, 0, vidx2) end
+    local tbl_r: u32 = alloc_reg(c)
+    if vk == VAR_LOCAL then emit_get_local(c, tbl_r, vidx)
+    elseif vk == VAR_UPVAL then emit_abx(c, OP_GET_UPVAL, tbl_r, vidx)
+    else emit_abx(c, OP_GET_GLOBAL, tbl_r, vidx) end
 
     local is_method: bool = false
-    while c.cur.kind == TOK_DOT or c.cur.kind == TOK_COLON do
-        local is_col: bool = (c.cur.kind == TOK_COLON)
-        advance(c)
-        if c.cur.kind ~= TOK_IDENT then
-            comp_err(c, RT_STR_ERR_SYNTAX)
-            return
-        end
-        local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
-        advance(c)
-        emit_op(c, OP_LOAD_K, 0, ci)
-        if is_col then
+    local last_ci: u32 = 0
+    while true do
+        if c.cur.kind == TOK_DOT then
+            advance(c)
+            if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return end
+            last_ci = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
+            advance(c)
+            if c.cur.kind == TOK_DOT or c.cur.kind == TOK_COLON then
+                if last_ci < 256 then
+                    emit_abc(c, OP_GET_FIELD, tbl_r, tbl_r, last_ci)
+                else
+                    local kr: u32 = alloc_reg(c)
+                    emit_abx(c, OP_LOAD_K, kr, last_ci)
+                    emit_abc(c, OP_GET_TABLE, tbl_r, tbl_r, kr)
+                    cur_fs(c).free_reg = tbl_r + 1
+                end
+            else
+                break
+            end
+        elseif c.cur.kind == TOK_COLON then
+            advance(c)
+            if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return end
+            last_ci = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
+            advance(c)
             is_method = true
             break
-        end
-        if c.cur.kind == TOK_DOT or c.cur.kind == TOK_COLON then
-            emit_op(c, OP_GET_TABLE, 0, 0)
         else
             break
         end
     end
-    parse_func_body(c, is_method)
-    emit_op(c, OP_SET_TABLE, 0, 0)
+
+    local fn_r: u32 = alloc_reg(c)
+    parse_func_body_to(c, is_method, fn_r)
+    if last_ci < 256 then
+        emit_abc(c, OP_SET_FIELD, tbl_r, last_ci, fn_r)
+    else
+        local kr: u32 = alloc_reg(c)
+        emit_abx(c, OP_LOAD_K, kr, last_ci)
+        emit_abc(c, OP_SET_TABLE, tbl_r, kr, fn_r)
+    end
+    reset_free_reg(c)
 end
 
 function parse_if_stmt(c: *Compiler)
     advance(c) // 'if'
     local jbase: u32 = c.if_jmps_len
+    local njmps: u32 = 0
 
-    parse_expr(c)
+    local jf: u32 = parse_cond_jmp_false(c)
     expect(c, TOK_THEN)
-    local false_jmp: u32 = emit_jmp(c, OP_JMP_FALSE)
     begin_scope(c)
     parse_block(c)
     end_scope(c)
 
     while c.cur.kind == TOK_ELSEIF and c.has_err == 0 do
-        push_if_jmp(c, emit_jmp(c, OP_JMP))
-        patch_jmp(c, false_jmp)
+        local je: u32 = emit_jmp(c)
+        if not push_if_jmp(c, je) then
+            c.if_jmps_len = jbase
+            return
+        end
+        njmps += 1
+        patch_jmp(c, jf)
         advance(c)
-        parse_expr(c)
+        jf = parse_cond_jmp_false(c)
         expect(c, TOK_THEN)
-        false_jmp = emit_jmp(c, OP_JMP_FALSE)
         begin_scope(c)
         parse_block(c)
         end_scope(c)
     end
 
     if c.cur.kind == TOK_ELSE then
-        push_if_jmp(c, emit_jmp(c, OP_JMP))
-        patch_jmp(c, false_jmp)
+        local je: u32 = emit_jmp(c)
+        if not push_if_jmp(c, je) then
+            c.if_jmps_len = jbase
+            return
+        end
+        njmps += 1
+        patch_jmp(c, jf)
         advance(c)
         begin_scope(c)
         parse_block(c)
         end_scope(c)
     else
-        patch_jmp(c, false_jmp)
+        patch_jmp(c, jf)
     end
 
-    expect(c, TOK_END)
-    for i in (jbase as u64) ..< (c.if_jmps_len as u64) do
-        patch_jmp(c, c.if_jmps[i])
+    for i in 0 ..< (njmps as u64) do
+        patch_jmp(c, c.if_jmps[(jbase as u64) + i])
     end
     c.if_jmps_len = jbase
+    expect(c, TOK_END)
 end
 
 function enter_loop(c: *Compiler)
@@ -2263,26 +2624,23 @@ function enter_loop(c: *Compiler)
         return
     end
     local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth)
-    lp.scope_depth = fs.scope_depth
-    lp.base_slot = fs.num_locals
     lp.break_base = c.break_len
+    lp.base_slot = fs.num_locals
     fs.loop_depth += 1
     c.loops_len = fs.loop_base + fs.loop_depth
 end
 
 function leave_loop(c: *Compiler)
     local fs: *FuncState = cur_fs(c)
-    if fs.loop_depth == 0 then
-        return
-    end
     fs.loop_depth -= 1
     c.loops_len = fs.loop_base + fs.loop_depth
     local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth)
-    local target: u32 = fs.proto.code_len
-    for i in (lp.break_base as u64) ..< (c.break_len as u64) do
-        patch_jmp_to(c, c.break_pcs[i], target)
+    local bstart: u32 = lp.break_base
+    local bend: u32 = c.break_len
+    for i in (bstart as u64) ..< (bend as u64) do
+        patch_jmp(c, c.break_pcs[i])
     end
-    c.break_len = lp.break_base
+    c.break_len = bstart
 end
 
 function parse_break_stmt(c: *Compiler)
@@ -2294,56 +2652,64 @@ function parse_break_stmt(c: *Compiler)
     end
     local lp: *LoopInfo = fs_loop_ptr(c, fs, fs.loop_depth - 1)
     if fs.num_locals > lp.base_slot then
-        emit_op(c, OP_CLOSE, 0, lp.base_slot)
+        emit_abx(c, OP_CLOSE, 0, local_stack_idx(lp.base_slot))
     end
-    local jpc: u32 = emit_jmp(c, OP_JMP)
-    push_break_pc(c, jpc)
+    local pc: u32 = emit_jmp(c)
+    push_break_pc(c, pc)
 end
 
 function parse_while_stmt(c: *Compiler)
-    advance(c) // 'while'
+    advance(c)
     local fs: *FuncState = cur_fs(c)
     local loop_start: u32 = fs.proto.code_len
-    parse_expr(c)
+    local jf: u32 = parse_cond_jmp_false(c)
     expect(c, TOK_DO)
-    local exit_jmp: u32 = emit_jmp(c, OP_JMP_FALSE)
     enter_loop(c)
     begin_scope(c)
     parse_block(c)
     end_scope(c)
     fs = cur_fs(c)
-    emit_op(c, OP_JMP, 0, (((loop_start as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
-    patch_jmp(c, exit_jmp)
+    local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    emit_sj(c, OP_JMP, back)
+    patch_jmp(c, jf)
     leave_loop(c)
     expect(c, TOK_END)
 end
 
 function parse_repeat_stmt(c: *Compiler)
-    advance(c) // 'repeat'
+    advance(c)
     local fs: *FuncState = cur_fs(c)
     local loop_start: u32 = fs.proto.code_len
     enter_loop(c)
     begin_scope(c)
     parse_block(c)
     expect(c, TOK_UNTIL)
-    parse_expr(c)
-    // Close locals inside repeat before jumping back or exiting!
+    local saved_free: u32 = cur_fs(c).free_reg
+    local cond_r, is_tmp = parse_subexpr_reg(c, 1)
     fs = cur_fs(c)
     local depth: u32 = fs.scope_depth
-    local popped_locals: u32 = 0
+    local popped: u32 = 0
     while fs.num_decls > 0 do
         local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls - 1)
         if (d.scope_depth as u32) < depth then break end
-        if d.kind == DECL_LOCAL then popped_locals += 1 end
+        if d.kind == DECL_LOCAL then popped += 1 end
         fs.num_decls -= 1
     end
     c.decls_len = fs.decl_base + fs.num_decls
-    if popped_locals > 0 then
-        fs.num_locals -= popped_locals
-        emit_op(c, OP_CLOSE, 0, fs.num_locals)
+    while c.type_aliases_len > fs.alias_base do
+        local ta: *TypeAlias = type_alias_ptr(c, c.type_aliases_len - 1)
+        if (ta.scope_depth as u32) < depth then break end
+        c.type_aliases_len -= 1
+    end
+    if popped > 0 then
+        fs.num_locals -= popped
+        emit_abx(c, OP_CLOSE, 0, local_stack_idx(fs.num_locals))
     end
     fs.scope_depth -= 1
-    emit_op(c, OP_JMP_FALSE, 0, (((loop_start as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
+    local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    emit_abx(c, OP_JMP_FALSE, cond_r, (back as u32) & 0xFFFF)
+    if is_tmp then cur_fs(c).free_reg = saved_free end
+    reset_free_reg(c)
     leave_loop(c)
 end
 
@@ -2360,46 +2726,43 @@ function parse_for_stmt(c: *Compiler)
     local first_ty: u16 = parse_opt_type_annot(c)
 
     if c.cur.kind == TOK_EQ then
-        // Numeric `for i = init, limit [, step] do ... end`
         advance(c)
         begin_scope(c)
         local base_slot: u32 = fs.num_locals
-        // 3 hidden slots: init, limit, step (registered before expressions; loop var `i` registered AFTER!)
+        if base_slot + 4 > REG_DIRECT_MAX then
+            comp_err(c, RT_STR_ERR_TOO_MANY_LOCALS)
+            return
+        end
+        // 3 hidden slots: init, limit, step
         add_decl(c, 0, 0, DECL_LOCAL, 1)
         add_decl(c, 0, 0, DECL_LOCAL, 1)
         add_decl(c, 0, 0, DECL_LOCAL, 1)
 
-        parse_expr(c)
-        emit_op(c, OP_SET_LOCAL, 0, base_slot)
+        parse_expr_to(c, base_slot)
         expect(c, TOK_COMMA)
-        parse_expr(c)
-        emit_op(c, OP_SET_LOCAL, 0, base_slot + 1)
+        parse_expr_to(c, base_slot + 1)
         if c.cur.kind == TOK_COMMA then
             advance(c)
-            parse_expr(c)
+            parse_expr_to(c, base_slot + 2)
         else
-            local kv: core.KVal
-            core.kval_set_int(&kv, 1)
-            fs = cur_fs(c)
-            local ci: u32 = add_const(c, fs, &kv)
-            emit_op(c, OP_LOAD_K, 0, ci)
+            emit_load_int(c, base_slot + 2, 1)
         end
-        emit_op(c, OP_SET_LOCAL, 0, base_slot + 2)
-        // Loop control variable `i` at base_slot + 3 (Lua 5.5: `<const>`, visible only inside body!)
+        // Loop control variable `i` at base_slot + 3 (<const>)
         add_decl(c, first_s, first_l, DECL_LOCAL, 1)
         set_last_decl_ty(c, first_ty)
+        reset_free_reg(c)
         expect(c, TOK_DO)
 
-        local prep_pc: u32 = emit_op(c, OP_FOR_PREP, base_slot, 0)
+        local prep_pc: u32 = emit_abx(c, OP_FOR_PREP, base_slot, 0)
         fs = cur_fs(c)
         local body_pc: u32 = fs.proto.code_len
         enter_loop(c)
         begin_scope(c)
         parse_block(c)
         end_scope(c)
-        // Close loop var `i` upvalue per iteration (handled inside OP_FOR_LOOP too)
         fs = cur_fs(c)
-        emit_op(c, OP_FOR_LOOP, base_slot, (((body_pc as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
+        local back: i32 = (body_pc as i32) - ((fs.proto.code_len + 1) as i32)
+        emit_abx(c, OP_FOR_LOOP, base_slot, (back as u32) & 0xFFFF)
         patch_jmp(c, prep_pc)
         leave_loop(c)
         end_scope(c)
@@ -2435,34 +2798,37 @@ function parse_for_stmt(c: *Compiler)
     begin_scope(c)
     fs = cur_fs(c)
     local base_slot: u32 = fs.num_locals
-    // Evaluate iterator triple (iter, state, control)
-    parse_expr_list_adjusted(c, 3)
-    // Reserve 3 hidden slots + nvars loop slots
+    if base_slot + 3 + nvars > REG_DIRECT_MAX then
+        comp_err(c, RT_STR_ERR_TOO_MANY_LOCALS)
+        c.var_len = vbase
+        return
+    end
+    reserve_regs(c, 3)
+    parse_expr_list_to(c, base_slot, 3)
+    // Register 3 hidden slots + nvars loop slots
     add_decl(c, 0, 0, DECL_LOCAL, 1)
     add_decl(c, 0, 0, DECL_LOCAL, 1)
     add_decl(c, 0, 0, DECL_LOCAL, 1)
     for i in 0 ..< (nvars as u64) do
-        // Lua 5.5: ONLY the first control variable (i == 0) is `<const>`!
         local vi: *VarItem = var_item_ptr(c, vbase + (i as u32))
         add_decl(c, vi.name_start, vi.name_len, DECL_LOCAL, vi.is_const)
         set_last_decl_ty(c, vi.ty)
     end
     c.var_len = vbase
-    emit_op(c, OP_SET_LOCAL, 0, base_slot + 2)
-    emit_op(c, OP_SET_LOCAL, 0, base_slot + 1)
-    emit_op(c, OP_SET_LOCAL, 0, base_slot)
+    reset_free_reg(c)
     expect(c, TOK_DO)
 
     fs = cur_fs(c)
     local loop_start: u32 = fs.proto.code_len
-    emit_op(c, OP_TFOR_CALL, base_slot, nvars)
-    local exit_jmp: u32 = emit_jmp(c, OP_JMP)
+    emit_abc(c, OP_TFOR_CALL, base_slot, nvars, 0)
+    local exit_jmp: u32 = emit_jmp(c)
     enter_loop(c)
     begin_scope(c)
     parse_block(c)
     end_scope(c)
     fs = cur_fs(c)
-    emit_op(c, OP_JMP, 0, (((loop_start as i32) - ((fs.proto.code_len + 1) as i32)) as u32) & 0xFFFF)
+    local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    emit_sj(c, OP_JMP, back)
     patch_jmp(c, exit_jmp)
     leave_loop(c)
     end_scope(c)
@@ -2478,14 +2844,31 @@ function parse_return_stmt(c: *Compiler)
         if not ty_compat(TY_NIL, rty) then
             comp_err_line(c, RT_STR_ERR_TYPE, ret_line)
         end
-        emit_op(c, OP_RETURN, 0, 0)
+        emit_abc(c, OP_RETURN, 0, 1, 0)
         return
     end
+
+    // Fast path: `return local_var` (1 direct local, no comma!) -> ZERO MOVE!
+    local lpacked, lok = try_direct_local(c)
+    if lok and (is_block_end(c.nxt.kind) or c.nxt.kind == TOK_SEMI) then
+        local lreg: u32 = (lpacked & 0xFFFF) as u32
+        local lty: u16 = ((lpacked >> 16) & 0xFFFF) as u16
+        advance(c)
+        if not ty_compat(lty, cur_fs(c).ret_ty) then
+            comp_err_line(c, RT_STR_ERR_TYPE, ret_line)
+        end
+        if c.cur.kind == TOK_SEMI then advance(c) end
+        emit_abc(c, OP_RETURN, lreg, 2, 0)
+        return
+    end
+
+    local rbase: u32 = cur_fs(c).free_reg
     local nfixed: u32 = 0
     local is_mr: bool = false
     local first_ty: u16 = TY_ANY
     while c.has_err == 0 do
-        local mr: bool = parse_expr(c)
+        local ar: u32 = alloc_reg(c) // rbase + nfixed
+        local mr: bool = parse_expr_to(c, ar)
         if nfixed == 0 then
             first_ty = c.last_expr_ty
         end
@@ -2494,7 +2877,7 @@ function parse_return_stmt(c: *Compiler)
             advance(c)
         else
             if mr and c.last_multret_pc >= 0 then
-                patch_b(c, c.last_multret_pc as u32, MULTRET)
+                patch_c(c, c.last_multret_pc as u32, 0) // MULTRET
                 is_mr = true
             else
                 nfixed += 1
@@ -2508,137 +2891,136 @@ function parse_return_stmt(c: *Compiler)
     end
     if c.cur.kind == TOK_SEMI then advance(c) end
     if is_mr then
-        // Tail-call optimization: `return f(args)` where last op is OP_CALL
+        // Tail-call optimization: `return f(args)` where last op is OP_CALL at rbase!
         if nfixed == 0 and c.last_multret_pc >= 0 then
             local p: *core.KProto = cur_fs(c).proto
             local tpc: u64 = c.last_multret_pc as u64
             local ins: u32 = p.code[tpc]
-            if (ins & 0xFF) == OP_CALL then
+            if (ins & 0xFF) == OP_CALL and ((ins >> 8) & 0xFF) == rbase then
                 p.code[tpc] = (ins & 0xFFFFFF00) | OP_TAILCALL
             end
         end
-        emit_op(c, OP_RETURN, nfixed, 1)
+        emit_abc(c, OP_RETURN, rbase, 0, 0) // B=0 -> multret from rbase
     else
-        emit_op(c, OP_RETURN, nfixed, 0)
+        emit_abc(c, OP_RETURN, rbase, nfixed + 1, 0)
     end
+    reset_free_reg(c)
 end
 
 function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
-    // Parses one LHS variable/index or (if is_first) a function call statement!
-    // Returns true if this was a function call statement (already emitted).
+    // Parses one LHS variable/index or (if is_first) a function call statement.
+    // Returns true if this was a statement call (already emitted).
     if c.cur.kind ~= TOK_IDENT and c.cur.kind ~= TOK_LPAREN then
         comp_err(c, RT_STR_ERR_SYNTAX)
         return false
     end
 
-    local is_simple_var: bool = false
-    local var_kind: u32 = 0
-    local var_idx: u32 = 0
-    local var_const: u8 = 0
-
+    local cur_reg: u32 = 0
     if c.cur.kind == TOK_IDENT then
         local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
-        var_kind = (vinfo & 0xFF) as u32
-        var_idx = vidx
-        var_const = ((vinfo >> 8) & 0xFF) as u8
+        local vk: u32 = (vinfo & 0xFF) as u32
+        local vc: u8 = ((vinfo >> 8) & 0xFF) as u8
         advance(c)
         if c.cur.kind == TOK_EQ or c.cur.kind == TOK_COMMA then
-            if var_const ~= 0 then
+            if vc ~= 0 then
                 comp_err(c, RT_STR_ERR_CONST)
                 return false
             end
-            if var_kind == VAR_LOCAL then out.kind = LHS_LOCAL as u16
-            elseif var_kind == VAR_UPVAL then out.kind = LHS_UPVAL as u16
+            if vk == VAR_LOCAL then out.kind = LHS_LOCAL as u16
+            elseif vk == VAR_UPVAL then out.kind = LHS_UPVAL as u16
             else out.kind = LHS_GLOBAL as u16 end
             out.ty = ((vinfo >> 16) & 0xFFFF) as u16
-            out.idx = var_idx
+            out.idx = vidx
             return false
         end
-        // Not a simple var assignment; load it for suffix chain
-        if var_kind == VAR_LOCAL then emit_op(c, OP_GET_LOCAL, 0, var_idx)
-        elseif var_kind == VAR_UPVAL then emit_op(c, OP_GET_UPVAL, 0, var_idx)
-        else emit_op(c, OP_GET_GLOBAL, 0, var_idx) end
+        cur_reg = alloc_reg(c)
+        if vk == VAR_LOCAL then emit_get_local(c, cur_reg, vidx)
+        elseif vk == VAR_UPVAL then emit_abx(c, OP_GET_UPVAL, cur_reg, vidx)
+        else emit_abx(c, OP_GET_GLOBAL, cur_reg, vidx) end
     else
         advance(c)
-        parse_expr(c)
+        cur_reg = alloc_reg(c)
+        parse_expr_to(c, cur_reg)
         expect(c, TOK_RPAREN)
     end
 
     local last_was_call: bool = false
     local last_was_index: bool = false
-    local tbl_s: u32 = 0
-    local key_s: u32 = 0
+    local tbl_r: u32 = 0
+    local key_r: u32 = 0
 
     while c.has_err == 0 do
         local k: u32 = c.cur.kind
         if k == TOK_DOT then
             if last_was_index then
-                emit_op(c, OP_GET_LOCAL, 0, tbl_s)
-                emit_op(c, OP_GET_LOCAL, 0, key_s)
-                emit_op(c, OP_GET_TABLE, 0, 0)
+                emit_abc(c, OP_GET_TABLE, cur_reg, tbl_r, key_r)
+                cur_fs(c).free_reg = cur_reg + 1
             end
             advance(c)
-            if c.cur.kind ~= TOK_IDENT then
-                comp_err(c, RT_STR_ERR_SYNTAX)
-                return false
-            end
+            if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return false end
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
             if c.cur.kind == TOK_EQ or c.cur.kind == TOK_COMMA then
-                tbl_s = alloc_temp_slot(c)
-                key_s = alloc_temp_slot(c)
-                emit_op(c, OP_SET_LOCAL, 0, tbl_s)
-                emit_op(c, OP_LOAD_K, 0, ci)
-                emit_op(c, OP_SET_LOCAL, 0, key_s)
+                tbl_r = cur_reg
+                key_r = alloc_reg(c)
+                emit_abx(c, OP_LOAD_K, key_r, ci)
                 last_was_index = true
                 last_was_call = false
                 break
             else
-                emit_op(c, OP_LOAD_K, 0, ci)
-                emit_op(c, OP_GET_TABLE, 0, 0)
+                if ci < 256 then
+                    emit_abc(c, OP_GET_FIELD, cur_reg, cur_reg, ci)
+                else
+                    local kr: u32 = alloc_reg(c)
+                    emit_abx(c, OP_LOAD_K, kr, ci)
+                    emit_abc(c, OP_GET_TABLE, cur_reg, cur_reg, kr)
+                    cur_fs(c).free_reg = cur_reg + 1
+                end
                 last_was_index = false
                 last_was_call = false
             end
         elseif k == TOK_LBRACK then
             if last_was_index then
-                emit_op(c, OP_GET_LOCAL, 0, tbl_s)
-                emit_op(c, OP_GET_LOCAL, 0, key_s)
-                emit_op(c, OP_GET_TABLE, 0, 0)
+                emit_abc(c, OP_GET_TABLE, cur_reg, tbl_r, key_r)
+                cur_fs(c).free_reg = cur_reg + 1
             end
             advance(c)
-            tbl_s = alloc_temp_slot(c)
-            emit_op(c, OP_SET_LOCAL, 0, tbl_s)
-            parse_expr(c)
+            tbl_r = cur_reg
+            key_r = alloc_reg(c)
+            parse_expr_to(c, key_r)
             expect(c, TOK_RBRACK)
             if c.cur.kind == TOK_EQ or c.cur.kind == TOK_COMMA then
-                key_s = alloc_temp_slot(c)
-                emit_op(c, OP_SET_LOCAL, 0, key_s)
                 last_was_index = true
                 last_was_call = false
                 break
             else
-                key_s = alloc_temp_slot(c)
-                emit_op(c, OP_SET_LOCAL, 0, key_s)
-                emit_op(c, OP_GET_LOCAL, 0, tbl_s)
-                emit_op(c, OP_GET_LOCAL, 0, key_s)
-                emit_op(c, OP_GET_TABLE, 0, 0)
+                emit_abc(c, OP_GET_TABLE, cur_reg, tbl_r, key_r)
+                cur_fs(c).free_reg = cur_reg + 1
                 last_was_index = false
                 last_was_call = false
             end
         elseif k == TOK_COLON then
             advance(c)
-            if c.cur.kind ~= TOK_IDENT then
-                comp_err(c, RT_STR_ERR_SYNTAX)
-                return false
-            end
+            if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return false end
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
-            emit_op(c, OP_SELF, 0, ci)
-            parse_call_args(c, true)
+            alloc_reg(c) // cur_reg + 1 for self
+            if ci < 256 then
+                emit_abc(c, OP_SELF, cur_reg, cur_reg, ci)
+            else
+                emit_abc(c, OP_MOVE, cur_reg + 1, cur_reg, 0)
+                local kr: u32 = alloc_reg(c)
+                emit_abx(c, OP_LOAD_K, kr, ci)
+                emit_abc(c, OP_GET_TABLE, cur_reg, cur_reg, kr)
+                cur_fs(c).free_reg = cur_reg + 2
+            end
+            parse_call_args_at(c, cur_reg, true)
+            cur_fs(c).free_reg = cur_reg + 1
             last_was_call = true
             last_was_index = false
         elseif k == TOK_LPAREN or k == TOK_STR or k == TOK_LBRACE then
-            parse_call_args(c, false)
+            parse_call_args_at(c, cur_reg, false)
+            cur_fs(c).free_reg = cur_reg + 1
             last_was_call = true
             last_was_index = false
         else
@@ -2647,9 +3029,8 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
     end
 
     if last_was_call and is_first and c.cur.kind ~= TOK_EQ and c.cur.kind ~= TOK_COMMA then
-        // Statement call: patch nret to 0!
         if c.last_multret_pc >= 0 then
-            patch_b(c, c.last_multret_pc as u32, 0)
+            patch_c(c, c.last_multret_pc as u32, 1) // C=1 -> want 0 results!
         end
         return true
     end
@@ -2657,8 +3038,8 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
     if last_was_index then
         out.kind = LHS_INDEX as u16
         out.ty = TY_ANY
-        out.tbl_slot = tbl_s
-        out.key_slot = key_s
+        out.tbl_slot = tbl_r
+        out.key_slot = key_r
         return false
     end
 
@@ -2667,8 +3048,6 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
 end
 
 function parse_expr_or_assign_stmt(c: *Compiler)
-    local fs: *FuncState = cur_fs(c)
-    local saved_locals: u32 = fs.num_locals
     local lbase: u32 = c.lhs_len
     if not ensure_lhs(c, lbase + 1) then
         return
@@ -2678,8 +3057,8 @@ function parse_expr_or_assign_stmt(c: *Compiler)
     local first_t: LhsTarget
     local was_call: bool = parse_lhs_target(c, &first_t, true)
     if was_call or c.has_err ~= 0 then
-        cur_fs(c).num_locals = saved_locals
         c.lhs_len = lbase
+        reset_free_reg(c)
         return
     end
     rt.rt_memcpy(lhs_item_ptr(c, lbase) as *u8, (&first_t) as *const u8, sizeof(LhsTarget) as u64)
@@ -2688,8 +3067,8 @@ function parse_expr_or_assign_stmt(c: *Compiler)
     while c.cur.kind == TOK_COMMA and c.has_err == 0 do
         advance(c)
         if not ensure_lhs(c, lbase + nt + 1) then
-            cur_fs(c).num_locals = saved_locals
             c.lhs_len = lbase
+            reset_free_reg(c)
             return
         end
         c.lhs_len = lbase + nt + 1
@@ -2701,7 +3080,30 @@ function parse_expr_or_assign_stmt(c: *Compiler)
 
     local eq_line: u32 = c.cur.line
     expect(c, TOK_EQ)
-    parse_expr_list_adjusted(c, nt)
+
+    // Fast path: single assignment to direct local `s = s + i` -> discharge DIRECTLY into R(s)!
+    if nt == 1 then
+        local t0: *LhsTarget = lhs_item_ptr(c, lbase)
+        if (t0.kind as u32) == LHS_LOCAL and t0.idx < REG_DIRECT_MAX then
+            parse_expr_to(c, t0.idx)
+            if not ty_compat(c.last_expr_ty, t0.ty) then
+                comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
+            end
+            // Discard any extra comma-separated RHS expressions
+            while c.cur.kind == TOK_COMMA and c.has_err == 0 do
+                advance(c)
+                local d: u32 = alloc_reg(c)
+                parse_expr_to(c, d)
+                reset_free_reg(c)
+            end
+            c.lhs_len = lbase
+            reset_free_reg(c)
+            return
+        end
+    end
+
+    local rbase: u32 = reserve_regs(c, nt)
+    parse_expr_list_to(c, rbase, nt)
     if nt == 1 then
         local t0: *LhsTarget = lhs_item_ptr(c, lbase)
         if not ty_compat(c.last_expr_ty, t0.ty) then
@@ -2709,28 +3111,24 @@ function parse_expr_or_assign_stmt(c: *Compiler)
         end
     end
 
-    // Assign in reverse order
-    local val_tmp: u32 = alloc_temp_slot(c)
+    // Assign in reverse order (Lua spec!)
     local i: i32 = (nt as i32) - 1
     while i >= 0 do
         local t: *LhsTarget = lhs_item_ptr(c, lbase + (i as u32))
+        local vr: u32 = rbase + (i as u32)
         if (t.kind as u32) == LHS_LOCAL then
-            emit_op(c, OP_SET_LOCAL, 0, t.idx)
+            emit_set_local(c, t.idx, vr)
         elseif (t.kind as u32) == LHS_UPVAL then
-            emit_op(c, OP_SET_UPVAL, 0, t.idx)
+            emit_abx(c, OP_SET_UPVAL, vr, t.idx)
         elseif (t.kind as u32) == LHS_GLOBAL then
-            emit_op(c, OP_SET_GLOBAL, 0, t.idx)
+            emit_abx(c, OP_SET_GLOBAL, vr, t.idx)
         else
-            emit_op(c, OP_SET_LOCAL, 0, val_tmp)
-            emit_op(c, OP_GET_LOCAL, 0, t.tbl_slot)
-            emit_op(c, OP_GET_LOCAL, 0, t.key_slot)
-            emit_op(c, OP_GET_LOCAL, 0, val_tmp)
-            emit_op(c, OP_SET_TABLE, 0, 0)
+            emit_abc(c, OP_SET_TABLE, t.tbl_slot, t.key_slot, vr)
         end
         i -= 1
     end
-    cur_fs(c).num_locals = saved_locals
     c.lhs_len = lbase
+    reset_free_reg(c)
 end
 
 function parse_stmt(c: *Compiler)
@@ -2760,8 +3158,7 @@ function parse_stmt(c: *Compiler)
     elseif k == TOK_BREAK then
         parse_break_stmt(c)
     elseif is_type_word(c, &c.cur) and c.nxt.kind == TOK_IDENT then
-        // Contextual Luau-style lexical type alias: `type Name = Type`
-        advance(c) // consume 'type'
+        advance(c)
         local ns: u32 = c.cur.start
         local nl: u32 = c.cur.len
         advance(c)
@@ -2769,7 +3166,6 @@ function parse_stmt(c: *Compiler)
         local ty: u16 = parse_type_expr(c)
         add_type_alias(c, ns, nl, ty)
     elseif is_global_word(c, &c.cur) then
-        // Contextual Lua 5.5 `global` declaration check!
         local nk: u32 = c.nxt.kind
         if nk == TOK_STAR or nk == TOK_LT or nk == TOK_FUNCTION or nk == TOK_IDENT then
             parse_global_stmt(c)
@@ -2779,6 +3175,7 @@ function parse_stmt(c: *Compiler)
     else
         parse_expr_or_assign_stmt(c)
     end
+    reset_free_reg(c)
 end
 
 function parse_block(c: *Compiler)
@@ -2793,10 +3190,6 @@ function parse_block(c: *Compiler)
     c.parse_depth -= 1
 end
 
-// ---- Patch `names_eq` to support implicit `self` ----
-// Note: resolve_in_fs uses names_eq; let's update names_eq to check s1 == 0xFFFFFFFF!
-// Wait: we already wrote names_eq above; let's make sure resolve_in_fs calls names_eq_self!
-
 // ---- Top-Level Compile Entrypoint ----
 
 export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64): *core.KProto
@@ -2809,15 +3202,12 @@ export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64):
     comp.cur_fs = -1
     comp.last_multret_pc = -1
 
-    // Pause GC during compilation to keep proto pointers stable & fast
     local prev_gc: u32 = vm.gc_paused
     vm.gc_paused = 1
 
-    // Prime 2-token lookahead
     lex_next(&comp, &comp.cur)
     lex_next(&comp, &comp.nxt)
 
-    // Open chunk function (vararg, implicit `global *` at depth 0)
     local res: *core.KProto = nil
     local fidx: i32 = open_func(&comp, -1)
     if fidx >= 0 then
@@ -2825,19 +3215,16 @@ export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64):
         fs.is_vararg = 1
         fs.proto.flags = PROTO_VARARG
         add_decl(&comp, 0, 0, DECL_GLOBAL_STAR, 0)
+        reset_free_reg(&comp)
 
-        local top_pc: u32 = emit_op(&comp, OP_SET_STACK_TOP, 0, 0)
         parse_block(&comp)
         if comp.cur.kind ~= TOK_EOF then
             comp_err(&comp, RT_STR_ERR_SYNTAX)
         end
-        fs = get_fs(&comp, fidx)
-        patch_b(&comp, top_pc, fs.max_locals)
 
         res = close_func(&comp)
     end
 
-    // Free any remaining unclosed FuncState upval arrays (on error) and compiler pools
     if (comp.funcs as u64) ~= 0 then
         for i in 0 ..< (comp.num_funcs as u64) do
             local ufs: *FuncState = get_fs(&comp, i as i32)
@@ -2847,30 +3234,14 @@ export function kahlua_compile(vm: *core.VmState, src: *const u8, src_len: u64):
         end
         core.heap_free_raw(vm, comp.funcs as *u8)
     end
-    if (comp.decls as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.decls as *u8)
-    end
-    if (comp.loops as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.loops as *u8)
-    end
-    if (comp.break_pcs as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.break_pcs as *u8)
-    end
-    if (comp.if_jmps as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.if_jmps as *u8)
-    end
-    if (comp.var_buf as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.var_buf as *u8)
-    end
-    if (comp.lhs_buf as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.lhs_buf as *u8)
-    end
-    if (comp.type_aliases as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.type_aliases as *u8)
-    end
-    if (comp.str_buf as u64) ~= 0 then
-        core.heap_free_raw(vm, comp.str_buf)
-    end
+    if (comp.decls as u64) ~= 0 then core.heap_free_raw(vm, comp.decls as *u8) end
+    if (comp.loops as u64) ~= 0 then core.heap_free_raw(vm, comp.loops as *u8) end
+    if (comp.break_pcs as u64) ~= 0 then core.heap_free_raw(vm, comp.break_pcs as *u8) end
+    if (comp.if_jmps as u64) ~= 0 then core.heap_free_raw(vm, comp.if_jmps as *u8) end
+    if (comp.var_buf as u64) ~= 0 then core.heap_free_raw(vm, comp.var_buf as *u8) end
+    if (comp.lhs_buf as u64) ~= 0 then core.heap_free_raw(vm, comp.lhs_buf as *u8) end
+    if (comp.type_aliases as u64) ~= 0 then core.heap_free_raw(vm, comp.type_aliases as *u8) end
+    if (comp.str_buf as u64) ~= 0 then core.heap_free_raw(vm, comp.str_buf) end
     vm.gc_paused = prev_gc
 
     if comp.has_err ~= 0 then
