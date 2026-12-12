@@ -35261,6 +35261,27 @@ nat_string_unpack:
             end
             end
             end
+            t0 = mem64[stack + frame.l1]
+            t1 := r_s2
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t0 += 136
+            t0 = mem32[t0]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t0 >u t1 then
+            t0 := r_s0
+            t0 += 136
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l1]
+            t1 := r_s2
+            t0 += t1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            end
             goto .L499
             .L500:
             t0 := r_s0
@@ -39128,5 +39149,5 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=e6741f5842db46f8642e43f60222ca930d48eb3b9f6e45dd085e540b3cf69445
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=62fb73546d61cf9abe1bf98a76638db6e8a1db54bf360f29f2e1720d30836b7f
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=059de65577427104fa836053cef5dd9e9ecde8f516bd54a3e11061d7c6aa9b6e
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=add870b9c320109f406d56100bc218433b0f196ce7256626c71478ffd7114329
 // @hydro-provenance-end

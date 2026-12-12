@@ -5489,6 +5489,9 @@ function nat_string_unpack(vm: *core.VmState, base: u32, nargs: u32): i64
             core.kval_set_str(slot_ptr(vm, base + nres), out_s)
             nres += 1
         end
+        if base + nres > vm.stack_top then
+            vm.stack_top = base + nres
+        end
     end
     if not core.vm_ensure_stack(vm, base + nres + 4) then
         core.gc_pop_roots(vm, 2)

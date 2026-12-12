@@ -125,6 +125,19 @@ local many_packed = string.pack(many_fmt, table.unpack(many_args))
 local unpacked = table.pack(string.unpack(many_fmt, many_packed))
 assert(unpacked.n == 81 and unpacked[1] == "item1" and unpacked[80] == "item80" and unpacked[81] == #many_packed + 1)
 
+-- Large multi-string unpack forcing GC cycles mid-unpack (Hydrogen audit regression)
+local big_parts = {}
+for i = 1, 1500 do
+    big_parts[i] = string.format("R%06d", i) .. string.rep("Z", 57)
+end
+local big_blob = table.concat(big_parts)
+local big_fmt = string.rep("c64", 1500)
+local big_out = table.pack(string.unpack(big_fmt, big_blob))
+assert(big_out.n == 1501)
+for i = 1, 1500 do
+    assert(big_out[i] == big_parts[i])
+end
+
 print("ok-pack")
 
 -- ============================================================
