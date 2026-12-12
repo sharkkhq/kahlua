@@ -1,863 +1,1153 @@
-// tests/host_test.asm — Native Linux x86-64 ELF64 Verification Suite for Kahlua Lua 5.5 VM
-// Build: /home/skylearj/projects/kyogre/kyogre build --target sysv_x64 -o /tmp/opencode/kahlua_test tests/host_test.asm
-// Run:   /tmp/opencode/kahlua_test
+// tests/host_test.asm — Portable Dual-Arch + macOS (sysv_x64, aapcs64, darwin_a64) Verification Suite for Kahlua Lua 5.5 VM
 
-bits 64
-org 0x400000
-
-import "std/abi/elf64.asm" as elf
-import "std/os/linux.asm" as linux
+if_abi darwin_a64
+    org 0x100000000
+    import "std/macho64_exe.asm" as mo_exe
+    import "std/abi/darwin.asm" as dsys
+else
+    org 0x400000
+    import "std/elf64_exe.asm" as elf_exe
+    import "std/abi/linux.asm" as lsys
+end
+import "std/os/io.asm" as osio
 import "kahlua/lib.asm" as kahlua
 
 HEAP_BYTES = 131072   // Exact 128 KiB heap (proves GC stress test inside 128 KiB!)
 OUT_CAP    = 1024
 
 ehdr:
-    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=mem_end - text_end)
+if_abi darwin_a64
+    emit mo_exe.hdr_minimal_bss(entry=_start, base=ehdr, text_end=text_end, file_end=file_end, bss_size=bss_end - bss_start)
+else
+    emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+end
+
+// ---- Contracts ----
+
+contract print_str
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_ok
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_err
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_7
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_11
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_12
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract host_fn_dispatch
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract host_main
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+// ---- Entry Point ----
+
+align 16
+_start:
+if_abi darwin_a64
+    bl host_main
+    mov x16, dsys.SYS_EXIT
+    svc 0x80
+    brk 0
+elseif_arch aarch64
+    bl host_main
+    mov x8, lsys.SYS_EXIT_GROUP
+    svc 0
+    brk 0
+else
+    and rsp, -16
+    call host_main
+    mov rdi, rax
+    mov eax, lsys.SYS_EXIT_GROUP
+    syscall
+    ud2
+end
 
 // ---- Helpers ----
 
-// print_str(rdi=ptr, rsi=len)
+// print_str(arg0=ptr, arg1=len)
+align 16
 print_str:
-    push rdi
-    push rsi
-    mov rdx, rsi
-    mov rsi, rdi
-    mov rdi, 1
-    call linux.write_all
-    pop rsi
-    pop rdi
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        frame save abi.lr, align 16
+            a2 := a1
+            a1 := a0
+            a0 = osio.STDOUT_FD
+            invoke osio.write_all
+        end
+        ret
+    end
 
-// run_test_ok(rdi=name, rsi=name_len, rdx=src, rcx=src_len, r8=exp, r9=exp_len)
-// Initializes a fresh VM on test_heap (128 KiB), evaluates src with fuel=2000000,
-// checks err == 0 AND output == exp!
+// run_test_ok(arg0=name, arg1=name_len, arg2=src, arg3=src_len, arg4=exp, arg5=exp_len)
+align 16
 run_test_ok:
-    push rbp
-    mov rbp, rsp
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 24
-    // Save args
-    mov [rbp - 48], rdi   // name
-    mov [rbp - 56], rsi   // name_len
-    mov r12, rdx          // src
-    mov r13, rcx          // src_len
-    mov r14, r8           // exp
-    mov r15, r9           // exp_len
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_name @ abi.s0, s_nlen @ abi.s1, s_src @ abi.s2, s_slen @ abi.s3, s_exp @ abi.s4, s_elen @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_name := a0
+            s_nlen := a1
+            s_src  := a2
+            s_slen := a3
+            s_exp  := a4
+            s_elen := a5
 
-    // Init fresh VM
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + test_heap]
-    mov rdx, HEAP_BYTES
-    call kahlua.kahlua_init
-    test rax, rax
-    jnz .fail
+            // Init fresh VM
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0 ~= 0 then
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                a0 := s_name
+                a1 := s_nlen
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                // Eval
+                addr @a0, test_vm
+                a1 := s_src
+                a2 := s_slen
+                movi @a3, 2000000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                // r0 = out_len, r1 = err
+                if r1:32 ~= 0 then
+                    s_src := r0
+                    addr @a0, s_fail
+                    a1 = 7
+                    invoke print_str
+                    a0 := s_name
+                    a1 := s_nlen
+                    invoke print_str
+                    addr @a0, s_got_err
+                    a1 = 11
+                    invoke print_str
+                    addr @a0, test_out
+                    a1 := s_src
+                    invoke print_str
+                    addr @a0, s_nl
+                    a1 = 1
+                    invoke print_str
+                    addr @t0, n_fail
+                    t1 = mem64[t0]
+                    t1 += 1
+                    mem64[t0] = t1
+                else
+                    // Compare length & bytes
+                    s_src := r0
+                    s_slen = 1
+                    if s_src ~= s_elen then
+                        s_slen = 0
+                    else
+                        t0 = 0
+                        addr @a0, test_out
+                        while t0 <u s_elen do
+                            a1 = mem8[a0 + t0]
+                            a2 = mem8[s_exp + t0]
+                            if a1 ~= a2 then
+                                s_slen = 0
+                                break
+                            end
+                            t0 += 1
+                        end
+                    end
 
-    // Eval
-    lea rdi, [rip + test_vm]
-    mov rsi, r12
-    mov rdx, r13
-    mov rcx, 2000000
-    lea r8, [rip + test_out]
-    mov r9, OUT_CAP
-    call kahlua.kahlua_eval
-    // rax = out_len, rdx = err
-    test edx, edx
-    jnz .fail_err
-    cmp rax, r15
-    jne .fail_out
+                    if s_slen ~= 0 then
+                        addr @a0, s_pass
+                        a1 = 7
+                        invoke print_str
+                        a0 := s_name
+                        a1 := s_nlen
+                        invoke print_str
+                        addr @a0, s_nl
+                        a1 = 1
+                        invoke print_str
+                        addr @t0, n_pass
+                        t1 = mem64[t0]
+                        t1 += 1
+                        mem64[t0] = t1
+                    else
+                        addr @a0, s_fail
+                        a1 = 7
+                        invoke print_str
+                        a0 := s_name
+                        a1 := s_nlen
+                        invoke print_str
+                        addr @a0, s_got_out
+                        a1 = 7
+                        invoke print_str
+                        addr @a0, test_out
+                        a1 := s_src
+                        invoke print_str
+                        addr @a0, s_exp_out
+                        a1 = 7
+                        invoke print_str
+                        a0 := s_exp
+                        a1 := s_elen
+                        invoke print_str
+                        addr @a0, s_nl
+                        a1 = 1
+                        invoke print_str
+                        addr @t0, n_fail
+                        t1 = mem64[t0]
+                        t1 += 1
+                        mem64[t0] = t1
+                    end
+                end
+            end
+        end
+        ret
+    end
 
-    // Compare bytes
-    xor rcx, rcx
-    lea rbx, [rip + test_out]
-.cmp_loop:
-    cmp rcx, r15
-    jae .pass
-    mov al, [rbx + rcx]
-    cmp al, [r14 + rcx]
-    jne .fail_out
-    inc rcx
-    jmp .cmp_loop
-
-.pass:
-    lea rdi, [rip + s_pass]
-    mov rsi, 7
-    call print_str
-    mov rdi, [rbp - 48]
-    mov rsi, [rbp - 56]
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_pass]
-    jmp .done
-
-.fail_err:
-    mov rbx, rax
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    mov rdi, [rbp - 48]
-    mov rsi, [rbp - 56]
-    call print_str
-    lea rdi, [rip + s_got_err]
-    mov rsi, 11
-    call print_str
-    lea rdi, [rip + test_out]
-    mov rsi, rbx
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
-    jmp .done
-
-.fail_out:
-    mov rbx, rax
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    mov rdi, [rbp - 48]
-    mov rsi, [rbp - 56]
-    call print_str
-    lea rdi, [rip + s_got_out]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + test_out]
-    mov rsi, rbx
-    call print_str
-    lea rdi, [rip + s_exp_out]
-    mov rsi, 7
-    call print_str
-    mov rdi, r14
-    mov rsi, r15
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
-    jmp .done
-
-.fail:
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    mov rdi, [rbp - 48]
-    mov rsi, [rbp - 56]
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
-
-.done:
-    add rsp, 24
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
-    pop rbp
-    ret
-
-// run_test_err(rdi=name, rsi=name_len, rdx=src, rcx=src_len, r8=expected_err_code, r9=fuel)
+// run_test_err(arg0=name, arg1=name_len, arg2=src, arg3=src_len, arg4=expected_err_code, arg5=fuel)
+align 16
 run_test_err:
-    push rbp
-    mov rbp, rsp
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 24
-    mov [rbp - 48], rdi
-    mov [rbp - 56], rsi
-    mov r12, rdx
-    mov r13, rcx
-    mov r14, r8   // expected err code
-    mov r15, r9   // fuel
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_name @ abi.s0, s_nlen @ abi.s1, s_src @ abi.s2, s_slen @ abi.s3, s_exp @ abi.s4, s_fuel @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_name := a0
+            s_nlen := a1
+            s_src  := a2
+            s_slen := a3
+            s_exp  := a4
+            s_fuel := a5
 
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + test_heap]
-    mov rdx, HEAP_BYTES
-    call kahlua.kahlua_init
-    test rax, rax
-    jnz .e_fail
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0 == 0 then
+                addr @a0, test_vm
+                a1 := s_src
+                a2 := s_slen
+                a3 := s_fuel
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 == s_exp:32 then
+                    addr @a0, s_pass
+                    a1 = 7
+                    invoke print_str
+                    a0 := s_name
+                    a1 := s_nlen
+                    invoke print_str
+                    addr @a0, s_nl
+                    a1 = 1
+                    invoke print_str
+                    addr @t0, n_pass
+                    t1 = mem64[t0]
+                    t1 += 1
+                    mem64[t0] = t1
+                else
+                    addr @a0, s_fail
+                    a1 = 7
+                    invoke print_str
+                    a0 := s_name
+                    a1 := s_nlen
+                    invoke print_str
+                    addr @a0, s_nl
+                    a1 = 1
+                    invoke print_str
+                    addr @t0, n_fail
+                    t1 = mem64[t0]
+                    t1 += 1
+                    mem64[t0] = t1
+                end
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                a0 := s_name
+                a1 := s_nlen
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
 
-    lea rdi, [rip + test_vm]
-    mov rsi, r12
-    mov rdx, r13
-    mov rcx, r15
-    lea r8, [rip + test_out]
-    mov r9, OUT_CAP
-    call kahlua.kahlua_eval
-    // rdx = err
-    cmp edx, r14d
-    jne .e_fail
+// Test 7: External zero-copy string (equality + table key lookup both ways)
+align 16
+run_test_7:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ok = 0
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0 == 0 then
+                addr @a0, test_vm
+                addr @a1, ext_ro_val
+                movi @a2, ext_ro_val_e - ext_ro_val
+                invoke kahlua.kahlua_new_ext_str
+                a3 := r0
+                addr @a0, test_vm
+                addr @a1, ext_name
+                a2 = 3
+                invoke kahlua.kahlua_set_global_str
+                addr @a0, test_vm
+                addr @a1, tc_7
+                movi @a2, tc_7_e - tc_7
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 == 0 then
+                    movi @t1, te_7_e - te_7
+                    if r0 == t1 then
+                        s_ok = 1
+                        t0 = 0
+                        addr @a0, test_out
+                        addr @a1, te_7
+                        while t0 <u t1 do
+                            a2 = mem8[a0 + t0]
+                            a3 = mem8[a1 + t0]
+                            if a2 ~= a3 then
+                                s_ok = 0
+                                break
+                            end
+                            t0 += 1
+                        end
+                    end
+                end
+            end
 
-    lea rdi, [rip + s_pass]
-    mov rsi, 7
-    call print_str
-    mov rdi, [rbp - 48]
-    mov rsi, [rbp - 56]
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_pass]
-    jmp .e_done
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_7
+                movi @a1, tn_7_e - tn_7
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_7
+                movi @a1, tn_7_e - tn_7
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
 
-.e_fail:
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    mov rdi, [rbp - 48]
-    mov rsi, [rbp - 56]
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
+// Test 11: Host native registration & dispatch
+align 16
+run_test_11:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ok = 0
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0 == 0 then
+                addr @a0, test_vm
+                addr @a1, host_fn_dispatch
+                invoke kahlua.kahlua_set_host_dispatch
 
-.e_done:
-    add rsp, 24
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
-    pop rbp
-    ret
+                addr @a0, test_vm
+                addr @a1, host_fn_name
+                a2 = 8
+                a3 = 101
+                invoke kahlua.kahlua_register_native
 
-_start:
-    lea rdi, [rip + s_banner]
-    mov rsi, s_banner_end - s_banner
-    call print_str
+                addr @a0, test_vm
+                addr @a1, host_add2_name
+                a2 = 9
+                a3 = 102
+                invoke kahlua.kahlua_register_native
 
-    // 1. Arithmetic (i64, f64, floor // & %, div-by-zero)
-    lea rdi, [rip + tn_1]
-    mov rsi, tn_1_e - tn_1
-    lea rdx, [rip + tc_1]
-    mov rcx, tc_1_e - tc_1
-    lea r8,  [rip + te_1]
-    mov r9,  te_1_e - te_1
-    call run_test_ok
+                addr @a0, test_vm
+                addr @a1, host_sum6_name
+                a2 = 9
+                a3 = 103
+                invoke kahlua.kahlua_register_native
 
-    // 2. Tables, table.create, pairs, ipairs, table.insert/remove/concat, string & math stdlib
-    lea rdi, [rip + tn_2]
-    mov rsi, tn_2_e - tn_2
-    lea rdx, [rip + tc_2]
-    mov rcx, tc_2_e - tc_2
-    lea r8,  [rip + te_2]
-    mov r9,  te_2_e - te_2
-    call run_test_ok
+                addr @a0, test_vm
+                addr @a1, host_gc_name
+                a2 = 7
+                a3 = 104
+                invoke kahlua.kahlua_register_native
 
-    // 3. Closures & per-iteration for-loop upvalue capture
-    lea rdi, [rip + tn_3]
-    mov rsi, tn_3_e - tn_3
-    lea rdx, [rip + tc_3]
-    mov rcx, tc_3_e - tc_3
-    lea r8,  [rip + te_3]
-    mov r9,  te_3_e - te_3
-    call run_test_ok
+                addr @a0, test_vm
+                addr @a1, tc_11
+                movi @a2, tc_11_e - tc_11
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 == 0 then
+                    movi @t1, te_11_e - te_11
+                    if r0 == t1 then
+                        s_ok = 1
+                        t0 = 0
+                        addr @a0, test_out
+                        addr @a1, te_11
+                        while t0 <u t1 do
+                            a2 = mem8[a0 + t0]
+                            a3 = mem8[a1 + t0]
+                            if a2 ~= a3 then
+                                s_ok = 0
+                                break
+                            end
+                            t0 += 1
+                        end
+                    end
+                end
+            end
 
-    // 4a. Lua 5.5 global declarations (runtime behavior, contextual global, lexical scoping, global none, reinit error)
-    lea rdi, [rip + tn_4a]
-    mov rsi, tn_4a_e - tn_4a
-    lea rdx, [rip + tc_4a]
-    mov rcx, tc_4a_e - tc_4a
-    lea r8,  [rip + te_4a]
-    mov r9,  te_4a_e - te_4a
-    call run_test_ok
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_11
+                movi @a1, tn_11_e - tn_11
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_11
+                movi @a1, tn_11_e - tn_11
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
 
-    // 4b. Lua 5.5 global <const> X write -> compile error
-    lea rdi, [rip + tn_4b]
-    mov rsi, tn_4b_e - tn_4b
-    lea rdx, [rip + tc_4b]
-    mov rcx, tc_4b_e - tc_4b
-    mov r8,  kahlua.KAHLUA_ERR_COMP
-    mov r9,  100000
-    call run_test_err
+// Test 12: Public Host FFI (kahlua_call_global, zero-alloc kahlua_table_get_cstr, traceback, kahlua_destroy)
+align 16
+run_test_12:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ok = 1
 
-    // 4c. Lua 5.5 global <const> * undeclared write -> compile error
-    lea rdi, [rip + tn_4c]
-    mov rsi, tn_4c_e - tn_4c
-    lea rdx, [rip + tc_4c]
-    mov rcx, tc_4c_e - tc_4c
-    mov r8,  kahlua.KAHLUA_ERR_COMP
-    mov r9,  100000
-    call run_test_err
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
 
-    // 5a. Lua 5.5 numeric for-loop var direct assign -> compile error
-    lea rdi, [rip + tn_5a]
-    mov rsi, tn_5a_e - tn_5a
-    lea rdx, [rip + tc_5a]
-    mov rcx, tc_5a_e - tc_5a
-    mov r8,  kahlua.KAHLUA_ERR_COMP
-    mov r9,  100000
-    call run_test_err
+            // Define on_event, boom, and cfg table via kahlua_eval
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_12
+                movi @a2, tc_12_e - tc_12
+                movi @a3, 100000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
 
-    // 5b. Lua 5.5 numeric for-loop var closure assign -> compile error
-    lea rdi, [rip + tn_5b]
-    mov rsi, tn_5b_e - tn_5b
-    lea rdx, [rip + tc_5b]
-    mov rcx, tc_5b_e - tc_5b
-    mov r8,  kahlua.KAHLUA_ERR_COMP
-    mov r9,  100000
-    call run_test_err
+            // Set output buffer & prepare args [21, "ok"]
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, test_out
+                movi @a2, OUT_CAP
+                invoke kahlua.kahlua_set_output
 
-    // 5c. Lua 5.5 generic for-loop 1st var assign -> compile error
-    lea rdi, [rip + tn_5c]
-    mov rsi, tn_5c_e - tn_5c
-    lea rdx, [rip + tc_5c]
-    mov rcx, tc_5c_e - tc_5c
-    mov r8,  kahlua.KAHLUA_ERR_COMP
-    mov r9,  100000
-    call run_test_err
+                addr @a0, t12_args
+                a1 = 21
+                invoke kahlua.kahlua_val_set_int
 
-    // 5d. Lua 5.5 generic for-loop 2nd var mutable -> OK
-    lea rdi, [rip + tn_5d]
-    mov rsi, tn_5d_e - tn_5d
-    lea rdx, [rip + tc_5d]
-    mov rcx, tc_5d_e - tc_5d
-    lea r8,  [rip + te_5d]
-    mov r9,  te_5d_e - te_5d
-    call run_test_ok
+                addr @a0, test_vm
+                addr @a1, t12_args
+                a1 += kahlua.KAHLUA_VAL_SIZE
+                addr @a2, t12_arg_ok
+                a3 = 2
+                invoke kahlua.kahlua_val_set_str
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
 
-    // 6a. Lua 5.5 named varargs (args.n, args[1], mutation reflected in ...)
-    lea rdi, [rip + tn_6a]
-    mov rsi, tn_6a_e - tn_6a
-    lea rdx, [rip + tc_6a]
-    mov rcx, tc_6a_e - tc_6a
-    lea r8,  [rip + te_6a]
-    mov r9,  te_6a_e - te_6a
-    call run_test_ok
+            // Call on_event(21, "ok") -> 42, "ok!"
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_fn_on_event
+                a2 = 8
+                addr @a3, t12_args
+                a4 = 2
+                movi @a5, 100000
+                invoke kahlua.kahlua_call_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
 
-    // 6b. Lua 5.5 named vararg binding is <const> -> compile error
-    lea rdi, [rip + tn_6b]
-    mov rsi, tn_6b_e - tn_6b
-    lea rdx, [rip + tc_6b]
-    mov rcx, tc_6b_e - tc_6b
-    mov r8,  kahlua.KAHLUA_ERR_COMP
-    mov r9,  100000
-    call run_test_err
+            // Verify kahlua_get_last_nret == 2
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_get_last_nret
+                if r0:32 ~= 2 then
+                    s_ok = 0
+                end
+            end
 
-    // 7. External zero-copy string (equality + table key lookup both ways!)
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + test_heap]
-    mov rdx, HEAP_BYTES
-    call kahlua.kahlua_init
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + ext_ro_val]
-    mov rdx, ext_ro_val_e - ext_ro_val
-    call kahlua.kahlua_new_ext_str
-    mov rcx, rax
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + ext_name]
-    mov rdx, 3
-    call kahlua.kahlua_set_global_str
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + tc_7]
-    mov rdx, tc_7_e - tc_7
-    mov rcx, 200000
-    lea r8,  [rip + test_out]
-    mov r9,  OUT_CAP
-    call kahlua.kahlua_eval
-    test edx, edx
-    jnz .t7_fail
-    cmp rax, te_7_e - te_7
-    jne .t7_fail
-    xor rcx, rcx
-    lea rbx, [rip + test_out]
-    lea r14, [rip + te_7]
-.t7_cmp:
-    cmp rcx, te_7_e - te_7
-    jae .t7_pass
-    mov al, [rbx + rcx]
-    cmp al, [r14 + rcx]
-    jne .t7_fail
-    inc rcx
-    jmp .t7_cmp
-.t7_pass:
-    lea rdi, [rip + s_pass]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + tn_7]
-    mov rsi, tn_7_e - tn_7
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_pass]
-    jmp .t7_done
-.t7_fail:
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + tn_7]
-    mov rsi, tn_7_e - tn_7
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
-.t7_done:
+            // Verify result 0 == 42 (KAHLUA_TAG_INT)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_tag
+                if r0:32 ~= kahlua.KAHLUA_TAG_INT then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 42 then
+                    s_ok = 0
+                end
+            end
 
-    // 8a. pcall / error unwinding
-    lea rdi, [rip + tn_8a]
-    mov rsi, tn_8a_e - tn_8a
-    lea rdx, [rip + tc_8a]
-    mov rcx, tc_8a_e - tc_8a
-    lea r8,  [rip + te_8a]
-    mov r9,  te_8a_e - te_8a
-    call run_test_ok
+            // Verify result 1 == "ok!" (KAHLUA_TAG_STR)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 1
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_tag
+                if r0:32 ~= kahlua.KAHLUA_TAG_STR then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_str
+                if r1 ~= 3 then
+                    s_ok = 0
+                else
+                    t0 = mem8[r0 + 0]
+                    if t0 ~= 'o' then
+                        s_ok = 0
+                    end
+                    t0 = mem8[r0 + 1]
+                    if t0 ~= 'k' then
+                        s_ok = 0
+                    end
+                    t0 = mem8[r0 + 2]
+                    if t0 ~= '!' then
+                        s_ok = 0
+                    end
+                end
+            end
 
-    // 8b. Instruction fuel cutoff on `while true do end`
-    lea rdi, [rip + tn_8b]
-    mov rsi, tn_8b_e - tn_8b
-    lea rdx, [rip + tc_8b]
-    mov rcx, tc_8b_e - tc_8b
-    mov r8,  kahlua.KAHLUA_ERR_FUEL
-    mov r9,  5000
-    call run_test_err
+            // Verify out-of-range result 2 returns false and sets nil
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 2
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_tag
+                if r0:32 ~= kahlua.KAHLUA_TAG_NIL then
+                    s_ok = 0
+                end
+            end
 
-    // 8c. Instruction fuel cutoff even across `pcall(function() while true do end end)`
-    lea rdi, [rip + tn_8c]
-    mov rsi, tn_8c_e - tn_8c
-    lea rdx, [rip + tc_8c]
-    mov rcx, tc_8c_e - tc_8c
-    mov r8,  kahlua.KAHLUA_ERR_FUEL
-    mov r9,  5000
-    call run_test_err
+            // Verify kahlua_get_global("cfg") -> table
+            s_tbl = 0
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_k_cfg
+                a2 = 3
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_table
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    s_tbl := r0
+                end
+            end
 
-    // 9. Mark-sweep GC stress loop inside 128 KiB heap (3000 tables + 3000 strings)
-    lea rdi, [rip + tn_9]
-    mov rsi, tn_9_e - tn_9
-    lea rdx, [rip + tc_9]
-    mov rcx, tc_9_e - tc_9
-    lea r8,  [rip + te_9]
-    mov r9,  te_9_e - te_9
-    call run_test_ok
+            // kahlua_table_get_cstr(tbl, "count", 5, &v) -> 7
+            if s_ok ~= 0 then
+                a0 := s_tbl
+                addr @a1, t12_k_count
+                a2 = 5
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_table_get_cstr
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val1
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 7 then
+                    s_ok = 0
+                end
+            end
 
-    // 10. Core language (repeat..until, break, multi-assign swap, multi-return, comments, tonumber/tostring/assert)
-    lea rdi, [rip + tn_10]
-    mov rsi, tn_10_e - tn_10
-    lea rdx, [rip + tc_10]
-    mov rcx, tc_10_e - tc_10
-    lea r8,  [rip + te_10]
-    mov r9,  te_10_e - te_10
-    call run_test_ok
+            // kahlua_table_get_cstr(tbl, "title", 5, &v) -> "hi"
+            if s_ok ~= 0 then
+                a0 := s_tbl
+                addr @a1, t12_k_title
+                a2 = 5
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_table_get_cstr
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val1
+                invoke kahlua.kahlua_val_as_str
+                if r1 ~= 2 then
+                    s_ok = 0
+                else
+                    t0 = mem8[r0 + 0]
+                    if t0 ~= 'h' then
+                        s_ok = 0
+                    end
+                    t0 = mem8[r0 + 1]
+                    if t0 ~= 'i' then
+                        s_ok = 0
+                    end
+                end
+            end
 
-    // 11. Host native registration & dispatch (kahlua_register_native + kahlua_set_host_dispatch + Issue #5)
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + test_heap]
-    mov rdx, HEAP_BYTES
-    call kahlua.kahlua_init
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + host_fn_dispatch]
-    call kahlua.kahlua_set_host_dispatch
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + host_fn_name]
-    mov rdx, 8
-    mov rcx, 101
-    call kahlua.kahlua_register_native
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + host_add2_name]
-    mov rdx, 9
-    mov rcx, 102
-    call kahlua.kahlua_register_native
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + host_sum6_name]
-    mov rdx, 9
-    mov rcx, 103
-    call kahlua.kahlua_register_native
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + host_gc_name]
-    mov rdx, 7
-    mov rcx, 104
-    call kahlua.kahlua_register_native
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + tc_11]
-    mov rdx, tc_11_e - tc_11
-    mov rcx, 200000
-    lea r8,  [rip + test_out]
-    mov r9,  OUT_CAP
-    call kahlua.kahlua_eval
-    test edx, edx
-    jnz .t11_fail
-    cmp rax, te_11_e - te_11
-    jne .t11_fail
-    xor rcx, rcx
-    lea rbx, [rip + test_out]
-    lea r14, [rip + te_11]
-.t11_cmp:
-    cmp rcx, te_11_e - te_11
-    jae .t11_pass
-    mov al, [rbx + rcx]
-    cmp al, [r14 + rcx]
-    jne .t11_fail
-    inc rcx
-    jmp .t11_cmp
-.t11_pass:
-    lea rdi, [rip + s_pass]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + tn_11]
-    mov rsi, tn_11_e - tn_11
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_pass]
-    jmp .t11_done
-.t11_fail:
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + tn_11]
-    mov rsi, tn_11_e - tn_11
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
-.t11_done:
+            // kahlua_table_get_cstr(tbl, "missing", 7, &v) -> false
+            if s_ok ~= 0 then
+                a0 := s_tbl
+                addr @a1, t12_k_missing
+                a2 = 7
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_table_get_cstr
+                r0 &= 0xff
+                if r0 ~= 0 then
+                    s_ok = 0
+                end
+            end
 
-    // Test 12: Public Host FFI (kahlua_call_global, zero-alloc kahlua_table_get_cstr, traceback, kahlua_destroy)
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + test_heap]
-    mov rdx, HEAP_BYTES
-    call kahlua.kahlua_init
-    test eax, eax
-    jnz .t12_fail
+            // Call throwing Lua function boom() -> KAHLUA_ERR_RT & traceback in test_out
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_fn_boom
+                a2 = 4
+                a3 = 0
+                a4 = 0
+                movi @a5, 100000
+                invoke kahlua.kahlua_call_global
+                if r0:32 ~= kahlua.KAHLUA_ERR_RT then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_get_out_len
+                if r0 <u 16 then
+                    s_ok = 0
+                end
+            end
 
-    // Define on_event, boom, and cfg table via kahlua_eval
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + tc_12]
-    mov rdx, tc_12_e - tc_12
-    mov rcx, 100000
-    lea r8, [rip + test_out]
-    mov r9, OUT_CAP
-    call kahlua.kahlua_eval
-    test edx, edx
-    jnz .t12_fail
+            // Verify kahlua_destroy is clean and idempotent
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_destroy
+                addr @a0, test_vm
+                invoke kahlua.kahlua_destroy
+            end
 
-    // Set output buffer via kahlua_set_output
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + test_out]
-    mov rdx, OUT_CAP
-    call kahlua.kahlua_set_output
-
-    // Prepare args: [21, "ok"]
-    lea rdi, [rip + t12_args]
-    mov rsi, 21
-    call kahlua.kahlua_val_set_int
-
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + t12_args + kahlua.KAHLUA_VAL_SIZE]
-    lea rdx, [rip + t12_arg_ok]
-    mov rcx, 2
-    call kahlua.kahlua_val_set_str
-    test al, al
-    jz .t12_fail
-
-    // Call on_event(21, "ok") -> 42, "ok!"
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + t12_fn_on_event]
-    mov rdx, 8
-    lea rcx, [rip + t12_args]
-    mov r8, 2
-    mov r9, 100000
-    call kahlua.kahlua_call_global
-    test eax, eax
-    jnz .t12_fail
-
-    // Verify kahlua_get_last_nret == 2
-    lea rdi, [rip + test_vm]
-    call kahlua.kahlua_get_last_nret
-    cmp eax, 2
-    jne .t12_fail
-
-    // Verify result 0 == 42 (KAHLUA_TAG_INT)
-    lea rdi, [rip + test_vm]
-    xor esi, esi
-    lea rdx, [rip + t12_val0]
-    call kahlua.kahlua_get_result
-    test al, al
-    jz .t12_fail
-    lea rdi, [rip + t12_val0]
-    call kahlua.kahlua_val_tag
-    cmp eax, kahlua.KAHLUA_TAG_INT
-    jne .t12_fail
-    lea rdi, [rip + t12_val0]
-    call kahlua.kahlua_val_as_int
-    cmp rax, 42
-    jne .t12_fail
-
-    // Verify result 1 == "ok!" (KAHLUA_TAG_STR)
-    lea rdi, [rip + test_vm]
-    mov esi, 1
-    lea rdx, [rip + t12_val0]
-    call kahlua.kahlua_get_result
-    test al, al
-    jz .t12_fail
-    lea rdi, [rip + t12_val0]
-    call kahlua.kahlua_val_tag
-    cmp eax, kahlua.KAHLUA_TAG_STR
-    jne .t12_fail
-    lea rdi, [rip + t12_val0]
-    call kahlua.kahlua_val_as_str
-    cmp rdx, 3
-    jne .t12_fail
-    cmp byte [rax], 'o'
-    jne .t12_fail
-    cmp byte [rax + 1], 'k'
-    jne .t12_fail
-    cmp byte [rax + 2], '!'
-    jne .t12_fail
-
-    // Verify out-of-range result 2 returns false and sets nil
-    lea rdi, [rip + test_vm]
-    mov esi, 2
-    lea rdx, [rip + t12_val0]
-    call kahlua.kahlua_get_result
-    test al, al
-    jnz .t12_fail
-    lea rdi, [rip + t12_val0]
-    call kahlua.kahlua_val_tag
-    cmp eax, kahlua.KAHLUA_TAG_NIL
-    jne .t12_fail
-
-    // Verify kahlua_get_global("cfg") -> table
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + t12_k_cfg]
-    mov rdx, 3
-    lea rcx, [rip + t12_val0]
-    call kahlua.kahlua_get_global
-    test al, al
-    jz .t12_fail
-    lea rdi, [rip + t12_val0]
-    call kahlua.kahlua_val_as_table
-    test rax, rax
-    jz .t12_fail
-    mov rbx, rax               // rbx = cfg table ptr
-
-    // kahlua_table_get_cstr(tbl, "count", 5, &v) -> 7
-    mov rdi, rbx
-    lea rsi, [rip + t12_k_count]
-    mov rdx, 5
-    lea rcx, [rip + t12_val1]
-    call kahlua.kahlua_table_get_cstr
-    test al, al
-    jz .t12_fail
-    lea rdi, [rip + t12_val1]
-    call kahlua.kahlua_val_as_int
-    cmp rax, 7
-    jne .t12_fail
-
-    // kahlua_table_get_cstr(tbl, "title", 5, &v) -> "hi"
-    mov rdi, rbx
-    lea rsi, [rip + t12_k_title]
-    mov rdx, 5
-    lea rcx, [rip + t12_val1]
-    call kahlua.kahlua_table_get_cstr
-    test al, al
-    jz .t12_fail
-    lea rdi, [rip + t12_val1]
-    call kahlua.kahlua_val_as_str
-    cmp rdx, 2
-    jne .t12_fail
-    cmp byte [rax], 'h'
-    jne .t12_fail
-    cmp byte [rax + 1], 'i'
-    jne .t12_fail
-
-    // kahlua_table_get_cstr(tbl, "missing", 7, &v) -> false
-    mov rdi, rbx
-    lea rsi, [rip + t12_k_missing]
-    mov rdx, 7
-    lea rcx, [rip + t12_val1]
-    call kahlua.kahlua_table_get_cstr
-    test al, al
-    jnz .t12_fail
-
-    // Call throwing Lua function boom() -> KAHLUA_ERR_RT & traceback in test_out
-    lea rdi, [rip + test_vm]
-    lea rsi, [rip + t12_fn_boom]
-    mov rdx, 4
-    xor ecx, ecx
-    xor r8d, r8d
-    mov r9, 100000
-    call kahlua.kahlua_call_global
-    cmp eax, kahlua.KAHLUA_ERR_RT
-    jne .t12_fail
-    lea rdi, [rip + test_vm]
-    call kahlua.kahlua_get_out_len
-    cmp rax, 16
-    jb .t12_fail
-
-    // Verify kahlua_destroy is clean and idempotent
-    lea rdi, [rip + test_vm]
-    call kahlua.kahlua_destroy
-    lea rdi, [rip + test_vm]
-    call kahlua.kahlua_destroy
-
-.t12_pass:
-    lea rdi, [rip + s_pass]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + tn_12]
-    mov rsi, tn_12_e - tn_12
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_pass]
-    jmp .t12_done
-.t12_fail:
-    lea rdi, [rip + s_fail]
-    mov rsi, 7
-    call print_str
-    lea rdi, [rip + tn_12]
-    mov rsi, tn_12_e - tn_12
-    call print_str
-    lea rdi, [rip + s_nl]
-    mov rsi, 1
-    call print_str
-    inc qword [rip + n_fail]
-.t12_done:
-
-    // Summary & exit
-    mov rax, [rip + n_fail]
-    test rax, rax
-    jnz .exit_fail
-    lea rdi, [rip + s_all_ok]
-    mov rsi, s_all_ok_e - s_all_ok
-    call print_str
-    xor rdi, rdi
-    call linux.exit
-.exit_fail:
-    lea rdi, [rip + s_some_fail]
-    mov rsi, s_some_fail_e - s_some_fail
-    call print_str
-    mov rdi, 1
-    call linux.exit
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_12
+                movi @a1, tn_12_e - tn_12
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_12
+                movi @a1, tn_12_e - tn_12
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
 
 // Host native callback for Test 11:
-//   ABI: rdi = vm, rsi = native_id, rdx = nargs
-//   base = vm.stack_top - nargs; args at vm.stack[base..base+nargs-1]; result at vm.stack[base]
+//   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
+align 16
 host_fn_dispatch:
-    mov rax, [rdi + 56]        // vm.stack
-    mov ecx, [rdi + 136]       // vm.stack_top
-    sub ecx, edx               // base = stack_top - nargs
-    shl rcx, 4                 // byte offset of vm.stack[base]
-    cmp esi, 101
-    je .hfd_101
-    cmp esi, 102
-    je .hfd_102
-    cmp esi, 103
-    je .hfd_103
-    cmp esi, 104
-    je .hfd_104
-.hfd_err:
-    mov rax, -1
-    ret
-.hfd_101:
-    // host_val() -> 1337
-    mov dword [rax + rcx], 2   // KVAL_INT
-    mov dword [rax + rcx + 4], 0
-    mov qword [rax + rcx + 8], 1337
-    mov rax, 1
-    ret
-.hfd_102:
-    // host_add2(a, b) -> a * 100 + b
-    cmp edx, 2
-    jb .hfd_err
-    cmp dword [rax + rcx], 2
-    jne .hfd_err
-    cmp dword [rax + rcx + 16], 2
-    jne .hfd_err
-    mov r8, [rax + rcx + 8]
-    imul r8, 100
-    add r8, [rax + rcx + 24]
-    mov dword [rax + rcx], 2
-    mov dword [rax + rcx + 4], 0
-    mov [rax + rcx + 8], r8
-    mov rax, 1
-    ret
-.hfd_103:
-    // host_sum6(a0..a5) -> a0 + 2*a1 + 4*a2 + 8*a3 + 16*a4 + 32*a5
-    cmp edx, 6
-    jb .hfd_err
-    xor r8, r8
-    mov r9, 1
-    xor r10, r10
-.hfd_103_loop:
-    cmp r10, 6
-    jae .hfd_103_done
-    mov r11, r10
-    shl r11, 4
-    add r11, rcx
-    cmp dword [rax + r11], 2
-    jne .hfd_err
-    mov r11, [rax + r11 + 8]
-    imul r11, r9
-    add r8, r11
-    shl r9, 1
-    inc r10
-    jmp .hfd_103_loop
-.hfd_103_done:
-    mov dword [rax + rcx], 2
-    mov dword [rax + rcx + 4], 0
-    mov [rax + rcx + 8], r8
-    mov rax, 1
-    ret
-.hfd_104:
-    // host_gc(x) -> allocates 2500 ext strings to trigger GC during host call, returns x + 1
-    cmp edx, 1
-    jb .hfd_err
-    cmp dword [rax + rcx], 2
-    jne .hfd_err
-    push rbx
-    push r12
-    push r13
-    push r14
-    sub rsp, 8                 // 16-byte stack alignment
-    mov rbx, rdi               // vm
-    mov r12, rcx               // base byte offset
-    mov r13, [rax + rcx + 8]   // x
-    mov r14, 2500
-.hfd_104_loop:
-    mov rdi, rbx
-    lea rsi, [rip + ext_ro_val]
-    mov rdx, ext_ro_val_e - ext_ro_val
-    call kahlua.kahlua_new_ext_str
-    dec r14
-    jnz .hfd_104_loop
-    mov rax, [rbx + 56]        // reload vm.stack
-    inc r13
-    mov dword [rax + r12], 2
-    mov dword [rax + r12 + 4], 0
-    mov [rax + r12 + 8], r13
-    add rsp, 8
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
-    mov rax, 1
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_vm @ abi.s0, s_off @ abi.s1, s_acc @ abi.s2, s_cnt @ abi.s3, s_stk @ abi.s4, s_ret @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_vm := a0
+            s_ret = -1
+            s_stk = mem64[s_vm + 56]        // vm.stack
+            s_off = 0
+            s_off:32 = mem32[s_vm + 136]    // vm.stack_top
+            s_off:32 -= a2:32               // base = stack_top - nargs
+            s_off <<= 4                     // byte offset of vm.stack[base]
+
+            if a1:32 == 101 then
+                // host_val() -> 1337
+                t0 = s_stk
+                t0 += s_off
+                t1 = 2
+                mem32[t0 + 0] = t1:32
+                t1 = 0
+                mem32[t0 + 4] = t1:32
+                t1 = 1337
+                mem64[t0 + 8] = t1
+                s_ret = 1
+            elseif a1:32 == 102 then
+                // host_add2(a, b) -> a * 100 + b
+                if a2:32 >=u 2 then
+                    t0 = s_stk
+                    t0 += s_off
+                    t1 = 0
+                    t1:32 = mem32[t0 + 0]
+                    if t1 == 2 then
+                        t1 = 0
+                        t1:32 = mem32[t0 + 16]
+                        if t1 == 2 then
+                            s_acc = mem64[t0 + 8]
+                            t1 = 100
+                            s_acc *= t1
+                            t1 = mem64[t0 + 24]
+                            s_acc += t1
+                            t1 = 2
+                            mem32[t0 + 0] = t1:32
+                            t1 = 0
+                            mem32[t0 + 4] = t1:32
+                            mem64[t0 + 8] = s_acc
+                            s_ret = 1
+                        end
+                    end
+                end
+            elseif a1:32 == 103 then
+                // host_sum6(a0..a5) -> a0 + 2*a1 + 4*a2 + 8*a3 + 16*a4 + 32*a5
+                if a2:32 >=u 6 then
+                    s_acc = 0
+                    s_cnt = 1               // weight = 1, 2, 4, 8, 16, 32
+                    a3 = 0                  // i = 0..5
+                    s_ret = 1
+                    while a3 <u 6 do
+                        t0 = a3
+                        t0 <<= 4
+                        t0 += s_off
+                        t0 += s_stk
+                        t1 = 0
+                        t1:32 = mem32[t0 + 0]
+                        if t1 ~= 2 then
+                            s_ret = -1
+                            break
+                        end
+                        t1 = mem64[t0 + 8]
+                        t1 *= s_cnt
+                        s_acc += t1
+                        s_cnt <<= 1
+                        a3 += 1
+                    end
+                    if s_ret == 1 then
+                        t0 = s_stk
+                        t0 += s_off
+                        t1 = 2
+                        mem32[t0 + 0] = t1:32
+                        t1 = 0
+                        mem32[t0 + 4] = t1:32
+                        mem64[t0 + 8] = s_acc
+                    end
+                end
+            elseif a1:32 == 104 then
+                // host_gc(x) -> allocates 2500 ext strings to trigger GC during host call, returns x + 1
+                if a2:32 >=u 1 then
+                    t0 = s_stk
+                    t0 += s_off
+                    t1 = 0
+                    t1:32 = mem32[t0 + 0]
+                    if t1 == 2 then
+                        s_acc = mem64[t0 + 8]
+                        s_cnt = 2500
+                        while s_cnt >u 0 do
+                            a0 := s_vm
+                            addr @a1, ext_ro_val
+                            movi @a2, ext_ro_val_e - ext_ro_val
+                            invoke kahlua.kahlua_new_ext_str
+                            s_cnt -= 1
+                        end
+                        s_stk = mem64[s_vm + 56]
+                        s_acc += 1
+                        t0 = s_stk
+                        t0 += s_off
+                        t1 = 2
+                        mem32[t0 + 0] = t1:32
+                        t1 = 0
+                        mem32[t0 + 4] = t1:32
+                        mem64[t0 + 8] = s_acc
+                        s_ret = 1
+                    end
+                end
+            end
+            r0 := s_ret
+        end
+        ret
+    end
+
+// ---- Main Test Driver ----
+
+align 16
+host_main:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        frame save abi.lr, align 16
+            addr @a0, s_banner
+            movi @a1, s_banner_end - s_banner
+            invoke print_str
+
+            // 1. Arithmetic
+            addr @a0, tn_1
+            movi @a1, tn_1_e - tn_1
+            addr @a2, tc_1
+            movi @a3, tc_1_e - tc_1
+            addr @a4, te_1
+            movi @a5, te_1_e - te_1
+            invoke run_test_ok
+
+            // 2. Tables & stdlib
+            addr @a0, tn_2
+            movi @a1, tn_2_e - tn_2
+            addr @a2, tc_2
+            movi @a3, tc_2_e - tc_2
+            addr @a4, te_2
+            movi @a5, te_2_e - te_2
+            invoke run_test_ok
+
+            // 3. Closures & per-iteration for-loop upvalue capture
+            addr @a0, tn_3
+            movi @a1, tn_3_e - tn_3
+            addr @a2, tc_3
+            movi @a3, tc_3_e - tc_3
+            addr @a4, te_3
+            movi @a5, te_3_e - te_3
+            invoke run_test_ok
+
+            // 4a. Lua 5.5 global declarations
+            addr @a0, tn_4a
+            movi @a1, tn_4a_e - tn_4a
+            addr @a2, tc_4a
+            movi @a3, tc_4a_e - tc_4a
+            addr @a4, te_4a
+            movi @a5, te_4a_e - te_4a
+            invoke run_test_ok
+
+            // 4b. Lua 5.5 global <const> X write -> compile error
+            addr @a0, tn_4b
+            movi @a1, tn_4b_e - tn_4b
+            addr @a2, tc_4b
+            movi @a3, tc_4b_e - tc_4b
+            a4 = kahlua.KAHLUA_ERR_COMP
+            movi @a5, 100000
+            invoke run_test_err
+
+            // 4c. Lua 5.5 global <const> * undeclared write -> compile error
+            addr @a0, tn_4c
+            movi @a1, tn_4c_e - tn_4c
+            addr @a2, tc_4c
+            movi @a3, tc_4c_e - tc_4c
+            a4 = kahlua.KAHLUA_ERR_COMP
+            movi @a5, 100000
+            invoke run_test_err
+
+            // 5a. Lua 5.5 numeric for-loop var direct assign -> compile error
+            addr @a0, tn_5a
+            movi @a1, tn_5a_e - tn_5a
+            addr @a2, tc_5a
+            movi @a3, tc_5a_e - tc_5a
+            a4 = kahlua.KAHLUA_ERR_COMP
+            movi @a5, 100000
+            invoke run_test_err
+
+            // 5b. Lua 5.5 numeric for-loop var closure assign -> compile error
+            addr @a0, tn_5b
+            movi @a1, tn_5b_e - tn_5b
+            addr @a2, tc_5b
+            movi @a3, tc_5b_e - tc_5b
+            a4 = kahlua.KAHLUA_ERR_COMP
+            movi @a5, 100000
+            invoke run_test_err
+
+            // 5c. Lua 5.5 generic for-loop 1st var assign -> compile error
+            addr @a0, tn_5c
+            movi @a1, tn_5c_e - tn_5c
+            addr @a2, tc_5c
+            movi @a3, tc_5c_e - tc_5c
+            a4 = kahlua.KAHLUA_ERR_COMP
+            movi @a5, 100000
+            invoke run_test_err
+
+            // 5d. Lua 5.5 generic for-loop 2nd var mutable -> OK
+            addr @a0, tn_5d
+            movi @a1, tn_5d_e - tn_5d
+            addr @a2, tc_5d
+            movi @a3, tc_5d_e - tc_5d
+            addr @a4, te_5d
+            movi @a5, te_5d_e - te_5d
+            invoke run_test_ok
+
+            // 6a. Lua 5.5 named varargs
+            addr @a0, tn_6a
+            movi @a1, tn_6a_e - tn_6a
+            addr @a2, tc_6a
+            movi @a3, tc_6a_e - tc_6a
+            addr @a4, te_6a
+            movi @a5, te_6a_e - te_6a
+            invoke run_test_ok
+
+            // 6b. Lua 5.5 named vararg binding is <const> -> compile error
+            addr @a0, tn_6b
+            movi @a1, tn_6b_e - tn_6b
+            addr @a2, tc_6b
+            movi @a3, tc_6b_e - tc_6b
+            a4 = kahlua.KAHLUA_ERR_COMP
+            movi @a5, 100000
+            invoke run_test_err
+
+            // 7. External zero-copy string
+            invoke run_test_7
+
+            // 8a. pcall / error unwinding
+            addr @a0, tn_8a
+            movi @a1, tn_8a_e - tn_8a
+            addr @a2, tc_8a
+            movi @a3, tc_8a_e - tc_8a
+            addr @a4, te_8a
+            movi @a5, te_8a_e - te_8a
+            invoke run_test_ok
+
+            // 8b. Instruction fuel cutoff on infinite loop
+            addr @a0, tn_8b
+            movi @a1, tn_8b_e - tn_8b
+            addr @a2, tc_8b
+            movi @a3, tc_8b_e - tc_8b
+            a4 = kahlua.KAHLUA_ERR_FUEL
+            movi @a5, 5000
+            invoke run_test_err
+
+            // 8c. Instruction fuel cutoff across pcall
+            addr @a0, tn_8c
+            movi @a1, tn_8c_e - tn_8c
+            addr @a2, tc_8c
+            movi @a3, tc_8c_e - tc_8c
+            a4 = kahlua.KAHLUA_ERR_FUEL
+            movi @a5, 5000
+            invoke run_test_err
+
+            // 9. Mark-sweep GC stress loop inside 128 KiB heap
+            addr @a0, tn_9
+            movi @a1, tn_9_e - tn_9
+            addr @a2, tc_9
+            movi @a3, tc_9_e - tc_9
+            addr @a4, te_9
+            movi @a5, te_9_e - te_9
+            invoke run_test_ok
+
+            // 10. Core language features
+            addr @a0, tn_10
+            movi @a1, tn_10_e - tn_10
+            addr @a2, tc_10
+            movi @a3, tc_10_e - tc_10
+            addr @a4, te_10
+            movi @a5, te_10_e - te_10
+            invoke run_test_ok
+
+            // 11. Host native registration & dispatch
+            invoke run_test_11
+
+            // 12. Public Host FFI
+            invoke run_test_12
+
+            // Summary & return exit code
+            addr @t0, n_fail
+            t1 = mem64[t0]
+            if t1 ~= 0 then
+                addr @a0, s_some_fail
+                movi @a1, s_some_fail_e - s_some_fail
+                invoke print_str
+                r0 = 1
+            else
+                addr @a0, s_all_ok
+                movi @a1, s_all_ok_e - s_all_ok
+                invoke print_str
+                r0 = 0
+            end
+        end
+        ret
+    end
 
 // ---- Emitted Code & Rodata ----
-emit linux.text
+emit osio.text
 emit kahlua.text
 emit kahlua.rodata
 
 // ---- Test Strings ----
-s_banner:    byte "=== Kahlua Lua 5.5 VM Native Linux Host Verification ===\n"
+s_banner:    byte "=== Kahlua Lua 5.5 VM Native Host Verification ===\n"
 s_banner_end:
 s_pass:      byte "[PASS] "
 s_fail:      byte "[FAIL] "
@@ -1027,16 +1317,23 @@ t12_k_count:     byte "count"
 t12_k_title:     byte "title"
 t12_k_missing:   byte "missing"
 
-align 4096
 text_end:
+if_abi darwin_a64
+    align 0x4000
+else
+    align 0x1000
+end
+file_end:
 
-// ---- BSS (RW, nobits) ----
-test_vm   = text_end
-test_heap = test_vm + kahlua.KAHLUA_VM_SIZE
-test_out  = test_heap + HEAP_BYTES
-n_pass    = test_out + OUT_CAP
-n_fail    = n_pass + 8
-t12_args  = n_fail + 8
-t12_val0  = t12_args + 32
-t12_val1  = t12_val0 + kahlua.KAHLUA_VAL_SIZE
-mem_end   = t12_val1 + 4096
+region bss, address=file_end
+bss_start:
+    test_vm:   reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
+    test_heap: reserve u8[HEAP_BYTES], align=16
+    test_out:  reserve u8[OUT_CAP], align=16
+    n_pass:    reserve u64, align=8
+    n_fail:    reserve u64, align=8
+    t12_args:  reserve u8[32], align=16
+    t12_val0:  reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
+    t12_val1:  reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
+bss_end:
+end
