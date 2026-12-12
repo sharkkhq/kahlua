@@ -36,12 +36,14 @@ OUT_CAP       = 262144      // 256 KiB captured output buffer
 DEFAULT_FUEL  = 500000000   // 500M instructions default fuel budget
 FS_BUF_CAP    = 1048576     // 1 MiB file read / proc capture buffer
 PATH_CAP      = 4096        // 4 KiB NUL-terminated path scratch
+MOD_PATH_CAP  = 1024        // 1 KiB module path scratch ('.' -> '/')
+PKG_ERR_CAP   = 4096        // 4 KiB accumulated package.searchers error buffer
 WALK_SCRATCH  = 16384       // 16 KiB DirWalker scratch
 NET_IO_CAP    = 65536       // 64 KiB stdin / socket recv buffer
 PROC_MAX_ARGV = 32          // max argv entries for host.proc.exec
 PROC_ARENA    = 16384       // 16 KiB NUL-terminated argv string arena
 
-// Host native IDs (100..129)
+// Host native IDs (100..130)
 NAT_FS_READ         = 100
 NAT_FS_WRITE        = 101
 NAT_FS_EXISTS       = 102
@@ -66,6 +68,8 @@ NAT_NET_TCP_ACCEPT  = 126
 NAT_NET_SEND        = 127
 NAT_NET_RECV        = 128
 NAT_NET_CLOSE       = 129
+
+NAT_PKG_SEARCHER    = 130
 
 ehdr:
 if_abi darwin_a64
@@ -208,6 +212,20 @@ end
 
 contract host_net_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract pkg_err_append
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract host_pkg_searcher
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -660,7 +678,7 @@ align 16
 register_host_bindings:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0
+        let r0 @ abi.ret0, t0 @ abi.t0
         let s_vm @ abi.s0, s_host @ abi.s1, s_sub @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(kv: u8[16]), align 16
             s_vm := a0
@@ -948,6 +966,42 @@ register_host_bindings:
             a0 := s_vm
             a1 = 1
             invoke kahlua.kahlua_gc_pop_roots
+
+            // Install opt-in filesystem searcher at package.searchers[2]
+            a0 := s_vm
+            addr @a1, k_package
+            a2 = 7
+            addr_stack @a3, frame.kv
+            invoke kahlua.kahlua_get_global
+            if r0 ~= 0 then
+                addr_stack @a0, frame.kv
+                invoke kahlua.kahlua_val_as_table
+                if r0 ~= 0 then
+                    a0 := r0
+                    addr @a1, k_searchers
+                    a2 = 9
+                    addr_stack @a3, frame.kv
+                    invoke kahlua.kahlua_table_get_cstr
+                    if r0 ~= 0 then
+                        addr_stack @a0, frame.kv
+                        invoke kahlua.kahlua_val_as_table
+                        if r0 ~= 0 then
+                            s_sub := r0
+                            t0 = kahlua.KAHLUA_TAG_NATIVE
+                            mem32[stack + frame.kv + 0] = t0:32
+                            t0 = NAT_PKG_SEARCHER
+                            mem32[stack + frame.kv + 4] = t0:32
+                            t0 = 0
+                            mem64[stack + frame.kv + 8] = t0
+                            a0 := s_vm
+                            a1 := s_sub
+                            a2 = 2
+                            addr_stack @a3, frame.kv
+                            invoke kahlua.kahlua_table_set_int
+                        end
+                    end
+                end
+            end
         end
         ret
     end
@@ -1745,6 +1799,297 @@ host_net_dispatch:
         ret
     end
 
+// pkg_err_append(a0=err_len, a1=src_ptr, a2=src_len) -> r0=new_err_len
+align 16
+pkg_err_append:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        addr @a3, pkg_err_buf
+        movi @a4, PKG_ERR_CAP
+        t0 = 0
+        while t0 <u a2 do
+            if a0 >=u a4 then
+                break
+            end
+            t1 = mem8[a1 + t0]
+            mem8[a3 + a0] = t1
+            a0 += 1
+            t0 += 1
+        end
+        r0 := a0
+        ret
+    end
+
+// host_pkg_searcher(a0=vm, a1=base, a2=nargs) -> r0=nret
+// Opt-in package.path filesystem searcher registered at package.searchers[2].
+align 16
+host_pkg_searcher:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_vm @ abi.s0, s_base @ abi.s1, s_pos @ abi.s2, s_end @ abi.s3, s_clen @ abi.s4, s_ret @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(kv: u8[16], path_ptr: u64, path_len: u64, mod_len: u64, err_len: u64), align 16
+            s_vm := a0
+            s_base := a1
+            s_ret = 0
+
+            if a2 <u 1 then
+                r0 = 0
+                goto .pkg_done
+            end
+
+            // Read modname string (arg0 at base) and replace '.' with '/' into pkg_mod_buf
+            a0 := s_vm
+            a1 := s_base
+            invoke kahlua.kahlua_slot_ptr
+            a0 := r0
+            invoke kahlua.kahlua_val_as_str
+            if r0 == 0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            a1 := r1
+            a0 := r0
+            movi @t0, MOD_PATH_CAP
+            if a1 >=u t0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            addr @a2, pkg_mod_buf
+            t0 = 0
+            a3 = 1
+            while t0 <u a1 do
+                t1 = mem8[a0 + t0]
+                if t1 == 0 then
+                    a3 = 0
+                    break
+                end
+                if t1 == 46 then
+                    t1 = 47
+                end
+                mem8[a2 + t0] = t1
+                t0 += 1
+            end
+            if a3 == 0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            mem64[stack + frame.mod_len] = a1
+
+            // Look up package.path
+            a0 := s_vm
+            addr @a1, k_package
+            a2 = 7
+            addr_stack @a3, frame.kv
+            invoke kahlua.kahlua_get_global
+            if r0 == 0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            addr_stack @a0, frame.kv
+            invoke kahlua.kahlua_val_as_table
+            if r0 == 0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            a0 := r0
+            addr @a1, k_path
+            a2 = 4
+            addr_stack @a3, frame.kv
+            invoke kahlua.kahlua_table_get_cstr
+            if r0 == 0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            addr_stack @a0, frame.kv
+            invoke kahlua.kahlua_val_as_str
+            if r0 == 0 then
+                r0 = 0
+                goto .pkg_done
+            end
+            mem64[stack + frame.path_ptr] = r0
+            mem64[stack + frame.path_len] = r1
+
+            // Iterate ';'-separated templates in package.path
+            t0 = 0
+            mem64[stack + frame.err_len] = t0
+            s_pos = 0
+            s_ret = -1
+
+            while s_pos == s_pos do
+                a1 = mem64[stack + frame.path_len]
+                if s_pos >=u a1 then
+                    break
+                end
+                a0 = mem64[stack + frame.path_ptr]
+                s_end := s_pos
+                while s_end <u a1 do
+                    t0 = mem8[a0 + s_end]
+                    if t0 == 59 then
+                        break
+                    end
+                    s_end += 1
+                end
+
+                // Build candidate in path_buf1 by substituting every '?' with pkg_mod_buf
+                addr @a2, path_buf1
+                s_clen = 0
+                a3 := s_pos
+                a4 = 1
+                while a3 <u s_end do
+                    t0 = mem8[a0 + a3]
+                    if t0 == 0 then
+                        a4 = 0
+                        break
+                    end
+                    if t0 == 63 then
+                        a5 = mem64[stack + frame.mod_len]
+                        t1 := s_clen
+                        t1 += a5
+                        movi @t0, PATH_CAP - 2
+                        if t1 >u t0 then
+                            a4 = 0
+                            break
+                        end
+                        addr @a1, pkg_mod_buf
+                        t0 = 0
+                        while t0 <u a5 do
+                            t1 = mem8[a1 + t0]
+                            mem8[a2 + s_clen] = t1
+                            s_clen += 1
+                            t0 += 1
+                        end
+                    else
+                        movi @t1, PATH_CAP - 2
+                        if s_clen >=u t1 then
+                            a4 = 0
+                            break
+                        end
+                        mem8[a2 + s_clen] = t0
+                        s_clen += 1
+                    end
+                    a3 += 1
+                end
+
+                // Advance s_pos past ';' for next iteration
+                s_pos := s_end
+                s_pos += 1
+
+                if a4 == 0 then
+                    continue
+                end
+                if s_clen == 0 then
+                    continue
+                end
+
+                // NUL-terminate candidate path in path_buf1
+                t0 = 0
+                mem8[a2 + s_clen] = t0
+
+                // Try reading candidate file
+                addr @a0, path_buf1
+                addr @a1, fs_buf
+                movi @a2, FS_BUF_CAP
+                invoke osfs.read_file_buf
+                if r0 <s 0 then
+                    // Append "\n\tno file '<candidate>'" to pkg_err_buf
+                    a0 = mem64[stack + frame.err_len]
+                    addr @a1, pkg_no_file_pfx
+                    a2 = 11
+                    invoke pkg_err_append
+                    a0 := r0
+                    addr @a1, path_buf1
+                    a2 := s_clen
+                    invoke pkg_err_append
+                    a0 := r0
+                    addr @a1, pkg_no_file_sfx
+                    a2 = 1
+                    invoke pkg_err_append
+                    mem64[stack + frame.err_len] = r0
+                    continue
+                end
+
+                // File read successfully (r0 = file_len): build chunk name "@" + candidate in path_buf2
+                s_end := r0
+                addr @a0, path_buf1
+                addr @a1, path_buf2
+                t0 = 64
+                mem8[a1 + 0] = t0
+                t0 = 0
+                while t0 <u s_clen do
+                    t1 = mem8[a0 + t0]
+                    a2 := t0
+                    a2 += 1
+                    mem8[a1 + a2] = t1
+                    t0 += 1
+                end
+
+                // Compile buffer via kahlua_load_buffer(vm, fs_buf, file_len, path_buf2, cand_len + 1, &kv)
+                a0 := s_vm
+                addr @a1, fs_buf
+                a2 := s_end
+                addr @a3, path_buf2
+                a4 := s_clen
+                a4 += 1
+                addr_stack @a5, frame.kv
+                invoke kahlua.kahlua_load_buffer
+                s_end := r0
+
+                // Copy result (KClosure on OK, compile error KStr on error) into slot(vm, base) first (GC-rooted)
+                a0 := s_vm
+                a1 := s_base
+                invoke kahlua.kahlua_slot_ptr
+                if r0 ~= 0 then
+                    t0 = mem64[stack + frame.kv + 0]
+                    t1 = mem64[stack + frame.kv + 8]
+                    mem64[r0 + 0] = t0
+                    mem64[r0 + 8] = t1
+                end
+
+                if s_end == 0 then
+                    // Return (loader, filepath)
+                    a0 := s_vm
+                    a1 := s_base
+                    a1 += 1
+                    invoke kahlua.kahlua_slot_ptr
+                    if r0 ~= 0 then
+                        a1 := r0
+                        a0 := s_vm
+                        addr @a2, path_buf1
+                        a3 := s_clen
+                        invoke kahlua.kahlua_val_set_str
+                    end
+                    s_ret = 2
+                else
+                    // Surface compile error string to require()
+                    s_ret = 1
+                end
+                break
+            end
+
+            if s_ret <s 0 then
+                // No template matched: return accumulated "\n\tno file '...'" string
+                a0 := s_vm
+                a1 := s_base
+                invoke kahlua.kahlua_slot_ptr
+                if r0 ~= 0 then
+                    a1 := r0
+                    a0 := s_vm
+                    addr @a2, pkg_err_buf
+                    a3 = mem64[stack + frame.err_len]
+                    invoke kahlua.kahlua_val_set_str
+                end
+                s_ret = 1
+            end
+
+            r0 := s_ret
+        .pkg_done:
+        end
+        ret
+    end
+
 // Top-level host dispatch callback:
 //   ABI: a0=vm, a1=native_id, a2=nargs -> r0=nret (or -1 on error)
 align 16
@@ -1880,6 +2225,11 @@ host_dispatch:
                         a2 := s_base
                         a3 := s_nargs
                         invoke host_net_dispatch
+                    elseif s_id == NAT_PKG_SEARCHER then
+                        a0 := s_vm
+                        a1 := s_base
+                        a2 := s_nargs
+                        invoke host_pkg_searcher
                     else
                         r0 = -1
                     end
@@ -2270,6 +2620,12 @@ k_tcp_accept:   byte "tcp_accept"
 k_send:         byte "send"
 k_recv:         byte "recv"
 k_close:        byte "close"
+k_package:      byte "package"
+k_searchers:    byte "searchers"
+k_path:         byte "path"
+
+pkg_no_file_pfx: byte 10, 9, "no file '"
+pkg_no_file_sfx: byte 39
 
 err_usage:      byte "usage: kahlua_host [--jit] [--fuel <N>] [-e <code> | <script.lua>] [--] [args...]", 10
 err_usage_e:
@@ -2338,6 +2694,8 @@ if_abi darwin_a64
         fs_buf:       reserve u8[FS_BUF_CAP], align=16
         path_buf1:    reserve u8[PATH_CAP], align=16
         path_buf2:    reserve u8[PATH_CAP], align=16
+        pkg_mod_buf:  reserve u8[MOD_PATH_CAP], align=16
+        pkg_err_buf:  reserve u8[PKG_ERR_CAP], align=16
         walk_scratch: reserve u8[WALK_SCRATCH], align=16
         net_buf:      reserve u8[NET_IO_CAP], align=16
         proc_argv:    reserve u8[(PROC_MAX_ARGV + 1) * 8], align=8
@@ -2356,6 +2714,8 @@ else
         fs_buf:       reserve u8[FS_BUF_CAP], align=16
         path_buf1:    reserve u8[PATH_CAP], align=16
         path_buf2:    reserve u8[PATH_CAP], align=16
+        pkg_mod_buf:  reserve u8[MOD_PATH_CAP], align=16
+        pkg_err_buf:  reserve u8[PKG_ERR_CAP], align=16
         walk_scratch: reserve u8[WALK_SCRATCH], align=16
         net_buf:      reserve u8[NET_IO_CAP], align=16
         proc_argv:    reserve u8[(PROC_MAX_ARGV + 1) * 8], align=8

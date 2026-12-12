@@ -122,4 +122,47 @@ collectgarbage("collect")
 local kib = collectgarbage("count")
 assert(type(kib) == "number" and kib > 0, "collectgarbage count failed")
 
+-- 7. Opt-in filesystem require() via package.searchers[2] & package.path
+assert(type(package) == "table", "package table missing")
+assert(type(package.searchers) == "table", "package.searchers missing")
+assert(type(package.searchers[2]) == "function", "package.searchers[2] missing")
+
+local req_dir = "/tmp/opencode/kahlua_host_smoke_req_" .. tostring(host.time.monotonic_ns() % 1000000)
+local req_sub = req_dir .. "/sub"
+assert(host.fs.mkdir(req_dir) == true, "mkdir req_dir failed: " .. req_dir)
+assert(host.fs.mkdir(req_sub) == true, "mkdir req_sub failed: " .. req_sub)
+
+local f_greet = req_dir .. "/greet.lua"
+local f_sub_init = req_sub .. "/init.lua"
+local f_sub_leaf = req_sub .. "/leaf.lua"
+assert(host.fs.write(f_greet, 'local M = {}\nfunction M.hi(who) return "hi " .. who end\nreturn M\n') == true, "write greet.lua failed")
+assert(host.fs.write(f_sub_init, "return { ok = 123 }\n") == true, "write sub/init.lua failed")
+assert(host.fs.write(f_sub_leaf, "return { leaf = 456 }\n") == true, "write sub/leaf.lua failed")
+
+local saved_pkg_path = package.path
+package.path = req_dir .. "/?.lua;" .. req_dir .. "/?/init.lua;" .. (saved_pkg_path or "")
+
+local g, path1 = require("greet")
+assert(type(g) == "table" and g.hi("kahlua") == "hi kahlua", "require('greet') result mismatch")
+assert(path1 == f_greet, "require('greet') path mismatch: " .. tostring(path1))
+
+local sub, path2 = require("sub")
+assert(type(sub) == "table" and sub.ok == 123, "require('sub') result mismatch")
+assert(path2 == f_sub_init, "require('sub') path mismatch: " .. tostring(path2))
+
+local leaf, path3 = require("sub.leaf")
+assert(type(leaf) == "table" and leaf.leaf == 456, "require('sub.leaf') result mismatch")
+assert(path3 == f_sub_leaf, "require('sub.leaf') path mismatch: " .. tostring(path3))
+
+local ok_miss, err_miss = pcall(require, "no_such_file_mod")
+assert(ok_miss == false, "require('no_such_file_mod') should fail")
+assert(type(err_miss) == "string" and string.find(err_miss, "no file '", 1, true) ~= nil, "missing module error mismatch: " .. tostring(err_miss))
+
+package.path = saved_pkg_path
+assert(host.fs.unlink(f_sub_leaf) == true, "unlink sub/leaf.lua failed")
+assert(host.fs.unlink(f_sub_init) == true, "unlink sub/init.lua failed")
+assert(host.fs.unlink(req_sub) == true, "unlink req_sub failed")
+assert(host.fs.unlink(f_greet) == true, "unlink greet.lua failed")
+assert(host.fs.unlink(req_dir) == true, "unlink req_dir failed")
+
 print("ok-host-cli")
