@@ -5,6 +5,7 @@
 -- expect: ok-std
 -- expect: ok-for-limit
 -- expect: ok-jit-ext
+-- expect: ok-self-assign
 
 -- 1. JIT Bug J1: OSR deopt inside nested native self-recursion (native_depth > 0)
 local function rec_deopt_tbl(n)
@@ -184,3 +185,41 @@ for k = 1, 6 do
     assert(jit_caller(o, 3) == (12 + 14 + 16) + 17)
 end
 print("ok-jit-ext")
+
+-- 8. Single local assignment must not clobber R(lhs) before reading lhs in RHS
+local F_sa = {}
+function F_sa.clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+local function test_self_assign(x, s)
+    x = F_sa.clamp(x, 1, 3)
+    assert(x == 2)
+    x = math.floor(x / 2)
+    assert(x == 1)
+    local t = { 100, 200, 300 }
+    x = t[x]
+    assert(x == 100)
+    local nilv = nil
+    x = nilv or x
+    assert(x == 100)
+    local truv = true
+    x = truv and x
+    assert(x == 100)
+    x = (1 + 2) + x
+    assert(x == 103)
+    x = { x }
+    assert(type(x) == "table" and x[1] == 103)
+    s = string.sub(s, 1, 3)
+    assert(s == "hel")
+    local sum = 0
+    for i = 1, 10 do
+        sum = sum + i
+    end
+    assert(sum == 55)
+end
+for k = 1, 6 do
+    test_self_assign(2, "hello")
+end
+print("ok-self-assign")

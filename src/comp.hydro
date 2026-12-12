@@ -3134,13 +3134,38 @@ function parse_expr_or_assign_stmt(c: *Compiler)
     local eq_line: u32 = c.cur.line
     expect(c, TOK_EQ)
 
-    // Fast path: single assignment to direct local `s = s + i` -> discharge DIRECTLY into R(s)!
+    // Fast path: single assignment to direct local `s = expr`.
+    // Always evaluate into a fresh temp register `r` first so `expr` cannot clobber `R(s)`
+    // before reading `s` (e.g. `x = f(x)`, `x = t[x]`, `x = a or x`, `x = { x }`), then
+    // fold single-instruction pure expressions (`s = s + i`, `i = i + 1`, `x = 0`) directly
+    // into `R(s)` with zero OP_MOVE.
     if nt == 1 then
         local t0: *LhsTarget = lhs_item_ptr(c, lbase)
         if (t0.kind as u32) == LHS_LOCAL and t0.idx < REG_DIRECT_MAX then
-            parse_expr_to(c, t0.idx)
+            local r: u32 = alloc_reg(c)
+            local start_pc: u32 = cur_fs(c).proto.code_len
+            parse_expr_to(c, r)
             if not ty_compat(c.last_expr_ty, t0.ty) then
                 comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
+            end
+            local fs_a: *FuncState = cur_fs(c)
+            local folded: bool = false
+            if fs_a.proto.code_len == start_pc + 1 then
+                local ins: u32 = fs_a.proto.code[start_pc as u64]
+                local op: u32 = ins & 0xFF
+                local dst_a: u32 = (ins >> 8) & 0xFF
+                if dst_a == r and (
+                    op == OP_MOVE or op == OP_LOAD_BOOL or op == OP_LOAD_I or op == OP_LOAD_K or
+                    op == OP_GET_LOCAL_W or op == OP_GET_UPVAL or op == OP_GET_GLOBAL or
+                    op == OP_GET_TABLE or op == OP_GET_FIELD or
+                    (op >= OP_ADD and op <= OP_LE)
+                ) then
+                    fs_a.proto.code[start_pc as u64] = (ins & 0xFFFF00FF) | ((t0.idx & 0xFF) << 8)
+                    folded = true
+                end
+            end
+            if not folded then
+                emit_set_local(c, t0.idx, r)
             end
             // Discard any extra comma-separated RHS expressions
             while c.cur.kind == TOK_COMMA and c.has_err == 0 do
