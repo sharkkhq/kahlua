@@ -217,7 +217,9 @@ RT_STR_NORMAL = 161
 RT_STR_DEAD = 162
 F64_SIGN_MASK = 9223372036854775808
 F64_POS_INF = 9218868437227405312
+F64_NEG_INF = 18442240474082181120
 F64_QNAN = 9221120237041090560
+F64_1024 = 4652218415073722368
 F64_FRAC_MASK = 4503599627370495
 F64_HALF = 4602678819172646912
 F64_ONE = 4607182418800017408
@@ -1006,6 +1008,19 @@ contract f64_exp
 end
 contract f64_ln
     inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract f64_is_int_and_odd
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+// hydro: function std_f64_pow(a: u64, b: u64): u64
+contract std_f64_pow
+    inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -28625,6 +28640,464 @@ f64_ln:
     end
 
 align 4
+f64_is_int_and_odd:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+            r_s2 := a0
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            movi @t0, 9223372036854775808
+            t0 = ~t0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 &= t1
+            r_s0 := t0
+            t0 := r_s0
+            t1 = 0
+            if t0 == t1 then
+            t0 = 1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            r1 := t0
+            r0 = mem64[stack + frame.e0]
+            goto .ret
+            end
+            t0 := r_s0
+            t0 >>= 52
+            t1 = 2047
+            t0 &= t1
+            r_s1 := t0
+            t0 := r_s1
+            t1 = 1023
+            if t0 <u t1 then
+            t0 = 0
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            r1 := t0
+            r0 = mem64[stack + frame.e0]
+            goto .ret
+            end
+            t0 := r_s1
+            t1 = 1076
+            if t0 >=u t1 then
+            t0 = 1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            r1 := t0
+            r0 = mem64[stack + frame.e0]
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            invoke rt.rt_f64_floor
+            t0 := r0
+            t1 := r_s0
+            if t0 ~= t1 then
+            t0 = 0
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            r1 := t0
+            r0 = mem64[stack + frame.e0]
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            invoke rt.rt_f64_to_i64
+            t0 := r0
+            r_s3 := t0
+            t0 = 1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s3
+            t1 = 1
+            t0 &= t1
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            r1 := t0
+            r0 = mem64[stack + frame.e0]
+        .ret:
+        end
+        ret
+    end
+
+align 4
+std_f64_pow:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l12: u64, e0: u64), align 16
+            mem64[stack + frame.l0] = a0
+            r_s3 := a1
+            t0 := r_s3
+            mem64[stack + frame.e0] = t0
+            movi @t0, 9223372036854775808
+            t0 = ~t0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 &= t1
+            t1 = 0
+            if t0 == t1 then
+            movi @t0, 4607182418800017408
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l0]
+            movi @t1, 4607182418800017408
+            if t0 == t1 then
+            movi @t0, 4607182418800017408
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l0]
+            a0 := t0
+            invoke core.f64_is_nan
+            t0 := r0
+            if t0 ~= 0 then
+                goto .L413
+            end
+            t0 := r_s3
+            a0 := t0
+            invoke core.f64_is_nan
+            t0 := r0
+            .L413:
+            if t0 ~= 0 then
+            movi @t0, 9221120237041090560
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l0]
+            t0 >>= 63
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            r_s4 := t0
+            t0 := r_s3
+            t0 >>= 63
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            mem64[stack + frame.l3] = t0
+            t0 = mem64[stack + frame.l0]
+            mem64[stack + frame.e0] = t0
+            movi @t0, 9223372036854775808
+            t0 = ~t0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 &= t1
+            mem64[stack + frame.l4] = t0
+            t0 := r_s3
+            mem64[stack + frame.e0] = t0
+            movi @t0, 9223372036854775808
+            t0 = ~t0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 &= t1
+            mem64[stack + frame.l5] = t0
+            t0 := r_s3
+            a0 := t0
+            invoke core.f64_is_inf
+            t0 := r0
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.l4]
+            movi @t1, 4607182418800017408
+            if t0 == t1 then
+            movi @t0, 4607182418800017408
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l4]
+            a0 := t0
+            movi @t0, 4607182418800017408
+            a1 := t0
+            invoke rt.rt_f64_cmp
+            t0 := r0
+            mem64[stack + frame.l6] = t0
+            t0 = mem64[stack + frame.l6]
+            t1 = 0
+            if t0 >s t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 == 0 then
+                goto .L415
+            end
+            t0 = mem64[stack + frame.l3]
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L415:
+            if t0 ~= 0 then
+                goto .L414
+            end
+            t0 = mem64[stack + frame.l6]
+            t1 = 0
+            if t0 <s t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 == 0 then
+                goto .L416
+            end
+            t0 = mem64[stack + frame.l3]
+            .L416:
+            .L414:
+            if t0 ~= 0 then
+            movi @t0, 9218868437227405312
+            r0 := t0
+            goto .ret
+            end
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s3
+            a0 := t0
+            invoke f64_is_int_and_odd
+            mem64[stack + frame.l7] = r0
+            mem64[stack + frame.l8] = r1
+            t0 = mem64[stack + frame.l4]
+            t1 = 0
+            if t0 == t1 then
+            t0 = mem64[stack + frame.l3]
+            if t0 ~= 0 then
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L417
+            end
+            t0 = mem64[stack + frame.l8]
+            .L417:
+            if t0 ~= 0 then
+            movi @t0, 18442240474082181120
+            r0 := t0
+            goto .ret
+            end
+            movi @t0, 9218868437227405312
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L418
+            end
+            t0 = mem64[stack + frame.l8]
+            .L418:
+            if t0 ~= 0 then
+            movi @t0, 9223372036854775808
+            r0 := t0
+            goto .ret
+            end
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l0]
+            a0 := t0
+            invoke core.f64_is_inf
+            t0 := r0
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.l3]
+            if t0 ~= 0 then
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L419
+            end
+            t0 = mem64[stack + frame.l8]
+            .L419:
+            if t0 ~= 0 then
+            movi @t0, 9223372036854775808
+            r0 := t0
+            goto .ret
+            end
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L420
+            end
+            t0 = mem64[stack + frame.l8]
+            .L420:
+            if t0 ~= 0 then
+            movi @t0, 18442240474082181120
+            r0 := t0
+            goto .ret
+            end
+            movi @t0, 9218868437227405312
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L421
+            end
+            t0 = mem64[stack + frame.l7]
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L421:
+            if t0 ~= 0 then
+            movi @t0, 9221120237041090560
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l7]
+            if t0 == 0 then
+                goto .L422
+            end
+            t0 = mem64[stack + frame.l5]
+            movi @t1, 4652218415073722368
+            if t0 <=u t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L422:
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.l5]
+            a0 := t0
+            invoke rt.rt_f64_to_i64
+            t0 := r0
+            r_s0 := t0
+            movi @t0, 4607182418800017408
+            r_s2 := t0
+            t0 = mem64[stack + frame.l4]
+            r_s1 := t0
+            .L423:
+            t0 := r_s0
+            t1 = 0
+            if t0 <=u t1 then
+                goto .L424
+            end
+            t0 := r_s0
+            t1 = 1
+            t0 &= t1
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s2
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            invoke rt.rt_f64_mul
+            t0 := r0
+            r_s2 := t0
+            end
+            t0 := r_s0
+            t0 >>= 1
+            r_s0 := t0
+            t0 := r_s0
+            t1 = 0
+            if t0 >u t1 then
+            t0 := r_s1
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            invoke rt.rt_f64_mul
+            t0 := r0
+            r_s1 := t0
+            end
+            goto .L423
+            .L424:
+            t0 = mem64[stack + frame.l3]
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+                goto .L425
+            end
+            t0 := r_s2
+            movi @t1, 9218868437227405312
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L425:
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.l3]
+            if t0 ~= 0 then
+            movi @t0, 4607182418800017408
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke rt.rt_f64_div
+            t0 := r0
+            r_s2 := t0
+            end
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L426
+            end
+            t0 = mem64[stack + frame.l8]
+            .L426:
+            if t0 ~= 0 then
+            t0 := r_s2
+            movi @t1, 9223372036854775808
+            t0 ~= t1
+            r_s2 := t0
+            end
+            t0 := r_s2
+            r0 := t0
+            goto .ret
+            end
+            end
+            t0 := r_s3
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l4]
+            a0 := t0
+            invoke f64_ln
+            t0 := r0
+            a1 := t0
+            a0 = mem64[stack + frame.e0]
+            invoke rt.rt_f64_mul
+            t0 := r0
+            a0 := t0
+            invoke f64_exp
+            t0 := r0
+            mem64[stack + frame.l12] = t0
+            t0 := r_s4
+            if t0 == 0 then
+                goto .L427
+            end
+            t0 = mem64[stack + frame.l8]
+            .L427:
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.l12]
+            movi @t1, 9223372036854775808
+            t0 ~= t1
+            mem64[stack + frame.l12] = t0
+            end
+            t0 = mem64[stack + frame.l12]
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
 f64_sincos:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -28638,13 +29111,13 @@ f64_sincos:
             invoke core.f64_is_nan
             t0 := r0
             if t0 ~= 0 then
-                goto .L413
+                goto .L428
             end
             t0 := r_s4
             a0 := t0
             invoke core.f64_is_inf
             t0 := r0
-            .L413:
+            .L428:
             if t0 ~= 0 then
             movi @t0, 9221120237041090560
             mem64[stack + frame.e0] = t0
@@ -29330,13 +29803,13 @@ f64_atan2:
             invoke core.f64_is_nan
             t0 := r0
             if t0 ~= 0 then
-                goto .L414
+                goto .L429
             end
             t0 = mem64[stack + frame.l1]
             a0 := t0
             invoke core.f64_is_nan
             t0 := r0
-            .L414:
+            .L429:
             if t0 ~= 0 then
             movi @t0, 9221120237041090560
             r0 := t0
@@ -29396,13 +29869,13 @@ f64_atan2:
             invoke core.f64_is_inf
             t0 := r0
             if t0 == 0 then
-                goto .L415
+                goto .L430
             end
             t0 := r_s3
             a0 := t0
             invoke core.f64_is_inf
             t0 := r0
-            .L415:
+            .L430:
             if t0 ~= 0 then
             t0 := r_s1
             t1 = 0
@@ -30065,7 +30538,7 @@ nat_math_atan:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L416
+                goto .L431
             end
             t0 := r_s0
             a0 := t0
@@ -30082,7 +30555,7 @@ nat_math_atan:
             else
                 t0 = 0
             end
-            .L416:
+            .L431:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -30275,7 +30748,7 @@ nat_math_log:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L417
+                goto .L432
             end
             t0 := r_s0
             a0 := t0
@@ -30292,7 +30765,7 @@ nat_math_log:
             else
                 t0 = 0
             end
-            .L417:
+            .L432:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -30697,7 +31170,7 @@ nat_math_modf:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L418
+                goto .L433
             end
             t0 := r_s3
             movi @t1, 14114281232179134464
@@ -30706,7 +31179,7 @@ nat_math_modf:
             else
                 t0 = 0
             end
-            .L418:
+            .L433:
             if t0 ~= 0 then
             t0 := r_s3
             a0 := t0
@@ -30829,13 +31302,13 @@ f32_to_f64_bits:
             t0 = 1023
             t0 -= 126
             r_s1 := t0
-            .L419:
+            .L434:
             t0 := r_s0
             movi @t1, 8388608
             t0 &= t1
             t1 = 0
             if t0 ~= t1 then
-                goto .L420
+                goto .L435
             end
             t0 := r_s0
             t0 <<= 1
@@ -30843,8 +31316,8 @@ f32_to_f64_bits:
             t0 := r_s1
             t0 -= 1
             r_s1 := t0
-            goto .L419
-            .L420:
+            goto .L434
+            .L435:
             t0 := r_s0
             movi @t1, 8388607
             t0 &= t1
@@ -31104,7 +31577,7 @@ f64_to_f32_bits:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L421
+                goto .L436
             end
             t0 = mem64[stack + frame.l10]
             t1 = mem64[stack + frame.l8]
@@ -31114,7 +31587,7 @@ f64_to_f32_bits:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L422
+                goto .L437
             end
             t0 := r_s4
             t1 = 1
@@ -31125,8 +31598,8 @@ f64_to_f32_bits:
             else
                 t0 = 0
             end
-            .L422:
-            .L421:
+            .L437:
+            .L436:
             if t0 ~= 0 then
             t0 := r_s4
             t0 += 1
@@ -31157,7 +31630,7 @@ f64_to_f32_bits:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L423
+                goto .L438
             end
             t0 = mem64[stack + frame.l12]
             movi @t1, 268435456
@@ -31167,7 +31640,7 @@ f64_to_f32_bits:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L424
+                goto .L439
             end
             t0 := r_s2
             t1 = 1
@@ -31178,8 +31651,8 @@ f64_to_f32_bits:
             else
                 t0 = 0
             end
-            .L424:
-            .L423:
+            .L439:
+            .L438:
             if t0 ~= 0 then
             t0 := r_s2
             t0 += 1
@@ -31241,7 +31714,7 @@ pack_is_space:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L429
+                goto .L444
             end
             t0 := r_s0
             t1 = 9
@@ -31250,9 +31723,9 @@ pack_is_space:
             else
                 t0 = 0
             end
-            .L429:
+            .L444:
             if t0 ~= 0 then
-                goto .L428
+                goto .L443
             end
             t0 := r_s0
             t1 = 10
@@ -31261,9 +31734,9 @@ pack_is_space:
             else
                 t0 = 0
             end
-            .L428:
+            .L443:
             if t0 ~= 0 then
-                goto .L427
+                goto .L442
             end
             t0 := r_s0
             t1 = 13
@@ -31272,9 +31745,9 @@ pack_is_space:
             else
                 t0 = 0
             end
-            .L427:
+            .L442:
             if t0 ~= 0 then
-                goto .L426
+                goto .L441
             end
             t0 := r_s0
             t1 = 11
@@ -31283,9 +31756,9 @@ pack_is_space:
             else
                 t0 = 0
             end
-            .L426:
+            .L441:
             if t0 ~= 0 then
-                goto .L425
+                goto .L440
             end
             t0 := r_s0
             t1 = 12
@@ -31294,7 +31767,7 @@ pack_is_space:
             else
                 t0 = 0
             end
-            .L425:
+            .L440:
             r0 := t0
         .ret:
         end
@@ -31330,7 +31803,7 @@ pack_read_num:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L431
+                goto .L446
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -31344,9 +31817,9 @@ pack_read_num:
             else
                 t0 = 0
             end
-            .L431:
+            .L446:
             if t0 ~= 0 then
-                goto .L430
+                goto .L445
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -31360,7 +31833,7 @@ pack_read_num:
             else
                 t0 = 0
             end
-            .L430:
+            .L445:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l4]
             if t0 ~= 0 then
@@ -31380,7 +31853,7 @@ pack_read_num:
             end
             t0 = 0
             r_s2 := t0
-            .L432:
+            .L447:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -31389,7 +31862,7 @@ pack_read_num:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L435
+                goto .L450
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -31403,9 +31876,9 @@ pack_read_num:
             else
                 t0 = 0
             end
-            .L435:
+            .L450:
             if t0 == 0 then
-                goto .L434
+                goto .L449
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -31419,9 +31892,9 @@ pack_read_num:
             else
                 t0 = 0
             end
-            .L434:
+            .L449:
             if t0 == 0 then
-                goto .L433
+                goto .L448
             end
             t0 := r_s2
             movi @t1, 1152921504606846975
@@ -31452,8 +31925,8 @@ pack_read_num:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L432
-            .L433:
+            goto .L447
+            .L448:
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -31570,7 +32043,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L436
+                goto .L451
             end
             t0 := r_s0
             t1 = 106
@@ -31579,7 +32052,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L436:
+            .L451:
             if t0 ~= 0 then
             t0 = 2
             r_s1 := t0
@@ -31596,7 +32069,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L438
+                goto .L453
             end
             t0 := r_s0
             t1 = 74
@@ -31605,9 +32078,9 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L438:
+            .L453:
             if t0 ~= 0 then
-                goto .L437
+                goto .L452
             end
             t0 := r_s0
             t1 = 84
@@ -31616,7 +32089,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L437:
+            .L452:
             if t0 ~= 0 then
             t0 = 3
             r_s1 := t0
@@ -31649,7 +32122,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L440
+                goto .L455
             end
             t0 = mem64[stack + frame.l8]
             t1 = 1
@@ -31658,9 +32131,9 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L440:
+            .L455:
             if t0 ~= 0 then
-                goto .L439
+                goto .L454
             end
             t0 = mem64[stack + frame.l8]
             t1 = 16
@@ -31669,7 +32142,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L439:
+            .L454:
             if t0 ~= 0 then
             t0 := r_s4
             mem64[stack + frame.e0] = t0
@@ -31711,7 +32184,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L442
+                goto .L457
             end
             t0 = mem64[stack + frame.l10]
             t1 = 1
@@ -31720,9 +32193,9 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L442:
+            .L457:
             if t0 ~= 0 then
-                goto .L441
+                goto .L456
             end
             t0 = mem64[stack + frame.l10]
             t1 = 16
@@ -31731,7 +32204,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L441:
+            .L456:
             if t0 ~= 0 then
             t0 := r_s4
             mem64[stack + frame.e0] = t0
@@ -31767,7 +32240,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L443
+                goto .L458
             end
             t0 := r_s0
             t1 = 110
@@ -31776,7 +32249,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L443:
+            .L458:
             if t0 ~= 0 then
             t0 = 5
             r_s1 := t0
@@ -31859,7 +32332,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L445
+                goto .L460
             end
             t0 = mem64[stack + frame.l14]
             t1 = 1
@@ -31868,9 +32341,9 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L445:
+            .L460:
             if t0 ~= 0 then
-                goto .L444
+                goto .L459
             end
             t0 = mem64[stack + frame.l14]
             t1 = 16
@@ -31879,7 +32352,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L444:
+            .L459:
             if t0 ~= 0 then
             t0 := r_s4
             mem64[stack + frame.e0] = t0
@@ -31952,7 +32425,7 @@ pack_parse_data_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L446
+                goto .L461
             end
             t0 = mem64[stack + frame.l16]
             mem64[stack + frame.e0] = t0
@@ -31967,7 +32440,7 @@ pack_parse_data_opt:
             else
                 t0 = 0
             end
-            .L446:
+            .L461:
             if t0 ~= 0 then
             t0 := r_s4
             mem64[stack + frame.e0] = t0
@@ -32014,13 +32487,13 @@ pack_next_opt:
             mem64[stack + frame.l1] = a1
             r_s0 := a2
             r_s1 := a3
-            .L447:
+            .L462:
             t0 := r_s0
             t0 += 16
             t0 = mem64[t0]
             t1 = mem64[stack + frame.l1]
             if t0 >=u t1 then
-                goto .L448
+                goto .L463
             end
             t0 := r_s4
             mem64[stack + frame.e0] = t0
@@ -32043,7 +32516,7 @@ pack_next_opt:
             t0 += 1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto .L447
+            goto .L462
             else
             t0 := r_s2
             t1 = 60
@@ -32060,7 +32533,7 @@ pack_next_opt:
             t0 += 1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto .L447
+            goto .L462
             else
             t0 := r_s2
             t1 = 62
@@ -32077,7 +32550,7 @@ pack_next_opt:
             t0 += 1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto .L447
+            goto .L462
             else
             t0 := r_s2
             t1 = 61
@@ -32094,7 +32567,7 @@ pack_next_opt:
             t0 += 1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto .L447
+            goto .L462
             else
             t0 := r_s2
             t1 = 33
@@ -32127,7 +32600,7 @@ pack_next_opt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L451
+                goto .L466
             end
             t0 := r_s3
             t1 = 1
@@ -32136,9 +32609,9 @@ pack_next_opt:
             else
                 t0 = 0
             end
-            .L451:
+            .L466:
             if t0 ~= 0 then
-                goto .L450
+                goto .L465
             end
             t0 := r_s3
             t1 = 16
@@ -32147,9 +32620,9 @@ pack_next_opt:
             else
                 t0 = 0
             end
-            .L450:
+            .L465:
             if t0 ~= 0 then
-                goto .L449
+                goto .L464
             end
             t0 := r_s3
             mem64[stack + frame.e0] = t0
@@ -32164,7 +32637,7 @@ pack_next_opt:
             else
                 t0 = 0
             end
-            .L449:
+            .L464:
             if t0 ~= 0 then
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -32181,7 +32654,7 @@ pack_next_opt:
             t0 := r_s3
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto .L447
+            goto .L462
             else
             t0 := r_s2
             t1 = 88
@@ -32256,8 +32729,8 @@ pack_next_opt:
             a3 := t0
             invoke pack_parse_data_opt
             goto .ret
-            goto .L447
-            .L448:
+            goto .L462
+            .L463:
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -32385,7 +32858,7 @@ pack_emit_int:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L452
+                goto .L467
             end
             t0 = mem64[stack + frame.l2]
             t1 = mem64[stack + frame.l7]
@@ -32394,7 +32867,7 @@ pack_emit_int:
             else
                 t0 = 0
             end
-            .L452:
+            .L467:
             if t0 ~= 0 then
             t0 = 1
             t0 = -t0
@@ -32449,7 +32922,7 @@ pack_emit_int:
             mem64[stack + frame.l11] = t0
             t0 = mem64[stack + frame.l4]
             if t0 == 0 then
-                goto .L453
+                goto .L468
             end
             t0 = mem64[stack + frame.l2]
             t1 = 0
@@ -32458,7 +32931,7 @@ pack_emit_int:
             else
                 t0 = 0
             end
-            .L453:
+            .L468:
             if t0 ~= 0 then
             t0 = 255
             mem64[stack + frame.l11] = t0
@@ -32499,11 +32972,11 @@ pack_emit_int:
             r_s0 := t0
             t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L454:
+            .L469:
             t0 := r_s0
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L456
+                goto .L471
             end
             t0 := r_s0
             t1 = 8
@@ -32561,22 +33034,22 @@ pack_emit_int:
             t1 = mem64[stack + frame.e1]
             mem8[t1] = t0
             end
-            .L455:
+            .L470:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L454
-            .L456:
+            goto .L469
+            .L471:
             else
             t0 = 0
             r_s1 := t0
             t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L457:
+            .L472:
             t0 := r_s1
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L459
+                goto .L474
             end
             t0 := r_s4
             t0 -= 1
@@ -32639,12 +33112,12 @@ pack_emit_int:
             t1 = mem64[stack + frame.e1]
             mem8[t1] = t0
             end
-            .L458:
+            .L473:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L457
-            .L459:
+            goto .L472
+            .L474:
             end
             t0 = mem64[stack + frame.l1]
             t0 += 8
@@ -32689,11 +33162,11 @@ pack_read_int:
             r_s2 := t0
             t0 = mem64[stack + frame.l4]
             mem64[stack + frame.e0] = t0
-            .L460:
+            .L475:
             t0 := r_s2
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L462
+                goto .L477
             end
             t0 := r_s0
             mem64[stack + frame.e1] = t0
@@ -32737,12 +33210,12 @@ pack_read_int:
             t0 = mem64[stack + frame.e1]
             t0 |= t1
             r_s0 := t0
-            .L461:
+            .L476:
             t0 := r_s2
             t0 += 1
             r_s2 := t0
-            goto .L460
-            .L462:
+            goto .L475
+            .L477:
             else
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l4]
@@ -32752,11 +33225,11 @@ pack_read_int:
             r_s3 := t0
             t0 = mem64[stack + frame.l4]
             mem64[stack + frame.e0] = t0
-            .L463:
+            .L478:
             t0 := r_s3
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L465
+                goto .L480
             end
             t0 := r_s0
             t0 <<= 8
@@ -32773,12 +33246,12 @@ pack_read_int:
             t0 = mem64[stack + frame.e1]
             t0 |= t1
             r_s0 := t0
-            .L464:
+            .L479:
             t0 := r_s3
             t0 += 1
             r_s3 := t0
-            goto .L463
-            .L465:
+            goto .L478
+            .L480:
             end
             t0 = mem64[stack + frame.l1]
             t1 = 8
@@ -32788,10 +33261,10 @@ pack_read_int:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L466
+                goto .L481
             end
             t0 = mem64[stack + frame.l2]
-            .L466:
+            .L481:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.e0] = t0
@@ -32840,7 +33313,7 @@ pack_read_int:
             mem64[stack + frame.l10] = t0
             t0 = mem64[stack + frame.l2]
             if t0 == 0 then
-                goto .L467
+                goto .L482
             end
             t0 := r_s0
             movi @t1, 9223372036854775808
@@ -32851,7 +33324,7 @@ pack_read_int:
             else
                 t0 = 0
             end
-            .L467:
+            .L482:
             if t0 ~= 0 then
             t0 = 255
             mem64[stack + frame.l10] = t0
@@ -32862,11 +33335,11 @@ pack_read_int:
             r_s4 := t0
             t0 = mem64[stack + frame.l1]
             mem64[stack + frame.e0] = t0
-            .L468:
+            .L483:
             t0 := r_s4
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L470
+                goto .L485
             end
             t0 := r_s1
             mem64[stack + frame.e1] = t0
@@ -32883,23 +33356,23 @@ pack_read_int:
             r0 = mem64[stack + frame.e1]
             goto .ret
             end
-            .L469:
+            .L484:
             t0 := r_s4
             t0 += 1
             r_s4 := t0
-            goto .L468
-            .L470:
+            goto .L483
+            .L485:
             else
             t0 = 0
             mem64[stack + frame.l12] = t0
             t0 = mem64[stack + frame.l1]
             t0 -= 8
             mem64[stack + frame.e0] = t0
-            .L471:
+            .L486:
             t0 = mem64[stack + frame.l12]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L473
+                goto .L488
             end
             t0 := r_s1
             mem64[stack + frame.e1] = t0
@@ -32916,12 +33389,12 @@ pack_read_int:
             r0 = mem64[stack + frame.e1]
             goto .ret
             end
-            .L472:
+            .L487:
             t0 = mem64[stack + frame.l12]
             t0 += 1
             mem64[stack + frame.l12] = t0
-            goto .L471
-            .L473:
+            goto .L486
+            .L488:
             end
             end
             end
@@ -32982,11 +33455,11 @@ pack_emit_raw:
             r_s0 := t0
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            .L474:
+            .L489:
             t0 := r_s0
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L476
+                goto .L491
             end
             t0 := r_s4
             mem64[stack + frame.e1] = t0
@@ -33030,22 +33503,22 @@ pack_emit_raw:
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e1]
             mem8[t1] = t0
-            .L475:
+            .L490:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L474
-            .L476:
+            goto .L489
+            .L491:
             else
             t0 = 0
             r_s1 := t0
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            .L477:
+            .L492:
             t0 := r_s1
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L479
+                goto .L494
             end
             t0 := r_s3
             t0 -= 1
@@ -33094,12 +33567,12 @@ pack_emit_raw:
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e1]
             mem8[t1] = t0
-            .L478:
+            .L493:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L477
-            .L479:
+            goto .L492
+            .L494:
             end
             t0 = mem64[stack + frame.l1]
             t0 += 8
@@ -33135,11 +33608,11 @@ pack_read_raw:
             r_s1 := t0
             t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L480:
+            .L495:
             t0 := r_s1
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L482
+                goto .L497
             end
             t0 := r_s0
             mem64[stack + frame.e1] = t0
@@ -33183,22 +33656,22 @@ pack_read_raw:
             t0 = mem64[stack + frame.e1]
             t0 |= t1
             r_s0 := t0
-            .L481:
+            .L496:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L480
-            .L482:
+            goto .L495
+            .L497:
             else
             t0 = 0
             r_s2 := t0
             t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L483:
+            .L498:
             t0 := r_s2
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L485
+                goto .L500
             end
             t0 := r_s0
             t0 <<= 8
@@ -33213,12 +33686,12 @@ pack_read_raw:
             t0 = mem64[stack + frame.e1]
             t0 |= t1
             r_s0 := t0
-            .L484:
+            .L499:
             t0 := r_s2
             t0 += 1
             r_s2 := t0
-            goto .L483
-            .L485:
+            goto .L498
+            .L500:
             end
             t0 := r_s0
             r0 := t0
@@ -33289,10 +33762,10 @@ nat_string_packsize:
             mem64[t1] = t0
             t0 = 0
             r_s0 := t0
-            .L486:
+            .L501:
             t0 = 1
             if t0 == 0 then
-                goto .L487
+                goto .L502
             end
             t0 := r_s3
             t0 += 24
@@ -33325,7 +33798,7 @@ nat_string_packsize:
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
-            goto .L487
+            goto .L502
             end
             addr_stack @t0, frame.l6
             t0 = mem32[t0]
@@ -33336,7 +33809,7 @@ nat_string_packsize:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L488
+                goto .L503
             end
             addr_stack @t0, frame.l6
             t0 = mem32[t0]
@@ -33346,7 +33819,7 @@ nat_string_packsize:
             else
                 t0 = 0
             end
-            .L488:
+            .L503:
             if t0 ~= 0 then
             t0 := r_s1
             a0 := t0
@@ -33374,7 +33847,7 @@ nat_string_packsize:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L489
+                goto .L504
             end
             t0 := r_s0
             mem64[stack + frame.e0] = t0
@@ -33395,7 +33868,7 @@ nat_string_packsize:
             else
                 t0 = 0
             end
-            .L489:
+            .L504:
             if t0 ~= 0 then
             t0 := r_s1
             a0 := t0
@@ -33416,8 +33889,8 @@ nat_string_packsize:
             t0 := r_s0
             t0 += t1
             r_s0 := t0
-            goto .L486
-            .L487:
+            goto .L501
+            .L502:
             t0 := r_s1
             a0 := t0
             t0 := r_s4
@@ -33525,10 +33998,10 @@ nat_string_pack:
             mem64[t1] = t0
             t0 = 1
             mem64[stack + frame.l9] = t0
-            .L490:
+            .L505:
             t0 = 1
             if t0 == 0 then
-                goto .L491
+                goto .L506
             end
             t0 = mem64[stack + frame.l4]
             t0 += 24
@@ -33566,7 +34039,7 @@ nat_string_pack:
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
-            goto .L491
+            goto .L506
             end
             addr_stack @t0, frame.l6
             t0 += 8
@@ -33613,7 +34086,7 @@ nat_string_pack:
             t0 = mem32[t0]
             t1 = 10
             if t0 == t1 then
-            goto .L490
+            goto .L505
             else
             addr_stack @t0, frame.l8
             t0 = mem32[t0]
@@ -33643,7 +34116,7 @@ nat_string_pack:
             r0 := t0
             goto .ret
             end
-            goto .L490
+            goto .L505
             end
             end
             t0 = mem64[stack + frame.l9]
@@ -33693,7 +34166,7 @@ nat_string_pack:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L492
+                goto .L507
             end
             addr_stack @t0, frame.l8
             t0 = mem32[t0]
@@ -33703,7 +34176,7 @@ nat_string_pack:
             else
                 t0 = 0
             end
-            .L492:
+            .L507:
             if t0 ~= 0 then
             t0 := r_s2
             a0 := t0
@@ -34064,11 +34537,11 @@ nat_string_pack:
             r_s1 := t0
             t0 = mem64[stack + frame.l24]
             mem64[stack + frame.e0] = t0
-            .L493:
+            .L508:
             t0 := r_s1
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L495
+                goto .L510
             end
             t0 := r_s3
             t0 += 24
@@ -34092,12 +34565,12 @@ nat_string_pack:
             invoke set_err_rt
             goto .ret
             end
-            .L494:
+            .L509:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L493
-            .L495:
+            goto .L508
+            .L510:
             t0 = mem64[stack + frame.l24]
             t1 = 0
             if t0 >u t1 then
@@ -34277,8 +34750,8 @@ nat_string_pack:
             end
             end
             end
-            goto .L490
-            .L491:
+            goto .L505
+            .L506:
             t0 := r_s0
             a0 := t0
             addr_stack @t0, frame.l6
@@ -34374,7 +34847,7 @@ nat_string_unpack:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L496
+                goto .L511
             end
             t0 = mem64[stack + frame.l4]
             t0 = mem32[t0]
@@ -34384,7 +34857,7 @@ nat_string_unpack:
             else
                 t0 = 0
             end
-            .L496:
+            .L511:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -34415,7 +34888,7 @@ nat_string_unpack:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L497
+                goto .L512
             end
             t0 := r_s0
             a0 := t0
@@ -34432,7 +34905,7 @@ nat_string_unpack:
             else
                 t0 = 0
             end
-            .L497:
+            .L512:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -34480,7 +34953,7 @@ nat_string_unpack:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L498
+                goto .L513
             end
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
@@ -34493,7 +34966,7 @@ nat_string_unpack:
             else
                 t0 = 0
             end
-            .L498:
+            .L513:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -34534,10 +35007,10 @@ nat_string_unpack:
             mem64[t1] = t0
             t0 = 0
             r_s2 := t0
-            .L499:
+            .L514:
             t0 = 1
             if t0 == 0 then
-                goto .L500
+                goto .L515
             end
             t0 = mem64[stack + frame.l5]
             t0 += 24
@@ -34575,7 +35048,7 @@ nat_string_unpack:
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
-            goto .L500
+            goto .L515
             end
             t0 := r_s1
             a0 := t0
@@ -34614,7 +35087,7 @@ nat_string_unpack:
             t0 = mem32[t0]
             t1 = 10
             if t0 == t1 then
-            goto .L499
+            goto .L514
             else
             addr_stack @t0, frame.l13
             t0 = mem32[t0]
@@ -34638,7 +35111,7 @@ nat_string_unpack:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L499
+            goto .L514
             end
             end
             t0 := r_s0
@@ -34688,7 +35161,7 @@ nat_string_unpack:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L501
+                goto .L516
             end
             addr_stack @t0, frame.l13
             t0 = mem32[t0]
@@ -34698,7 +35171,7 @@ nat_string_unpack:
             else
                 t0 = 0
             end
-            .L501:
+            .L516:
             if t0 ~= 0 then
             addr_stack @t0, frame.l13
             t0 += 8
@@ -35005,7 +35478,7 @@ nat_string_unpack:
             if t0 == t1 then
             t0 := r_s1
             r_s3 := t0
-            .L502:
+            .L517:
             t0 := r_s3
             t1 := r_s4
             if t0 <u t1 then
@@ -35014,7 +35487,7 @@ nat_string_unpack:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L504
+                goto .L519
             end
             t0 = mem64[stack + frame.l6]
             t0 += 24
@@ -35030,15 +35503,15 @@ nat_string_unpack:
             else
                 t0 = 0
             end
-            .L504:
+            .L519:
             if t0 == 0 then
-                goto .L503
+                goto .L518
             end
             t0 := r_s3
             t0 += 1
             r_s3 := t0
-            goto .L502
-            .L503:
+            goto .L517
+            .L518:
             t0 := r_s3
             t1 := r_s4
             if t0 >=u t1 then
@@ -35282,8 +35755,8 @@ nat_string_unpack:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            goto .L499
-            .L500:
+            goto .L514
+            .L515:
             t0 := r_s0
             a0 := t0
             t0 = mem64[stack + frame.l1]
@@ -35391,7 +35864,7 @@ utf8_decode_one:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L505
+                goto .L520
             end
             t0 := r_s1
             t1 = 254
@@ -35400,7 +35873,7 @@ utf8_decode_one:
             else
                 t0 = 0
             end
-            .L505:
+            .L520:
             if t0 ~= 0 then
             t0 = 0
             mem64[stack + frame.e0] = t0
@@ -35504,11 +35977,11 @@ utf8_decode_one:
             r_s2 := t0
             t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L506:
+            .L521:
             t0 := r_s2
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L508
+                goto .L523
             end
             t0 = mem64[stack + frame.l0]
             mem64[stack + frame.e1] = t0
@@ -35541,12 +36014,12 @@ utf8_decode_one:
             t0 = mem64[stack + frame.e1]
             t0 |= t1
             r_s0 := t0
-            .L507:
+            .L522:
             t0 := r_s2
             t0 += 1
             r_s2 := t0
-            goto .L506
-            .L508:
+            goto .L521
+            .L523:
             t0 := r_s0
             t1 = mem64[stack + frame.l7]
             if t0 <u t1 then
@@ -35572,7 +36045,7 @@ utf8_decode_one:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L509
+                goto .L524
             end
             t0 := r_s0
             t1 = 55296
@@ -35582,7 +36055,7 @@ utf8_decode_one:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L510
+                goto .L525
             end
             t0 := r_s0
             t1 = 57343
@@ -35591,8 +36064,8 @@ utf8_decode_one:
             else
                 t0 = 0
             end
-            .L510:
-            .L509:
+            .L525:
+            .L524:
             if t0 ~= 0 then
             t0 = 0
             mem64[stack + frame.e0] = t0
@@ -35654,11 +36127,11 @@ nat_utf8_char:
             r_s3 := t0
             t0 = mem64[stack + frame.l2]
             mem64[stack + frame.e0] = t0
-            .L511:
+            .L526:
             t0 := r_s3
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L513
+                goto .L528
             end
             t0 := r_s1
             a0 := t0
@@ -35684,7 +36157,7 @@ nat_utf8_char:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L515
+                goto .L530
             end
             t0 := r_s2
             t1 = 0
@@ -35693,9 +36166,9 @@ nat_utf8_char:
             else
                 t0 = 0
             end
-            .L515:
+            .L530:
             if t0 ~= 0 then
-                goto .L514
+                goto .L529
             end
             t0 := r_s2
             movi @t1, 1114111
@@ -35704,7 +36177,7 @@ nat_utf8_char:
             else
                 t0 = 0
             end
-            .L514:
+            .L529:
             if t0 ~= 0 then
             t0 := r_s1
             a0 := t0
@@ -36039,12 +36512,12 @@ nat_utf8_char:
             end
             end
             end
-            .L512:
+            .L527:
             t0 := r_s3
             t0 += 1
             r_s3 := t0
-            goto .L511
-            .L513:
+            goto .L526
+            .L528:
             t0 := r_s1
             a0 := t0
             addr_stack @t0, frame.l4
@@ -36151,7 +36624,7 @@ nat_utf8_len:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L516
+                goto .L531
             end
             t0 := r_s0
             a0 := t0
@@ -36168,7 +36641,7 @@ nat_utf8_len:
             else
                 t0 = 0
             end
-            .L516:
+            .L531:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -36210,7 +36683,7 @@ nat_utf8_len:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L517
+                goto .L532
             end
             t0 := r_s0
             a0 := t0
@@ -36227,7 +36700,7 @@ nat_utf8_len:
             else
                 t0 = 0
             end
-            .L517:
+            .L532:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -36316,11 +36789,11 @@ nat_utf8_len:
             r_s1 := t0
             t0 = mem64[stack + frame.l9]
             mem64[stack + frame.l15] = t0
-            .L518:
+            .L533:
             t0 := r_s1
             t1 = mem64[stack + frame.l15]
             if t0 >=u t1 then
-                goto .L519
+                goto .L534
             end
             t0 = mem64[stack + frame.l4]
             t0 += 24
@@ -36391,8 +36864,8 @@ nat_utf8_len:
             t0 := r_s4
             t0 += 1
             r_s4 := t0
-            goto .L518
-            .L519:
+            goto .L533
+            .L534:
             end
             t0 := r_s0
             a0 := t0
@@ -36469,7 +36942,7 @@ nat_utf8_codepoint:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L520
+                goto .L535
             end
             t0 := r_s0
             a0 := t0
@@ -36486,7 +36959,7 @@ nat_utf8_codepoint:
             else
                 t0 = 0
             end
-            .L520:
+            .L535:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -36527,7 +37000,7 @@ nat_utf8_codepoint:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L521
+                goto .L536
             end
             t0 := r_s0
             a0 := t0
@@ -36544,7 +37017,7 @@ nat_utf8_codepoint:
             else
                 t0 = 0
             end
-            .L521:
+            .L536:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -36644,11 +37117,11 @@ nat_utf8_codepoint:
             mem64[stack + frame.l15] = t0
             t0 = 0
             r_s1 := t0
-            .L522:
+            .L537:
             t0 := r_s2
             t1 = mem64[stack + frame.l14]
             if t0 >=u t1 then
-                goto .L523
+                goto .L538
             end
             t0 = mem64[stack + frame.l4]
             t0 += 24
@@ -36729,8 +37202,8 @@ nat_utf8_codepoint:
             t1 := r_s4
             t0 += t1
             r_s2 := t0
-            goto .L522
-            .L523:
+            goto .L537
+            .L538:
             t0 := r_s0
             a0 := t0
             t0 = 1
@@ -37186,7 +37659,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L524
+                goto .L539
             end
             t0 := r_s4
             a0 := t0
@@ -37203,7 +37676,7 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L524:
+            .L539:
             if t0 ~= 0 then
             t0 := r_s4
             a0 := t0
@@ -37251,7 +37724,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L525
+                goto .L540
             end
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
@@ -37264,7 +37737,7 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L525:
+            .L540:
             if t0 ~= 0 then
             t0 := r_s4
             a0 := t0
@@ -37279,7 +37752,7 @@ nat_utf8_offset:
             t0 := r_s3
             t1 = 0
             if t0 == t1 then
-            .L526:
+            .L541:
             t0 := r_s0
             t1 = 0
             if t0 >s t1 then
@@ -37288,7 +37761,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L529
+                goto .L544
             end
             t0 := r_s0
             t1 := r_s2
@@ -37297,9 +37770,9 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L529:
+            .L544:
             if t0 == 0 then
-                goto .L528
+                goto .L543
             end
             t0 := r_s1
             t0 += 24
@@ -37317,15 +37790,15 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L528:
+            .L543:
             if t0 == 0 then
-                goto .L527
+                goto .L542
             end
             t0 := r_s0
             t0 -= 1
             r_s0 := t0
-            goto .L526
-            .L527:
+            goto .L541
+            .L542:
             else
             t0 := r_s0
             t1 := r_s2
@@ -37335,7 +37808,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L530
+                goto .L545
             end
             t0 := r_s1
             t0 += 24
@@ -37353,7 +37826,7 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L530:
+            .L545:
             if t0 ~= 0 then
             t0 := r_s4
             a0 := t0
@@ -37368,11 +37841,11 @@ nat_utf8_offset:
             t0 := r_s3
             t0 -= 1
             r_s3 := t0
-            .L531:
+            .L546:
             t0 := r_s3
             t1 = 0
             if t0 <=s t1 then
-                goto .L532
+                goto .L547
             end
             t0 := r_s0
             t1 := r_s2
@@ -37392,7 +37865,7 @@ nat_utf8_offset:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            .L533:
+            .L548:
             t0 := r_s0
             t1 := r_s2
             if t0 <s t1 then
@@ -37401,7 +37874,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L535
+                goto .L550
             end
             t0 := r_s1
             t0 += 24
@@ -37419,26 +37892,26 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L535:
+            .L550:
             if t0 == 0 then
-                goto .L534
+                goto .L549
             end
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L533
-            .L534:
+            goto .L548
+            .L549:
             t0 := r_s3
             t0 -= 1
             r_s3 := t0
-            goto .L531
-            .L532:
+            goto .L546
+            .L547:
             else
-            .L536:
+            .L551:
             t0 := r_s3
             t1 = 0
             if t0 >=s t1 then
-                goto .L537
+                goto .L552
             end
             t0 := r_s0
             t1 = 0
@@ -37458,7 +37931,7 @@ nat_utf8_offset:
             t0 := r_s0
             t0 -= 1
             r_s0 := t0
-            .L538:
+            .L553:
             t0 := r_s0
             t1 = 0
             if t0 >s t1 then
@@ -37467,7 +37940,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L540
+                goto .L555
             end
             t0 := r_s1
             t0 += 24
@@ -37485,20 +37958,20 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L540:
+            .L555:
             if t0 == 0 then
-                goto .L539
+                goto .L554
             end
             t0 := r_s0
             t0 -= 1
             r_s0 := t0
-            goto .L538
-            .L539:
+            goto .L553
+            .L554:
             t0 := r_s3
             t0 += 1
             r_s3 := t0
-            goto .L536
-            .L537:
+            goto .L551
+            .L552:
             end
             end
             t0 := r_s0
@@ -37523,7 +37996,7 @@ nat_utf8_offset:
             t0 := r_s0
             t0 += 1
             mem64[stack + frame.l12] = t0
-            .L541:
+            .L556:
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -37535,7 +38008,7 @@ nat_utf8_offset:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L543
+                goto .L558
             end
             t0 := r_s1
             t0 += 24
@@ -37553,15 +38026,15 @@ nat_utf8_offset:
             else
                 t0 = 0
             end
-            .L543:
+            .L558:
             if t0 == 0 then
-                goto .L542
+                goto .L557
             end
             t0 = mem64[stack + frame.l12]
             t0 += 1
             mem64[stack + frame.l12] = t0
-            goto .L541
-            .L542:
+            goto .L556
+            .L557:
             t0 := r_s4
             a0 := t0
             t0 = mem64[stack + frame.l1]
@@ -37706,7 +38179,7 @@ nat_collectgarbage:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L544
+                goto .L559
             end
             t0 := r_s0
             a0 := t0
@@ -37721,7 +38194,7 @@ nat_collectgarbage:
             else
                 t0 = 0
             end
-            .L544:
+            .L559:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -37767,7 +38240,7 @@ nat_collectgarbage:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L545
+                goto .L560
             end
             t0 := r_s1
             t0 += 24
@@ -37790,7 +38263,7 @@ nat_collectgarbage:
             else
                 t0 = 0
             end
-            .L545:
+            .L560:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -37814,7 +38287,7 @@ nat_collectgarbage:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L546
+                goto .L561
             end
             t0 := r_s1
             t0 += 24
@@ -37837,7 +38310,7 @@ nat_collectgarbage:
             else
                 t0 = 0
             end
-            .L546:
+            .L561:
             if t0 ~= 0 then
             t0 := r_s0
             t0 += 32
@@ -38008,7 +38481,7 @@ nat_coro_isyieldable:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L547
+                goto .L562
             end
             t0 := r_s0
             a0 := t0
@@ -38023,7 +38496,7 @@ nat_coro_isyieldable:
             else
                 t0 = 0
             end
-            .L547:
+            .L562:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -38065,7 +38538,7 @@ nat_coro_isyieldable:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L548
+                goto .L563
             end
             t0 := r_s0
             t0 += 244
@@ -38076,7 +38549,7 @@ nat_coro_isyieldable:
             else
                 t0 = 0
             end
-            .L548:
+            .L563:
             if t0 ~= 0 then
             t0 = 1
             r_s1 := t0
@@ -38092,7 +38565,7 @@ nat_coro_isyieldable:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L549
+                goto .L564
             end
             t0 := r_s2
             t0 += 76
@@ -38103,7 +38576,7 @@ nat_coro_isyieldable:
             else
                 t0 = 0
             end
-            .L549:
+            .L564:
             if t0 ~= 0 then
             t0 = 1
             r_s1 := t0
@@ -38120,7 +38593,7 @@ nat_coro_isyieldable:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L551
+                goto .L566
             end
             t0 := r_s0
             t0 += 248
@@ -38133,9 +38606,9 @@ nat_coro_isyieldable:
             else
                 t0 = 0
             end
-            .L551:
+            .L566:
             if t0 == 0 then
-                goto .L550
+                goto .L565
             end
             t0 := r_s0
             t0 += 244
@@ -38146,7 +38619,7 @@ nat_coro_isyieldable:
             else
                 t0 = 0
             end
-            .L550:
+            .L565:
             if t0 ~= 0 then
             t0 = 1
             r_s1 := t0
@@ -38301,7 +38774,7 @@ kahlua_call_native:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L552
+                goto .L567
             end
             t0 := r_s0
             t0 += 128
@@ -38312,7 +38785,7 @@ kahlua_call_native:
             else
                 t0 = 0
             end
-            .L552:
+            .L567:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -38327,220 +38800,85 @@ kahlua_call_native:
             end
             t0 := r_s3
             match t0
-            when 1 goto .L553
-            when 2 goto .L554
-            when 3 goto .L555
-            when 4 goto .L556
-            when 5 goto .L557
-            when 6 goto .L558
-            when 7 goto .L559
-            when 8 goto .L560
-            when 9 goto .L561
-            when 11 goto .L562
-            when 12 goto .L563
-            when 13 goto .L564
-            when 14 goto .L565
-            when 15 goto .L566
-            when 16 goto .L567
-            when 20 goto .L568
-            when 21 goto .L569
-            when 22 goto .L570
-            when 23 goto .L571
-            when 24 goto .L572
-            when 25 goto .L573
-            when 26 goto .L574
-            when 27 goto .L575
-            when 30 goto .L576
-            when 31 goto .L577
-            when 32 goto .L578
-            when 33 goto .L579
-            when 34 goto .L580
-            when 35 goto .L581
-            when 36 goto .L582
-            when 37 goto .L583
-            when 38 goto .L584
-            when 39 goto .L585
-            when 40 goto .L586
-            when 41 goto .L587
-            when 42 goto .L588
-            when 43 goto .L589
-            when 44 goto .L590
-            when 45 goto .L591
-            when 46 goto .L592
-            when 47 goto .L593
-            when 48 goto .L594
-            when 49 goto .L595
-            when 50 goto .L596
-            when 51 goto .L597
-            when 53 goto .L598
-            when 54 goto .L599
-            when 55 goto .L600
-            when 56 goto .L601
-            when 57 goto .L602
-            when 58 goto .L603
-            when 59 goto .L604
-            when 60 goto .L605
-            when 61 goto .L606
-            when 62 goto .L607
-            when 63 goto .L608
-            when 64 goto .L609
-            when 65 goto .L610
-            when 66 goto .L611
-            when 67 goto .L612
-            when 68 goto .L613
-            when 69 goto .L614
-            when 70 goto .L615
-            when 71 goto .L616
-            when 72 goto .L617
-            when 73 goto .L618
-            when 74 goto .L619
-            when 75 goto .L620
-            when 76 goto .L621
-            when 77 goto .L622
-            when 78 goto .L623
-            when 79 goto .L624
-            when 80 goto .L625
-            when 82 goto .L626
-            when 86 goto .L627
-            when 88 goto .L628
-            when 89 goto .L629
-            else goto .L631
+            when 1 goto .L568
+            when 2 goto .L569
+            when 3 goto .L570
+            when 4 goto .L571
+            when 5 goto .L572
+            when 6 goto .L573
+            when 7 goto .L574
+            when 8 goto .L575
+            when 9 goto .L576
+            when 11 goto .L577
+            when 12 goto .L578
+            when 13 goto .L579
+            when 14 goto .L580
+            when 15 goto .L581
+            when 16 goto .L582
+            when 20 goto .L583
+            when 21 goto .L584
+            when 22 goto .L585
+            when 23 goto .L586
+            when 24 goto .L587
+            when 25 goto .L588
+            when 26 goto .L589
+            when 27 goto .L590
+            when 30 goto .L591
+            when 31 goto .L592
+            when 32 goto .L593
+            when 33 goto .L594
+            when 34 goto .L595
+            when 35 goto .L596
+            when 36 goto .L597
+            when 37 goto .L598
+            when 38 goto .L599
+            when 39 goto .L600
+            when 40 goto .L601
+            when 41 goto .L602
+            when 42 goto .L603
+            when 43 goto .L604
+            when 44 goto .L605
+            when 45 goto .L606
+            when 46 goto .L607
+            when 47 goto .L608
+            when 48 goto .L609
+            when 49 goto .L610
+            when 50 goto .L611
+            when 51 goto .L612
+            when 53 goto .L613
+            when 54 goto .L614
+            when 55 goto .L615
+            when 56 goto .L616
+            when 57 goto .L617
+            when 58 goto .L618
+            when 59 goto .L619
+            when 60 goto .L620
+            when 61 goto .L621
+            when 62 goto .L622
+            when 63 goto .L623
+            when 64 goto .L624
+            when 65 goto .L625
+            when 66 goto .L626
+            when 67 goto .L627
+            when 68 goto .L628
+            when 69 goto .L629
+            when 70 goto .L630
+            when 71 goto .L631
+            when 72 goto .L632
+            when 73 goto .L633
+            when 74 goto .L634
+            when 75 goto .L635
+            when 76 goto .L636
+            when 77 goto .L637
+            when 78 goto .L638
+            when 79 goto .L639
+            when 80 goto .L640
+            when 82 goto .L641
+            when 86 goto .L642
+            when 88 goto .L643
+            when 89 goto .L644
+            else goto .L646
             end
-            .L553:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_print
-            goto .L630
-            .L554:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_tostring
-            goto .L630
-            .L555:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_tonumber
-            goto .L630
-            .L556:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_type
-            goto .L630
-            .L557:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_pairs
-            goto .L630
-            .L558:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_ipairs
-            goto .L630
-            .L559:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_ipairs_iter
-            goto .L630
-            .L560:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_next
-            goto .L630
-            .L561:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_select
-            goto .L630
-            .L562:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_error
-            goto .L630
-            .L563:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_assert
-            goto .L630
-            .L564:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_rawget
-            goto .L630
-            .L565:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_rawset
-            goto .L630
-            .L566:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_rawequal
-            goto .L630
-            .L567:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_rawlen
-            goto .L630
             .L568:
             t0 := r_s0
             a0 := t0
@@ -38548,8 +38886,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_create
-            goto .L630
+            invoke nat_print
+            goto .L645
             .L569:
             t0 := r_s0
             a0 := t0
@@ -38557,8 +38895,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_insert
-            goto .L630
+            invoke nat_tostring
+            goto .L645
             .L570:
             t0 := r_s0
             a0 := t0
@@ -38566,8 +38904,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_remove
-            goto .L630
+            invoke nat_tonumber
+            goto .L645
             .L571:
             t0 := r_s0
             a0 := t0
@@ -38575,8 +38913,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_concat
-            goto .L630
+            invoke nat_type
+            goto .L645
             .L572:
             t0 := r_s0
             a0 := t0
@@ -38584,8 +38922,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_pack
-            goto .L630
+            invoke nat_pairs
+            goto .L645
             .L573:
             t0 := r_s0
             a0 := t0
@@ -38593,8 +38931,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_unpack
-            goto .L630
+            invoke nat_ipairs
+            goto .L645
             .L574:
             t0 := r_s0
             a0 := t0
@@ -38602,8 +38940,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_move
-            goto .L630
+            invoke nat_ipairs_iter
+            goto .L645
             .L575:
             t0 := r_s0
             a0 := t0
@@ -38611,8 +38949,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_sort
-            goto .L630
+            invoke nat_next
+            goto .L645
             .L576:
             t0 := r_s0
             a0 := t0
@@ -38620,8 +38958,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_len
-            goto .L630
+            invoke nat_select
+            goto .L645
             .L577:
             t0 := r_s0
             a0 := t0
@@ -38629,8 +38967,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_sub
-            goto .L630
+            invoke nat_error
+            goto .L645
             .L578:
             t0 := r_s0
             a0 := t0
@@ -38638,8 +38976,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_find
-            goto .L630
+            invoke nat_assert
+            goto .L645
             .L579:
             t0 := r_s0
             a0 := t0
@@ -38647,10 +38985,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 0
-            a3 := t0
-            invoke nat_string_case
-            goto .L630
+            invoke nat_rawget
+            goto .L645
             .L580:
             t0 := r_s0
             a0 := t0
@@ -38658,10 +38994,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 1
-            a3 := t0
-            invoke nat_string_case
-            goto .L630
+            invoke nat_rawset
+            goto .L645
             .L581:
             t0 := r_s0
             a0 := t0
@@ -38669,8 +39003,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_byte
-            goto .L630
+            invoke nat_rawequal
+            goto .L645
             .L582:
             t0 := r_s0
             a0 := t0
@@ -38678,8 +39012,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_char
-            goto .L630
+            invoke nat_rawlen
+            goto .L645
             .L583:
             t0 := r_s0
             a0 := t0
@@ -38687,8 +39021,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_rep
-            goto .L630
+            invoke nat_table_create
+            goto .L645
             .L584:
             t0 := r_s0
             a0 := t0
@@ -38696,8 +39030,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_reverse
-            goto .L630
+            invoke nat_table_insert
+            goto .L645
             .L585:
             t0 := r_s0
             a0 := t0
@@ -38705,8 +39039,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_format
-            goto .L630
+            invoke nat_table_remove
+            goto .L645
             .L586:
             t0 := r_s0
             a0 := t0
@@ -38714,8 +39048,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_abs
-            goto .L630
+            invoke nat_table_concat
+            goto .L645
             .L587:
             t0 := r_s0
             a0 := t0
@@ -38723,10 +39057,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 0
-            a3 := t0
-            invoke nat_math_minmax
-            goto .L630
+            invoke nat_table_pack
+            goto .L645
             .L588:
             t0 := r_s0
             a0 := t0
@@ -38734,10 +39066,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 1
-            a3 := t0
-            invoke nat_math_minmax
-            goto .L630
+            invoke nat_table_unpack
+            goto .L645
             .L589:
             t0 := r_s0
             a0 := t0
@@ -38745,10 +39075,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 0
-            a3 := t0
-            invoke nat_math_floor_ceil
-            goto .L630
+            invoke nat_table_move
+            goto .L645
             .L590:
             t0 := r_s0
             a0 := t0
@@ -38756,10 +39084,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 1
-            a3 := t0
-            invoke nat_math_floor_ceil
-            goto .L630
+            invoke nat_table_sort
+            goto .L645
             .L591:
             t0 := r_s0
             a0 := t0
@@ -38767,8 +39093,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_type
-            goto .L630
+            invoke nat_string_len
+            goto .L645
             .L592:
             t0 := r_s0
             a0 := t0
@@ -38776,8 +39102,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_tointeger
-            goto .L630
+            invoke nat_string_sub
+            goto .L645
             .L593:
             t0 := r_s0
             a0 := t0
@@ -38785,8 +39111,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_ult
-            goto .L630
+            invoke nat_string_find
+            goto .L645
             .L594:
             t0 := r_s0
             a0 := t0
@@ -38794,8 +39120,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_sqrt
-            goto .L630
+            t0 = 0
+            a3 := t0
+            invoke nat_string_case
+            goto .L645
             .L595:
             t0 := r_s0
             a0 := t0
@@ -38803,8 +39131,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_fmod
-            goto .L630
+            t0 = 1
+            a3 := t0
+            invoke nat_string_case
+            goto .L645
             .L596:
             t0 := r_s0
             a0 := t0
@@ -38812,8 +39142,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_setmetatable
-            goto .L630
+            invoke nat_string_byte
+            goto .L645
             .L597:
             t0 := r_s0
             a0 := t0
@@ -38821,8 +39151,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_getmetatable
-            goto .L630
+            invoke nat_string_char
+            goto .L645
             .L598:
             t0 := r_s0
             a0 := t0
@@ -38830,8 +39160,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_debug_traceback
-            goto .L630
+            invoke nat_string_rep
+            goto .L645
             .L599:
             t0 := r_s0
             a0 := t0
@@ -38839,8 +39169,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_random
-            goto .L630
+            invoke nat_string_reverse
+            goto .L645
             .L600:
             t0 := r_s0
             a0 := t0
@@ -38848,8 +39178,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_randomseed
-            goto .L630
+            invoke nat_string_format
+            goto .L645
             .L601:
             t0 := r_s0
             a0 := t0
@@ -38857,8 +39187,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_sin
-            goto .L630
+            invoke nat_math_abs
+            goto .L645
             .L602:
             t0 := r_s0
             a0 := t0
@@ -38866,8 +39196,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_cos
-            goto .L630
+            t0 = 0
+            a3 := t0
+            invoke nat_math_minmax
+            goto .L645
             .L603:
             t0 := r_s0
             a0 := t0
@@ -38875,8 +39207,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_tan
-            goto .L630
+            t0 = 1
+            a3 := t0
+            invoke nat_math_minmax
+            goto .L645
             .L604:
             t0 := r_s0
             a0 := t0
@@ -38884,8 +39218,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_asin
-            goto .L630
+            t0 = 0
+            a3 := t0
+            invoke nat_math_floor_ceil
+            goto .L645
             .L605:
             t0 := r_s0
             a0 := t0
@@ -38893,8 +39229,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_acos
-            goto .L630
+            t0 = 1
+            a3 := t0
+            invoke nat_math_floor_ceil
+            goto .L645
             .L606:
             t0 := r_s0
             a0 := t0
@@ -38902,8 +39240,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_atan
-            goto .L630
+            invoke nat_math_type
+            goto .L645
             .L607:
             t0 := r_s0
             a0 := t0
@@ -38911,8 +39249,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_exp
-            goto .L630
+            invoke nat_math_tointeger
+            goto .L645
             .L608:
             t0 := r_s0
             a0 := t0
@@ -38920,8 +39258,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_log
-            goto .L630
+            invoke nat_math_ult
+            goto .L645
             .L609:
             t0 := r_s0
             a0 := t0
@@ -38929,8 +39267,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_rad
-            goto .L630
+            invoke nat_math_sqrt
+            goto .L645
             .L610:
             t0 := r_s0
             a0 := t0
@@ -38938,8 +39276,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_deg
-            goto .L630
+            invoke nat_math_fmod
+            goto .L645
             .L611:
             t0 := r_s0
             a0 := t0
@@ -38947,8 +39285,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_modf
-            goto .L630
+            invoke nat_setmetatable
+            goto .L645
             .L612:
             t0 := r_s0
             a0 := t0
@@ -38956,8 +39294,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_pack
-            goto .L630
+            invoke nat_getmetatable
+            goto .L645
             .L613:
             t0 := r_s0
             a0 := t0
@@ -38965,8 +39303,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_unpack
-            goto .L630
+            invoke nat_debug_traceback
+            goto .L645
             .L614:
             t0 := r_s0
             a0 := t0
@@ -38974,8 +39312,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_packsize
-            goto .L630
+            invoke nat_math_random
+            goto .L645
             .L615:
             t0 := r_s0
             a0 := t0
@@ -38983,8 +39321,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_utf8_char
-            goto .L630
+            invoke nat_math_randomseed
+            goto .L645
             .L616:
             t0 := r_s0
             a0 := t0
@@ -38992,8 +39330,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_utf8_codepoint
-            goto .L630
+            invoke nat_math_sin
+            goto .L645
             .L617:
             t0 := r_s0
             a0 := t0
@@ -39001,9 +39339,144 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_utf8_codes
-            goto .L630
+            invoke nat_math_cos
+            goto .L645
             .L618:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_tan
+            goto .L645
+            .L619:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_asin
+            goto .L645
+            .L620:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_acos
+            goto .L645
+            .L621:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_atan
+            goto .L645
+            .L622:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_exp
+            goto .L645
+            .L623:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_log
+            goto .L645
+            .L624:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_rad
+            goto .L645
+            .L625:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_deg
+            goto .L645
+            .L626:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_modf
+            goto .L645
+            .L627:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_pack
+            goto .L645
+            .L628:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_unpack
+            goto .L645
+            .L629:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_packsize
+            goto .L645
+            .L630:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_utf8_char
+            goto .L645
+            .L631:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_utf8_codepoint
+            goto .L645
+            .L632:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_utf8_codes
+            goto .L645
+            .L633:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39013,8 +39486,8 @@ kahlua_call_native:
             t0 = 0
             a3 := t0
             invoke nat_utf8_codes_iter
-            goto .L630
-            .L619:
+            goto .L645
+            .L634:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39024,8 +39497,8 @@ kahlua_call_native:
             t0 = 1
             a3 := t0
             invoke nat_utf8_codes_iter
-            goto .L630
-            .L620:
+            goto .L645
+            .L635:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39033,8 +39506,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_utf8_len
-            goto .L630
-            .L621:
+            goto .L645
+            .L636:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39042,8 +39515,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_utf8_offset
-            goto .L630
-            .L622:
+            goto .L645
+            .L637:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39051,8 +39524,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_string_match
-            goto .L630
-            .L623:
+            goto .L645
+            .L638:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39060,8 +39533,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_string_gmatch
-            goto .L630
-            .L624:
+            goto .L645
+            .L639:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39069,8 +39542,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_string_gmatch_iter
-            goto .L630
-            .L625:
+            goto .L645
+            .L640:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39078,8 +39551,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_string_gsub
-            goto .L630
-            .L626:
+            goto .L645
+            .L641:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39087,8 +39560,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_collectgarbage
-            goto .L630
-            .L627:
+            goto .L645
+            .L642:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39096,8 +39569,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_coro_status
-            goto .L630
-            .L628:
+            goto .L645
+            .L643:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39105,8 +39578,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_coro_isyieldable
-            goto .L630
-            .L629:
+            goto .L645
+            .L644:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39114,8 +39587,8 @@ kahlua_call_native:
             t0 := r_s2
             a2 := t0
             invoke nat_coro_running
-            goto .L630
-            .L631:
+            goto .L645
+            .L646:
             t0 := r_s0
             t0 += 128
             t0 = mem64[t0]
@@ -39137,7 +39610,7 @@ kahlua_call_native:
             t0 = 53
             a1 := t0
             invoke set_err_rt
-            .L630:
+            .L645:
         .ret:
         end
         ret
@@ -39149,5 +39622,5 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=e6741f5842db46f8642e43f60222ca930d48eb3b9f6e45dd085e540b3cf69445
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=62fb73546d61cf9abe1bf98a76638db6e8a1db54bf360f29f2e1720d30836b7f
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=add870b9c320109f406d56100bc218433b0f196ce7256626c71478ffd7114329
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=8847df45c2a86fbf1f6cd0701fc9e9cfd0983c0dfcd798ca5301f283cd5a4777
 // @hydro-provenance-end

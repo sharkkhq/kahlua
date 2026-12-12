@@ -170,7 +170,6 @@ const OP_FOR_LOOP_I1:  u32 = 57
 
 const MULTRET:       u32 = 0xFFFF
 const F64_SIGN_MASK: u64 = 0x8000000000000000
-const F64_ONE:       u64 = 0x3FF0000000000000
 
 struct GsubBuf
     ptr:     *u8
@@ -1327,22 +1326,7 @@ function vm_arith_reg(vm: *core.VmState, op: u32, dst: *core.KVal, lhs: *core.KV
         if op == OP_DIV then
             core.kval_set_float(dst, rt.rt_f64_div(a, b))
         else
-            local ei, ok_e = core.kval_to_i64(rhs)
-            if ok_e and ei >= 0 and ei <= 64 then
-                local acc: u64 = F64_ONE
-                local base_f: u64 = a
-                local e: u64 = ei as u64
-                while e > 0 do
-                    if (e & 1) ~= 0 then
-                        acc = rt.rt_f64_mul(acc, base_f)
-                    end
-                    base_f = rt.rt_f64_mul(base_f, base_f)
-                    e = e >> 1
-                end
-                core.kval_set_float(dst, acc)
-            else
-                core.kval_set_float(dst, F64_ONE)
-            end
+            core.kval_set_float(dst, std.std_f64_pow(a, b))
         end
         return true
     end

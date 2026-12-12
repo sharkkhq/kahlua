@@ -232,7 +232,9 @@ const RT_STR_DEAD:           u32 = 162
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_POS_INF:   u64 = 0x7FF0000000000000
+const F64_NEG_INF:   u64 = 0xFFF0000000000000
 const F64_QNAN:      u64 = 0x7FF8000000000000
+const F64_1024:      u64 = 0x4090000000000000
 const F64_FRAC_MASK: u64 = 0x000FFFFFFFFFFFFF
 const F64_HALF:      u64 = 0x3FE0000000000000
 const F64_ONE:       u64 = 0x3FF0000000000000
@@ -4541,6 +4543,98 @@ function f64_ln(x: u64): u64
     local ln_m: u64 = rt.rt_f64_mul(rt.rt_f64_mul(F64_TWO, t), rt.rt_f64_add(F64_ONE, rt.rt_f64_mul(t2, p)))
     local ef: u64 = rt.rt_i64_to_f64(e)
     return rt.rt_f64_add(rt.rt_f64_add(rt.rt_f64_mul(ef, F64_LN2_HI), ln_m), rt.rt_f64_mul(ef, F64_LN2_LO))
+end
+
+function f64_is_int_and_odd(b: u64): (bool, bool)
+    local abs_b: u64 = b & (~F64_SIGN_MASK)
+    if abs_b == 0 then return true, false end
+    local exp: u64 = (abs_b >> 52) & 0x7FF
+    if exp < 1023 then return false, false end
+    if exp >= 1076 then return true, false end
+    if rt.rt_f64_floor(abs_b) ~= abs_b then return false, false end
+    local iv: i64 = rt.rt_f64_to_i64(abs_b)
+    return true, (iv & 1) ~= 0
+end
+
+export function std_f64_pow(a: u64, b: u64): u64
+    // Rule 1: b == +-0.0 -> 1.0 (even for 0^0, NaN^0, inf^0)
+    if (b & (~F64_SIGN_MASK)) == 0 then return F64_ONE end
+    // Rule 2: a == +1.0 -> 1.0 (even for 1^NaN, 1^inf)
+    if a == F64_ONE then return F64_ONE end
+    // Rule 3: NaN propagation
+    if core.f64_is_nan(a) or core.f64_is_nan(b) then return F64_QNAN end
+
+    local a_neg: bool = (a >> 63) ~= 0
+    local b_neg: bool = (b >> 63) ~= 0
+    local abs_a: u64 = a & (~F64_SIGN_MASK)
+    local abs_b: u64 = b & (~F64_SIGN_MASK)
+
+    // Rule 4: b == +-inf
+    if core.f64_is_inf(b) then
+        if abs_a == F64_ONE then return F64_ONE end
+        local cmp1: i64 = rt.rt_f64_cmp(abs_a, F64_ONE)
+        if (cmp1 > 0 and (not b_neg)) or (cmp1 < 0 and b_neg) then
+            return F64_POS_INF
+        end
+        return 0
+    end
+
+    local b_is_int, b_is_odd = f64_is_int_and_odd(b)
+
+    // Rule 5: a == +-0.0
+    if abs_a == 0 then
+        if b_neg then
+            if a_neg and b_is_odd then return F64_NEG_INF end
+            return F64_POS_INF
+        end
+        if a_neg and b_is_odd then return F64_SIGN_MASK end
+        return 0
+    end
+
+    // Rule 6: a == +-inf
+    if core.f64_is_inf(a) then
+        if b_neg then
+            if a_neg and b_is_odd then return F64_SIGN_MASK end
+            return 0
+        end
+        if a_neg and b_is_odd then return F64_NEG_INF end
+        return F64_POS_INF
+    end
+
+    // Rule 7: a < 0 and non-integer b -> NaN
+    if a_neg and (not b_is_int) then return F64_QNAN end
+
+    // Fast & exact binary exponentiation for moderate integer exponents (|b| <= 1024)
+    if b_is_int and abs_b <= F64_1024 then
+        local mag: u64 = rt.rt_f64_to_i64(abs_b) as u64
+        local acc: u64 = F64_ONE
+        local base: u64 = abs_a
+        while mag > 0 do
+            if (mag & 1) ~= 0 then
+                acc = rt.rt_f64_mul(acc, base)
+            end
+            mag = mag >> 1
+            if mag > 0 then
+                base = rt.rt_f64_mul(base, base)
+            end
+        end
+        if (not b_neg) or (acc ~= F64_POS_INF) then
+            if b_neg then
+                acc = rt.rt_f64_div(F64_ONE, acc)
+            end
+            if a_neg and b_is_odd then
+                acc = acc ^ F64_SIGN_MASK
+            end
+            return acc
+        end
+    end
+
+    // General case: exp(b * ln(|a|))
+    local res: u64 = f64_exp(rt.rt_f64_mul(b, f64_ln(abs_a)))
+    if a_neg and b_is_odd then
+        res = res ^ F64_SIGN_MASK
+    end
+    return res
 end
 
 function f64_sincos(x: u64): (u64, u64)
