@@ -105,6 +105,8 @@ const OP_FOR_PREP:     u32 = 52
 const OP_FOR_LOOP:     u32 = 53
 const OP_TFOR_CALL:    u32 = 54
 const OP_SET_LIST_W:   u32 = 55
+const OP_ADD_II:       u32 = 56
+const OP_FOR_LOOP_I1:  u32 = 57
 
 const MULTRET:       u32 = 0xFFFF
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -773,11 +775,13 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
             self_dst.tag = obj.tag; self_dst.aux = obj.aux; self_dst.data = obj.data
             fn_dst.tag = fn_v.tag; fn_dst.aux = fn_v.aux; fn_dst.data = fn_v.data
         end
-    when OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_IDIV, OP_MOD, OP_POW then
+    when OP_ADD, OP_ADD_II, OP_SUB, OP_MUL, OP_DIV, OP_IDIV, OP_MOD, OP_POW then
         local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
         local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
         local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
-        if not vm_arith_reg(vm, op, dst, lhs, rhs) then
+        local aop: u32 = op
+        if aop == OP_ADD_II then aop = OP_ADD end
+        if not vm_arith_reg(vm, aop, dst, lhs, rhs) then
             if not vm_handle_error(vm) then return -1 end
         end
     when OP_ADDI then
@@ -1123,7 +1127,7 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
                 end
             end
         end
-    when OP_FOR_LOOP then
+    when OP_FOR_LOOP, OP_FOR_LOOP_I1 then
         if (vm.open_upvals as u64) ~= 0 then
             vm_close_upvals(vm, base + a + 3)
         end

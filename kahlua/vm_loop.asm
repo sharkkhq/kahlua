@@ -32,10 +32,13 @@ assert core.KProto.flags == 76
 assert core.KProto.max_stack == 80
 assert core.KUpval.stack_idx == 16
 assert core.KUpval.closed == 32
+assert core.KTable.arr == 16
+assert core.KTable.arr_cap == 32
 
 KVAL_NIL     = 0
 KVAL_BOOL    = 1
 KVAL_INT     = 2
+KVAL_TABLE   = 5
 KVAL_CLOSURE = 6
 
 contract vm_run_fast
@@ -104,39 +107,37 @@ vm_run_fast:
             s_pc += a1
 
         .dispatch:
-            if s_fuel == 0 then
-                goto .fuel_zero
-            end
-            s_fuel -= 1
-
             a0 = mem32[s_pc]                // instr
             s_pc += 4
             t0 := a0
             t0 &= 0xFF                      // op
 
             match t0
-            when 0  goto .dispatch          // OP_NOP
+            when 57 goto .op_for_loop_i1    // OP_FOR_LOOP_I1 (hottest!)
+            when 21 goto .op_add            // OP_ADD
+            when 48 goto .op_call           // OP_CALL
+            when 50 goto .op_return         // OP_RETURN
+            when 28 goto .op_addi           // OP_ADDI
+            when 8  goto .op_get_upval      // OP_GET_UPVAL
+            when 46 goto .op_test_lti       // OP_TEST_LTI
+            when 43 goto .op_jmp            // OP_JMP
+            when 49 goto .op_tailcall       // OP_TAILCALL
             when 1  goto .op_move           // OP_MOVE
-            when 3  goto .op_load_bool      // OP_LOAD_BOOL
+            when 15 goto .op_get_table      // OP_GET_TABLE
+            when 16 goto .op_set_table      // OP_SET_TABLE
+            when 41 goto .op_lt             // OP_LT
+            when 44 goto .op_jmp_false      // OP_JMP_FALSE
+            when 53 goto .op_for_loop       // OP_FOR_LOOP
             when 4  goto .op_load_i         // OP_LOAD_I
             when 5  goto .op_load_k         // OP_LOAD_K
-            when 8  goto .op_get_upval      // OP_GET_UPVAL
-            when 21 goto .op_add            // OP_ADD
             when 22 goto .op_sub            // OP_SUB
             when 23 goto .op_mul            // OP_MUL
-            when 28 goto .op_addi           // OP_ADDI
             when 39 goto .op_eq             // OP_EQ
             when 40 goto .op_neq            // OP_NEQ
-            when 41 goto .op_lt             // OP_LT
             when 42 goto .op_le             // OP_LE
-            when 43 goto .op_jmp            // OP_JMP
-            when 44 goto .op_jmp_false      // OP_JMP_FALSE
             when 45 goto .op_jmp_true       // OP_JMP_TRUE
-            when 46 goto .op_test_lti       // OP_TEST_LTI
-            when 48 goto .op_call           // OP_CALL
-            when 49 goto .op_tailcall       // OP_TAILCALL
-            when 50 goto .op_return         // OP_RETURN
-            when 53 goto .op_for_loop       // OP_FOR_LOOP
+            when 3  goto .op_load_bool      // OP_LOAD_BOOL
+            when 0  goto .dispatch          // OP_NOP
             else goto .slow
             end
 
@@ -246,6 +247,86 @@ vm_run_fast:
             a5 = mem64[t0 + 8]
             mem64[a1 + 0] = a4
             mem64[a1 + 8] = a5
+            goto .dispatch
+
+        // ---- OP_GET_TABLE (1-based integer array fast path!) ----
+        .op_get_table:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base                    // &R(B) = tbl
+            t0 = mem32[a2 + 0]
+            if t0 ~= KVAL_TABLE then
+                goto .slow
+            end
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base                    // &R(C) = key
+            t1 = mem32[a3 + 0]
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a3 + 8]              // key_i64
+            a4 -= 1                         // 0-based index (unsigned wrap catches <= 0!)
+            a5 = mem64[a2 + 8]              // tbl: *KTable
+            t0 = mem32[a5 + 32]             // tbl.arr_cap
+            if a4 >=u t0 then
+                goto .slow
+            end
+            t1 = mem64[a5 + 16]             // tbl.arr
+            a4 <<= 4
+            a4 += t1                        // &tbl.arr[key - 1]
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            t0 = mem64[a4 + 0]
+            t1 = mem64[a4 + 8]
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = t1
+            goto .dispatch
+
+        // ---- OP_SET_TABLE (1-based integer array fast path!) ----
+        .op_set_table:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A) = tbl
+            t0 = mem32[a1 + 0]
+            if t0 ~= KVAL_TABLE then
+                goto .slow
+            end
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base                    // &R(B) = key
+            t1 = mem32[a2 + 0]
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]              // key_i64
+            a4 -= 1
+            a5 = mem64[a1 + 8]              // tbl: *KTable
+            t0 = mem32[a5 + 32]             // tbl.arr_cap
+            if a4 >=u t0 then
+                goto .slow
+            end
+            t1 = mem64[a5 + 16]             // tbl.arr
+            a4 <<= 4
+            a4 += t1                        // &tbl.arr[key - 1]
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base                    // &R(C) = val
+            t0 = mem64[a3 + 0]
+            t1 = mem64[a3 + 8]
+            mem64[a4 + 0] = t0
+            mem64[a4 + 8] = t1
             goto .dispatch
 
         // ---- OP_ADD / OP_SUB / OP_MUL (KVAL_INT fast path!) ----
@@ -517,11 +598,17 @@ vm_run_fast:
             mem64[a1 + 8] = t0
             goto .dispatch
 
-        // ---- OP_JMP: s_pc += sext24(sJ) << 2 ----
+        // ---- OP_JMP: s_pc += sext24(sJ) << 2 (fuel check on backedges) ----
         .op_jmp:
             a1 := a0
             a1 = sext32(a1)
             a1 >>>= 8
+            if a1 <s 0 then
+                if s_fuel == 0 then
+                    goto .fuel_zero
+                end
+                s_fuel -= 1
+            end
             a1 <<= 2
             s_pc += a1
             goto .dispatch
@@ -565,6 +652,12 @@ vm_run_fast:
             a2 := a0
             a2 = sext32(a2)
             a2 >>>= 16
+            if a2 <s 0 then
+                if s_fuel == 0 then
+                    goto .fuel_zero
+                end
+                s_fuel -= 1
+            end
             a2 <<= 2
             s_pc += a2
             goto .dispatch
@@ -602,8 +695,54 @@ vm_run_fast:
             end
             goto .dispatch
 
-        // ---- OP_FOR_LOOP (KVAL_INT & no open_upvals fast path!) ----
+        // ---- OP_FOR_LOOP_I1 (quickened step==1 integer loop!) ----
+        .op_for_loop_i1:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
+            t0 = mem64[s_vm + 88]           // vm.open_upvals
+            if t0 ~= 0 then
+                goto .slow
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A) = init_v
+            t0 = mem32[a1 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a1 + 40]             // sv
+            if a4 ~= 1 then
+                t1 = 53
+                mem8[s_pc - 4] = t1         // de-quicken back to OP_FOR_LOOP
+                goto .slow
+            end
+            a2 = mem64[a1 + 8]              // iv
+            a3 = mem64[a1 + 24]             // lv
+            if a2 >=s a3 then
+                goto .dispatch
+            end
+            a2 += 1
+            mem64[a1 + 8] = a2
+            t0 = KVAL_INT
+            mem64[a1 + 48] = t0
+            mem64[a1 + 56] = a2
+            a5 := a0
+            a5 = sext32(a5)
+            a5 >>>= 16
+            a5 <<= 2
+            s_pc += a5
+            goto .dispatch
+
+        // ---- OP_FOR_LOOP (KVAL_INT & no open_upvals fast path + self-quickening to I1!) ----
         .op_for_loop:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
                 goto .slow
@@ -620,6 +759,25 @@ vm_run_fast:
             a2 = mem64[a1 + 8]              // iv
             a3 = mem64[a1 + 24]             // lv (lim_v.data)
             a4 = mem64[a1 + 40]             // sv (step_v.data)
+            if a4 == 1 then
+                // Self-quicken opcode byte to OP_FOR_LOOP_I1 (57) in-place!
+                t1 = 57
+                mem8[s_pc - 4] = t1
+                if a2 >=s a3 then
+                    goto .dispatch
+                end
+                a2 += 1
+                mem64[a1 + 8] = a2
+                t0 = KVAL_INT
+                mem64[a1 + 48] = t0
+                mem64[a1 + 56] = a2
+                a5 := a0
+                a5 = sext32(a5)
+                a5 >>>= 16
+                a5 <<= 2
+                s_pc += a5
+                goto .dispatch
+            end
             if a4 >s 0 then
                 a5 := a3
                 a5 -= a2                    // (u64)(lv - iv)
@@ -649,6 +807,10 @@ vm_run_fast:
 
         // ---- OP_CALL (non-vararg Lua closure fast path!) ----
         .op_call:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF                      // B
@@ -706,15 +868,16 @@ vm_run_fast:
             t1 = mem64[s_vm + 56]
             s_base += t1
             a1 := a2                        // i = nargs
-            while a1 <u t0 do
-                t1 := a1
-                t1 <<= 4
-                t1 += s_base
-                a5 = 0
-                mem64[t1 + 0] = a5
-                mem64[t1 + 8] = a5
-                a5 = mem64[a4 + 16]
-                a1 += 1
+            a1 <<= 4
+            a1 += s_base                    // ptr = &R(nargs)
+            a2 := t0
+            a2 <<= 4
+            a2 += s_base                    // end_ptr = &R(cms)
+            t1 = 0
+            while a1 <u a2 do
+                mem64[a1 + 0] = t1
+                mem64[a1 + 8] = t1
+                a1 += 16
             end
 
             // Push new CallFrame at s_fr + 48
@@ -756,6 +919,10 @@ vm_run_fast:
 
         // ---- OP_TAILCALL (non-vararg Lua closure & no open_upvals fast path!) ----
         .op_tailcall:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
                 goto .slow
@@ -911,6 +1078,10 @@ vm_run_fast:
 
         // ---- Slow Path Bridge to Hydro vm.vm_step_slow ----
         .slow:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
             // Sync fr.pc and vm.fuel, call vm.vm_step_slow(s_vm, a0=instr)
             t1 = mem64[stack + frame.code_base]
             a2 := s_pc
