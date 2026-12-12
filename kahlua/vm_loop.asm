@@ -5,12 +5,15 @@
 import "kahlua/core.asm" as core
 import "kahlua/vm.asm" as vm
 import "kahlua/jit_rt.asm" as jrt
-import "kahlua/jit_x64.asm" as jit
+if_arch x86
+    import "kahlua/jit_x64.asm" as jit
+end
 
 // ABI offset assertions (verified statically against core.asm)
 assert core.VmState.stack == 56
 assert core.VmState.frames == 64
 assert core.VmState.open_upvals == 88
+assert core.VmState.out_len == 112
 assert core.VmState.fuel == 120
 assert core.VmState.stack_top == 136
 assert core.VmState.frame_count == 140
@@ -20,6 +23,7 @@ assert core.VmState.frame_cap == 196
 assert core.VmState.jit_alloc_fn == 208
 assert core.CallFrame.SIZE == 48
 assert core.CallFrame.closure == 0
+assert core.CallFrame.vararg_tab == 8
 assert core.CallFrame.pc == 16
 assert core.CallFrame.base == 20
 assert core.CallFrame.func_slot == 24
@@ -57,6 +61,13 @@ end
 contract kahlua_vm_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract vm_jit_compile
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
@@ -792,7 +803,7 @@ vm_run_fast:
                         mem64[s_vm + 120] = s_fuel
                         a0 := s_vm
                         a1 := a4
-                        invoke jit.jit_compile_proto
+                        invoke vm_jit_compile
                         a1 := r0
                     end
                     if a1 ~= 0 then
@@ -958,7 +969,7 @@ vm_run_fast:
                     mem64[s_vm + 120] = s_fuel
                     a0 := s_vm
                     a1 := a5
-                    invoke jit.jit_compile_proto
+                    invoke vm_jit_compile
                     a1 := r0
                     if a1 ~= 0 then
                         a5 = 0
@@ -1108,7 +1119,7 @@ vm_run_fast:
                     mem64[s_vm + 120] = s_fuel
                     a0 := s_vm
                     a1 := a5
-                    invoke jit.jit_compile_proto
+                    invoke vm_jit_compile
                     a1 := r0
                     if a1 ~= 0 then
                         a5 = 0
@@ -1254,6 +1265,24 @@ kahlua_vm_eval:
             end
         end
         ret
+    end
+
+// vm_jit_compile(a0=vm, a1=proto) -> r0=jit_code (or 0)
+align 16
+vm_jit_compile:
+    if_arch x86
+        do
+            frame save abi.lr, align 16
+                invoke jit.jit_compile_proto
+            end
+            ret
+        end
+    elseif_arch aarch64
+        do
+            let r0 @ abi.ret0
+            r0 = 0
+            ret
+        end
     end
 
 end

@@ -25,6 +25,7 @@
 // hydro: function rt_str_ptr(id: u32): *const u8
 // hydro: function rt_str_len(id: u32): u64
 // hydro: function rt_host_call(fn_ptr: u64, vm: *u8, native_id: u32, nargs: u32): i64
+// hydro: function rt_call_u64_u64(fn_ptr: u64, a: u64, b: u64): u64
 
 if_arch x86
     bits 64
@@ -165,6 +166,19 @@ contract rt_host_dispatch_cb
 end
 contract rt_host_call
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract rt_u64_u64_cb
+    callback
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract rt_call_u64_u64
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -909,6 +923,23 @@ region text
             ret
         .hc_null_a64:
             mov x0, #-1
+            ret
+        end
+
+    align 4
+    rt_call_u64_u64:
+        do
+            let fn @ abi.t0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+            if a0 == 0 then
+                r0 = 0
+                ret
+            end
+            frame save abi.lr, align 16
+                fn := a0
+                a0 := a1
+                a1 := a2
+                invoke_ind @fn // advise:contract rt_u64_u64_cb
+            end
             ret
         end
 end
