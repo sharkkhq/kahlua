@@ -8,6 +8,8 @@ import "kahlua/vm.asm" as vm
 import "kahlua/jit_rt.asm" as jrt
 if_arch x86
     import "kahlua/jit_x64.asm" as jit
+elseif_arch aarch64
+    import "kahlua/jit_a64.asm" as jit
 end
 
 // ABI offset assertions (verified statically against core.asm)
@@ -1758,19 +1760,11 @@ kahlua_vm_eval:
 // vm_jit_compile(a0=vm, a1=proto) -> r0=jit_code (or 0)
 align 16
 vm_jit_compile:
-    if_arch x86
-        do
-            frame save abi.lr, align 16
-                invoke jit.jit_compile_proto
-            end
-            ret
+    do
+        frame save abi.lr, align 16
+            invoke jit.jit_compile_proto
         end
-    elseif_arch aarch64
-        do
-            let r0 @ abi.ret0
-            r0 = 0
-            ret
-        end
+        ret
     end
 
 end

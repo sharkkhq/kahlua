@@ -79,29 +79,18 @@ jit_host_seal:
 // jit_invoke(a0=fn_ptr, a1=vm, a2=base_ptr, a3=fuel, a4=fr, a5=entry_pc) -> (r0=status, r1=rem_fuel)
 align 16
 jit_invoke:
-    if_arch x86
-        do
-            let fn @ abi.t0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            frame save abi.lr, align 16
-                fn := a0
-                a0 := a1
-                a1 := a2
-                a2 := a3
-                a3 := a4
-                a4 := a5
-                invoke_ind @fn // advise:contract jit_entry_cb
-            end
-            ret
+    do
+        let fn @ abi.t0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        frame save abi.lr, align 16
+            fn := a0
+            a0 := a1
+            a1 := a2
+            a2 := a3
+            a3 := a4
+            a4 := a5
+            invoke_ind @fn // advise:contract jit_entry_cb
         end
-    elseif_arch aarch64
-        // AArch64 JIT backend not yet enabled: immediate OSR deopt at entry_pc + 1
-        do
-            let a3 @ abi.arg3, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
-            r1 := a3
-            r0 := a5
-            r0 += 1
-            ret
-        end
+        ret
     end
 
 end

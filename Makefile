@@ -6,7 +6,7 @@ BUILD_DIR ?= build
 
 QEMU_A64  ?= qemu-aarch64
 
-.PHONY: all hydro cli test test-host test-cases test-jit test-arm64 bench bench-compare exe gex check clean
+.PHONY: all hydro cli test test-host test-cases test-jit test-arm64 test-arm64-jit bench bench-compare exe gex check clean
 
 all: check test exe
 
@@ -15,7 +15,7 @@ $(BUILD_DIR):
 
 # Recompile Hydro (.hydro) sources to portable dual-arch Sapphire assembly (.asm)
 # Hydro `export struct/function` emits typed `// hydro:` interop headers automatically.
-hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/jit_x64.asm kahlua/vm.asm
+hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/jit_x64.asm kahlua/jit_a64.asm kahlua/vm.asm
 
 kahlua/core.asm: src/core.hydro kahlua/rt.asm
 	$(HYDRO) compile -t portable $< -o $@
@@ -29,6 +29,9 @@ kahlua/comp.asm: src/comp.hydro kahlua/core.asm
 kahlua/jit_x64.asm: src/jit_x64.hydro kahlua/core.asm kahlua/jit_rt.asm
 	$(HYDRO) compile -t portable $< -o $@
 
+kahlua/jit_a64.asm: src/jit_a64.hydro kahlua/core.asm kahlua/jit_rt.asm
+	$(HYDRO) compile -t portable $< -o $@
+
 kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm
 	$(HYDRO) compile -t portable $< -o $@
 
@@ -39,7 +42,7 @@ $(BUILD_DIR)/kahlua_cli_x64: tests/cli.asm kahlua/lib.asm kahlua/vm_loop.asm kah
 	$(SAPPHIRE) build --target sysv_x64 -o $@ tests/cli.asm
 	@chmod +x $@
 
-$(BUILD_DIR)/kahlua_cli_arm64: tests/cli.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_rt.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
+$(BUILD_DIR)/kahlua_cli_arm64: tests/cli.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_a64.asm kahlua/jit_rt.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target aapcs64 -o $@ tests/cli.asm
 	@chmod +x $@
 
@@ -58,7 +61,10 @@ test-jit: $(BUILD_DIR)/kahlua_cli_x64
 test-arm64: $(BUILD_DIR)/kahlua_cli_arm64
 	python3 tests/run_cases.py tests/cases $(QEMU_A64) ./$(BUILD_DIR)/kahlua_cli_arm64
 
-test: test-host test-cases test-jit test-arm64
+test-arm64-jit: $(BUILD_DIR)/kahlua_cli_arm64
+	python3 tests/run_cases.py tests/cases $(QEMU_A64) ./$(BUILD_DIR)/kahlua_cli_arm64 --jit
+
+test: test-host test-cases test-jit test-arm64 test-arm64-jit
 
 # Compile-time Tier 1 typing benchmark (RDTSC cycles/compile & cycles/byte)
 bench: | $(BUILD_DIR)

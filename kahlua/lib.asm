@@ -8,6 +8,8 @@ import "kahlua/comp.asm" as comp
 import "kahlua/jit_rt.asm" as jit_rt
 if_arch x86
     import "kahlua/jit_x64.asm" as jit_x64
+elseif_arch aarch64
+    import "kahlua/jit_a64.asm" as jit_a64
 end
 import "kahlua/vm.asm" as vm
 import "kahlua/vm_loop.asm" as vm_loop
@@ -37,6 +39,8 @@ region text
     emit vm.text
     if_arch x86
         emit jit_x64.text
+    elseif_arch aarch64
+        emit jit_a64.text
     end
     emit jit_rt.text
     emit comp.text
