@@ -103,8 +103,9 @@ export struct KTable
     hash_used: u32
     hash_live: u32
     gray_next: *GCHdr
+    metatable: *KTable
 end
-const assert(sizeof(KTable) == 56)
+const assert(sizeof(KTable) == 64)
 
 export struct KUpval
     gc:        GCHdr
@@ -564,6 +565,9 @@ function gc_drain_gray(vm: *VmState)
             local t: *KTable = obj as *KTable
             vm.gc_gray = t.gray_next
             t.gray_next = nil
+            if (t.metatable as u64) ~= 0 then
+                gc_mark_obj(vm, t.metatable as *GCHdr)
+            end
             if (t.arr as u64) ~= 0 then
                 for i in 0 ..< (t.arr_cap as u64) do
                     local kv: *KVal = ((t.arr as u64) + i * 16) as *KVal
@@ -1150,6 +1154,7 @@ export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
     t.hash_used = 0
     t.hash_live = 0
     t.gray_next = nil
+    t.metatable = nil
     if nseq == 0 and nrec == 0 then
         return t
     end
@@ -1473,6 +1478,43 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
         idx = (idx + 1) & mask
     end
     return -2
+end
+
+export function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
+    if (t as u64) == 0 or t.hash_cap == 0 or (t.entries as u64) == 0 then
+        kval_set_nil(out)
+        return false
+    end
+    local ptr: *const u8 = rt.rt_str_ptr(str_id)
+    local len: u32 = rt.rt_str_len(str_id) as u32
+    local h: u32 = kstr_hash(ptr, len)
+    local mask: u32 = t.hash_cap - 1
+    local idx: u32 = h & mask
+    for step in 0 ..< (t.hash_cap as u64) do
+        local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
+        local ek: *KVal = (ent as u64) as *KVal
+        if ek.tag == KVAL_NIL then
+            kval_set_nil(out)
+            return false
+        end
+        if ek.tag == KVAL_STR then
+            local ks: *KStr = ek.data as *KStr
+            if ks.len == len and ks.hash == h then
+                if len == 0 or rt.rt_memcmp(ks.ptr, ptr, len as u64) == 0 then
+                    local ev: *KVal = ((ent as u64) + 16) as *KVal
+                    if ev.tag == KVAL_NIL then
+                        kval_set_nil(out)
+                        return false
+                    end
+                    kval_copy(out, ev)
+                    return true
+                end
+            end
+        end
+        idx = (idx + 1) & mask
+    end
+    kval_set_nil(out)
+    return false
 end
 
 export function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)

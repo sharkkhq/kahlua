@@ -184,7 +184,7 @@ contract rt_call_u64_u64
     stack_net 0
 end
 
-RT_STR_COUNT = 88
+RT_STR_COUNT = 117
 
 region rodata
     align 8
@@ -276,6 +276,35 @@ region rodata
     rs_85: byte "rawequal", 0
     rs_86: byte "rawlen", 0
     rs_87: byte "_G", 0
+    rs_88: byte "setmetatable", 0
+    rs_89: byte "getmetatable", 0
+    rs_90: byte "__metatable", 0
+    rs_91: byte "__index", 0
+    rs_92: byte "__newindex", 0
+    rs_93: byte "__call", 0
+    rs_94: byte "__tostring", 0
+    rs_95: byte "__len", 0
+    rs_96: byte "__concat", 0
+    rs_97: byte "__add", 0
+    rs_98: byte "__sub", 0
+    rs_99: byte "__mul", 0
+    rs_100: byte "__div", 0
+    rs_101: byte "__idiv", 0
+    rs_102: byte "__mod", 0
+    rs_103: byte "__pow", 0
+    rs_104: byte "__unm", 0
+    rs_105: byte "__band", 0
+    rs_106: byte "__bor", 0
+    rs_107: byte "__bxor", 0
+    rs_108: byte "__bnot", 0
+    rs_109: byte "__shl", 0
+    rs_110: byte "__shr", 0
+    rs_111: byte "__eq", 0
+    rs_112: byte "__lt", 0
+    rs_113: byte "__le", 0
+    rs_114: byte "cannot change a protected metatable", 0
+    rs_115: byte "metamethod chain too long", 0
+    rs_116: byte "'__tostring' must return a string", 0
 
     align 8
     rs_offs:
@@ -301,6 +330,14 @@ region rodata
         dword rs_76 - rs_0,  rs_77 - rs_0,  rs_78 - rs_0,  rs_79 - rs_0
         dword rs_80 - rs_0,  rs_81 - rs_0,  rs_82 - rs_0,  rs_83 - rs_0
         dword rs_84 - rs_0,  rs_85 - rs_0,  rs_86 - rs_0,  rs_87 - rs_0
+        dword rs_88 - rs_0,  rs_89 - rs_0,  rs_90 - rs_0,  rs_91 - rs_0
+        dword rs_92 - rs_0,  rs_93 - rs_0,  rs_94 - rs_0,  rs_95 - rs_0
+        dword rs_96 - rs_0,  rs_97 - rs_0,  rs_98 - rs_0,  rs_99 - rs_0
+        dword rs_100 - rs_0, rs_101 - rs_0, rs_102 - rs_0, rs_103 - rs_0
+        dword rs_104 - rs_0, rs_105 - rs_0, rs_106 - rs_0, rs_107 - rs_0
+        dword rs_108 - rs_0, rs_109 - rs_0, rs_110 - rs_0, rs_111 - rs_0
+        dword rs_112 - rs_0, rs_113 - rs_0, rs_114 - rs_0, rs_115 - rs_0
+        dword rs_116 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -314,6 +351,10 @@ region rodata
         byte 4, 6, 4, 4, 4, 4, 3, 7
         byte 6, 4, 2, 10, 10, 9, 3, 4
         byte 4, 7, 5, 6, 6, 8, 6, 2
+        byte 12, 12, 11, 7, 10, 6, 10, 5
+        byte 8, 5, 5, 5, 5, 6, 5, 5
+        byte 5, 6, 5, 6, 6, 5, 5, 4
+        byte 4, 4, 35, 25, 33
 end
 
 region text

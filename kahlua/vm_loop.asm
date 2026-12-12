@@ -53,6 +53,8 @@ assert core.KTable.arr_cap == 32
 assert core.KTable.hash_cap == 36
 assert core.KTable.hash_used == 40
 assert core.KTable.hash_live == 44
+assert core.KTable.metatable == 56
+assert core.KTable.SIZE == 64
 assert core.KStr.len == 16
 assert core.KStr.hash == 20
 assert core.KStr.ptr == 24
