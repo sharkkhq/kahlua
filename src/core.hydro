@@ -2242,11 +2242,11 @@ export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
 
     if avail >= 4096 then
         vm.small_bins = base_addr as *u64
-        for bi in 0 ..< 18 do
+        for bi in 0 ..< 22 do
             vm.small_bins[bi] = 0
         end
-        base_addr += 144
-        avail -= 144
+        base_addr += 176
+        avail -= 176
     end
 
     local init_blk: *BlockHdr = base_addr as *BlockHdr

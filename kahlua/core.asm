@@ -11725,7 +11725,7 @@ vm_init_core:
             mem64[t1] = t0
             t0 = 0
             r_s1 := t0
-            t0 = 18
+            t0 = 22
             mem64[stack + frame.e0] = t0
             .L255:
             t0 := r_s1
@@ -11752,10 +11752,10 @@ vm_init_core:
             goto .L255
             .L257:
             t0 := r_s2
-            t0 += 144
+            t0 += 176
             r_s2 := t0
             t0 := r_s3
-            t0 -= 144
+            t0 -= 176
             r_s3 := t0
             end
             t0 := r_s2
@@ -12947,6 +12947,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
-// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=4acb914a92402fa56fd40bc0d4a97f2e02645f332bd947fde5a4c4e9ed902514
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=b4953b82bf93f009e3c6093b23d9d9a6b0138300745cb27b5ca021704c3d03b1
+// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=470c5b1331c9de67791958601cd7e68035eb3bf2e6b095d6c2fde8f38bc6ae78
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=e66ed3184d24ef6964aaea2d412792dc7d788b6ecf85db2f9ff2781954327f1a
 // @hydro-provenance-end

@@ -184,7 +184,7 @@ contract rt_call_u64_u64
     stack_net 0
 end
 
-RT_STR_COUNT = 123
+RT_STR_COUNT = 148
 
 region rodata
     align 8
@@ -311,6 +311,31 @@ region rodata
     rs_120: byte "traceback", 0
     rs_121: byte "[string]", 0
     rs_122: byte "error in error handling", 0
+    rs_123: byte "packsize", 0
+    rs_124: byte "match", 0
+    rs_125: byte "gmatch", 0
+    rs_126: byte "gsub", 0
+    rs_127: byte "utf8", 0
+    rs_128: byte "codepoint", 0
+    rs_129: byte "codes", 0
+    rs_130: byte "offset", 0
+    rs_131: byte "charpattern", 0
+    rs_132: byte "random", 0
+    rs_133: byte "randomseed", 0
+    rs_134: byte "sin", 0
+    rs_135: byte "cos", 0
+    rs_136: byte "tan", 0
+    rs_137: byte "asin", 0
+    rs_138: byte "acos", 0
+    rs_139: byte "atan", 0
+    rs_140: byte "exp", 0
+    rs_141: byte "log", 0
+    rs_142: byte "rad", 0
+    rs_143: byte "deg", 0
+    rs_144: byte "modf", 0
+    rs_145: byte "variable-length format", 0
+    rs_146: byte "malformed pattern", 0
+    rs_147: byte "invalid UTF-8 code", 0
 
     align 8
     rs_offs:
@@ -344,7 +369,13 @@ region rodata
         dword rs_108 - rs_0, rs_109 - rs_0, rs_110 - rs_0, rs_111 - rs_0
         dword rs_112 - rs_0, rs_113 - rs_0, rs_114 - rs_0, rs_115 - rs_0
         dword rs_116 - rs_0, rs_117 - rs_0, rs_118 - rs_0, rs_119 - rs_0
-        dword rs_120 - rs_0, rs_121 - rs_0, rs_122 - rs_0
+        dword rs_120 - rs_0, rs_121 - rs_0, rs_122 - rs_0, rs_123 - rs_0
+        dword rs_124 - rs_0, rs_125 - rs_0, rs_126 - rs_0, rs_127 - rs_0
+        dword rs_128 - rs_0, rs_129 - rs_0, rs_130 - rs_0, rs_131 - rs_0
+        dword rs_132 - rs_0, rs_133 - rs_0, rs_134 - rs_0, rs_135 - rs_0
+        dword rs_136 - rs_0, rs_137 - rs_0, rs_138 - rs_0, rs_139 - rs_0
+        dword rs_140 - rs_0, rs_141 - rs_0, rs_142 - rs_0, rs_143 - rs_0
+        dword rs_144 - rs_0, rs_145 - rs_0, rs_146 - rs_0, rs_147 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -362,7 +393,10 @@ region rodata
         byte 8, 5, 5, 5, 5, 6, 5, 5
         byte 5, 6, 5, 6, 6, 5, 5, 4
         byte 4, 4, 35, 25, 33, 34, 6, 5
-        byte 9, 8, 23
+        byte 9, 8, 23, 8, 5, 6, 4, 4
+        byte 9, 5, 6, 11, 6, 10, 3, 3
+        byte 3, 4, 4, 4, 3, 3, 3, 3
+        byte 4, 22, 17, 18
 end
 
 region text
