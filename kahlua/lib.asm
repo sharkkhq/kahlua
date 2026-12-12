@@ -17,6 +17,8 @@
 // hydro: const KAHLUA_TAG_TABLE: u32 = 5
 // hydro: const KAHLUA_TAG_CLOSURE: u32 = 6
 // hydro: const KAHLUA_TAG_NATIVE: u32 = 7
+// hydro: const KAHLUA_TAG_HANDLE: u32 = 8
+// hydro: const KAHLUA_REF_NIL: i64 = 0
 //
 // hydro: function kahlua_init(vm: *u8, heap_ptr: *u8, heap_bytes: u64): i32
 // hydro: function kahlua_destroy(vm: *u8)
@@ -54,6 +56,18 @@
 // hydro: function kahlua_table_len(t: *u8): i64
 // hydro: function kahlua_gc_push_root(vm: *u8, obj: *u8)
 // hydro: function kahlua_gc_pop_roots(vm: *u8, n: u32)
+// hydro: function kahlua_call_val(vm: *u8, fn_val: *const u8, args: *const u8, nargs: u32, fuel: u64): i32
+// hydro: function kahlua_call_ref(vm: *u8, ref_id: i64, args: *const u8, nargs: u32, fuel: u64): i32
+// hydro: function kahlua_ref(vm: *u8, val: *const u8): i64
+// hydro: function kahlua_unref(vm: *u8, ref_id: i64)
+// hydro: function kahlua_get_ref(vm: *const u8, ref_id: i64, out_val: *u8): bool
+// hydro: function kahlua_set_host_ctx(vm: *u8, ctx: *u8)
+// hydro: function kahlua_get_host_ctx(vm: *const u8): *u8
+// hydro: function kahlua_val_set_handle(v: *u8, aux: u32, data: u64)
+// hydro: function kahlua_val_as_handle(v: *const u8): (u32, u64)
+// hydro: function kahlua_set_handle_mt(vm: *u8, aux: u32, mt_tbl: *u8): i32
+// hydro: function kahlua_get_handle_mt(vm: *const u8, aux: u32): *u8
+// hydro: function kahlua_load_buffer(vm: *u8, src_ptr: *const u8, src_len: u64, name_ptr: *const u8, name_len: u64, out_val: *u8): i32
 
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
@@ -85,6 +99,9 @@ KAHLUA_TAG_STR     = 4
 KAHLUA_TAG_TABLE   = 5
 KAHLUA_TAG_CLOSURE = 6
 KAHLUA_TAG_NATIVE  = 7
+KAHLUA_TAG_HANDLE  = 8
+
+KAHLUA_REF_NIL     = 0
 
 // Zero-byte public API aliases
 alias kahlua_init              = vm.kahlua_vm_init
@@ -123,6 +140,18 @@ alias kahlua_table_set_int     = core.ktable_set_int
 alias kahlua_table_len         = core.ktable_len
 alias kahlua_gc_push_root      = core.gc_push_root
 alias kahlua_gc_pop_roots      = core.gc_pop_roots
+alias kahlua_call_val          = vm_loop.kahlua_vm_call_val
+alias kahlua_call_ref          = vm_loop.kahlua_vm_call_ref
+alias kahlua_ref               = core.kahlua_vm_ref
+alias kahlua_unref             = core.kahlua_vm_unref
+alias kahlua_get_ref           = core.kahlua_vm_get_ref
+alias kahlua_set_host_ctx      = core.kahlua_vm_set_host_ctx
+alias kahlua_get_host_ctx      = core.kahlua_vm_get_host_ctx
+alias kahlua_val_set_handle    = core.kval_set_handle
+alias kahlua_val_as_handle     = core.kval_as_handle
+alias kahlua_set_handle_mt     = core.kahlua_vm_set_handle_mt
+alias kahlua_get_handle_mt     = core.kahlua_vm_get_handle_mt
+alias kahlua_load_buffer       = vm.kahlua_vm_load_buffer
 
 region rodata
     emit rt.rodata

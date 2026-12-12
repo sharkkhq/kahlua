@@ -66,6 +66,13 @@ contract run_test_12
     stack_net 0
 end
 
+contract run_test_13
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -825,13 +832,423 @@ run_test_12:
         ret
     end
 
+// Test 13: Issue #13 — host_ctx, kahlua_ref/unref/get_ref/call_ref/call_val, KVAL_HANDLE + mt, kahlua_load_buffer
+align 16
+run_test_13:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_ref @ abi.s1, s_mt @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_ok = 1
+            s_ref = 0
+            s_mt = 0
+
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            // Register host dispatch, host_ctx, and natives (105=get_ctx, 106=reg_cb, 107=handle_get_id)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, host_fn_dispatch
+                invoke kahlua.kahlua_set_host_dispatch
+
+                addr @t0, t13_ctx_val
+                movi @t1, 7777
+                mem64[t0] = t1
+                addr @a0, test_vm
+                addr @a1, t13_ctx_val
+                invoke kahlua.kahlua_set_host_ctx
+
+                addr @a0, test_vm
+                addr @a1, t13_fn_get_ctx
+                a2 = 7
+                a3 = 105
+                invoke kahlua.kahlua_register_native
+
+                addr @a0, test_vm
+                addr @a1, t13_fn_reg_cb
+                a2 = 6
+                a3 = 106
+                invoke kahlua.kahlua_register_native
+
+                addr @a0, test_vm
+                addr @a1, t13_fn_h_get_id
+                a2 = 13
+                a3 = 107
+                invoke kahlua.kahlua_register_native
+            end
+
+            // Step 1: Lua verifies host_ctx, registers local closure via reg_cb, runs GC churn, builds h_mt
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_13a
+                movi @a2, tc_13a_e - tc_13a
+                movi @a3, 400000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Read saved_ref_id global -> s_ref
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t13_k_ref_id
+                a2 = 12
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 <=s 0 then
+                    s_ok = 0
+                else
+                    s_ref := r0
+                end
+            end
+
+            // Step 2a: kahlua_call_ref(vm, s_ref, [23], 1, 100000) -> 123
+            if s_ok ~= 0 then
+                addr @a0, t12_args
+                a1 = 23
+                invoke kahlua.kahlua_val_set_int
+
+                addr @a0, test_vm
+                a1 := s_ref
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_ref
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 123 then
+                    s_ok = 0
+                end
+            end
+
+            // Step 2b: kahlua_get_ref + kahlua_call_val(vm, &fn_val, [23], 1, 100000) -> 123
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_ref
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_ref
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val1
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val1
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 123 then
+                    s_ok = 0
+                end
+            end
+
+            // Step 2c: Double kahlua_unref + verify get_ref==false + reuse s_ref + next ref distinct
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_ref
+                invoke kahlua.kahlua_unref
+                addr @a0, test_vm
+                a1 := s_ref
+                invoke kahlua.kahlua_unref
+
+                addr @a0, test_vm
+                a1 := s_ref
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_ref
+                r0 &= 0xff
+                if r0 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_tag
+                if r0:32 ~= kahlua.KAHLUA_TAG_NIL then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                movi @a1, 555
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                invoke kahlua.kahlua_ref
+                if r0 ~= s_ref then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                movi @a1, 666
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                invoke kahlua.kahlua_ref
+                if r0 <=s 0 then
+                    s_ok = 0
+                end
+                if r0 == s_ref then
+                    s_ok = 0
+                end
+            end
+
+            // Step 3: KVAL_HANDLE + per-aux handle metatable
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t13_k_h_mt
+                a2 = 4
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_table
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    s_mt := r0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 7
+                a2 := s_mt
+                invoke kahlua.kahlua_set_handle_mt
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 7
+                invoke kahlua.kahlua_get_handle_mt
+                if r0 ~= s_mt then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                a1 = 7
+                movi @a2, 0x1234
+                invoke kahlua.kahlua_val_set_handle
+
+                addr @a0, test_vm
+                addr @a1, t13_k_h
+                a2 = 1
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_set_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t13_k_h2
+                a2 = 2
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_set_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_13b
+                movi @a2, tc_13b_e - tc_13b
+                movi @a3, 100000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Step 4: kahlua_load_buffer valid ("return 99") -> call_val -> 99
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t13_buf_ok
+                movi @a2, t13_buf_ok_e - t13_buf_ok
+                addr @a3, t13_buf_name
+                movi @a4, t13_buf_name_e - t13_buf_name
+                addr @a5, t12_val0
+                invoke kahlua.kahlua_load_buffer
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 0
+                a3 = 0
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val1
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val1
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 99 then
+                    s_ok = 0
+                end
+            end
+
+            // Step 5: kahlua_load_buffer syntax error ("return +") -> KAHLUA_ERR_COMP, err str in out_val, VM unpoisoned
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t13_buf_bad
+                movi @a2, t13_buf_bad_e - t13_buf_bad
+                addr @a3, t13_buf_bad_name
+                movi @a4, t13_buf_bad_name_e - t13_buf_bad_name
+                addr @a5, t12_val0
+                invoke kahlua.kahlua_load_buffer
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_tag
+                if r0:32 ~= kahlua.KAHLUA_TAG_STR then
+                    s_ok = 0
+                end
+            end
+            // Confirm VM still runs cleanly after load_buffer compile error
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t13_buf_ok
+                movi @a2, t13_buf_ok_e - t13_buf_ok
+                addr @a3, t13_buf_name
+                movi @a4, t13_buf_name_e - t13_buf_name
+                addr @a5, t12_val0
+                invoke kahlua.kahlua_load_buffer
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 0
+                a3 = 0
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_13
+                movi @a1, tn_13_e - tn_13
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_13
+                movi @a1, tn_13_e - tn_13
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
 host_fn_dispatch:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0
+        let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_vm @ abi.s0, s_off @ abi.s1, s_acc @ abi.s2, s_cnt @ abi.s3, s_stk @ abi.s4, s_ret @ abi.s5
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
@@ -939,6 +1356,48 @@ host_fn_dispatch:
                         t1 = 0
                         mem32[t0 + 4] = t1:32
                         mem64[t0 + 8] = s_acc
+                        s_ret = 1
+                    end
+                end
+            elseif a1:32 == 105 then
+                // get_ctx() -> *kahlua_get_host_ctx(vm)
+                a0 := s_vm
+                invoke kahlua.kahlua_get_host_ctx
+                if r0 ~= 0 then
+                    s_acc = mem64[r0]
+                    a0 = s_stk
+                    a0 += s_off
+                    a1 := s_acc
+                    invoke kahlua.kahlua_val_set_int
+                    s_ret = 1
+                end
+            elseif a1:32 == 106 then
+                // reg_cb(val) -> kahlua_ref(vm, &val)
+                if a2:32 >=u 1 then
+                    a0 := s_vm
+                    a1 = s_stk
+                    a1 += s_off
+                    invoke kahlua.kahlua_ref
+                    s_acc := r0
+                    s_stk = mem64[s_vm + 56]
+                    a0 = s_stk
+                    a0 += s_off
+                    a1 := s_acc
+                    invoke kahlua.kahlua_val_set_int
+                    s_ret = 1
+                end
+            elseif a1:32 == 107 then
+                // handle_get_id(self) -> data (verifying aux == 7)
+                if a2:32 >=u 1 then
+                    a0 = s_stk
+                    a0 += s_off
+                    invoke kahlua.kahlua_val_as_handle
+                    if r0:32 == 7 then
+                        s_acc := r1
+                        a0 = s_stk
+                        a0 += s_off
+                        a1 := s_acc
+                        invoke kahlua.kahlua_val_set_int
                         s_ret = 1
                     end
                 end
@@ -1122,6 +1581,9 @@ host_main:
 
             // 12. Public Host FFI
             invoke run_test_12
+
+            // 13. Issue #13: host_ctx, kahlua_ref/call_ref/call_val, KVAL_HANDLE, load_buffer
+            invoke run_test_13
 
             // Summary & return exit code
             addr @t0, n_fail
@@ -1317,6 +1779,29 @@ t12_k_count:     byte "count"
 t12_k_title:     byte "title"
 t12_k_missing:   byte "missing"
 
+// Test 13: Issue #13 (host_ctx, kahlua_ref/unref/call_ref/call_val, KVAL_HANDLE + mt, kahlua_load_buffer)
+tn_13: byte "13. Host ctx, GC-rooted ref/call_ref/call_val, KVAL_HANDLE+mt, load_buffer"
+tn_13_e:
+tc_13a: byte "assert(get_ctx() == 7777)\nlocal function make_cb(b) return function(x) return b + x end end\nsaved_ref_id = reg_cb(make_cb(100))\ncollectgarbage('collect')\nfor i = 1, 200 do local t = { i, 'junk_' .. i } end\ncollectgarbage('collect')\nh_mt = {\n  __index = { get_id = handle_get_id },\n  __tostring = function(self) return 'H:' .. self:get_id() end,\n  __eq = function(a, b) return a:get_id() == b:get_id() end,\n}"
+tc_13a_e:
+tc_13b: byte "assert(type(h) == 'userdata')\nassert(h:get_id() == 0x1234)\nassert(tostring(h) == 'H:4660')\nassert(getmetatable(h) == h_mt)\nassert(h == h2)"
+tc_13b_e:
+t13_fn_get_ctx:    byte "get_ctx"
+t13_fn_reg_cb:     byte "reg_cb"
+t13_fn_h_get_id:   byte "handle_get_id"
+t13_k_ref_id:      byte "saved_ref_id"
+t13_k_h_mt:        byte "h_mt"
+t13_k_h:           byte "h"
+t13_k_h2:          byte "h2"
+t13_buf_ok:        byte "return 99"
+t13_buf_ok_e:
+t13_buf_name:      byte "@buf.lua"
+t13_buf_name_e:
+t13_buf_bad:       byte "return +"
+t13_buf_bad_e:
+t13_buf_bad_name:  byte "@bad.lua"
+t13_buf_bad_name_e:
+
 text_end:
 if_abi darwin_a64
     align 0x4000
@@ -1335,5 +1820,6 @@ bss_start:
     t12_args:  reserve u8[32], align=16
     t12_val0:  reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
     t12_val1:  reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
+    t13_ctx_val: reserve u64, align=8
 bss_end:
 end

@@ -321,6 +321,12 @@ export function kval_set_wrap(dst: *KVal, co: *KCoro)
     dst.data = co as u64
 end
 
+export function kval_set_handle(dst: *KVal, aux: u32, data: u64)
+    dst.tag = KVAL_HANDLE
+    dst.aux = aux
+    dst.data = data
+end
+
 export function kval_truthy(v: *KVal): bool
     if v.tag == KVAL_NIL then
         return false
@@ -560,8 +566,8 @@ export function gc_push_root(vm: *VmState, obj: *GCHdr)
     end
 end
 
-function gc_push_val_root(vm: *VmState, v: *KVal): u32
-    if (v as u64) ~= 0 then
+export function gc_push_val_root(vm: *VmState, v: *const KVal): u32
+    if (v as u64) ~= 0 and v.data ~= 0 then
         local tag: u32 = v.tag
         if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE or tag == KVAL_THREAD or tag == KVAL_WRAP then
             gc_push_root(vm, v.data as *GCHdr)
@@ -2538,6 +2544,13 @@ export function kval_as_table(v: *const KVal): *KTable
     return nil
 end
 
+export function kval_as_handle(v: *const KVal): (u32, u64)
+    if (v as u64) ~= 0 and v.tag == KVAL_HANDLE then
+        return v.aux, v.data
+    end
+    return 0, 0
+end
+
 export function kval_set_cstr(vm: *VmState, dst: *KVal, ptr: *const u8, len: u64): bool
     local s: *KStr = kstr_new(vm, ptr, len)
     if (s as u64) == 0 then
@@ -2708,6 +2721,127 @@ export function vm_get_val_mt(vm: *const VmState, v: *const KVal): *KTable
         return kahlua_vm_get_handle_mt(vm, v.aux)
     end
     return nil
+end
+
+// ---- GC-Rooted Host Registry (small_bins[VM_EXT_REGISTRY], KVAL_TOMB double-unref safe) ----
+
+function vm_ensure_registry(vm: *VmState): *KTable
+    if (vm.small_bins as u64) == 0 then
+        return nil
+    end
+    local reg: *KTable = vm.small_bins[VM_EXT_REGISTRY] as *KTable
+    if (reg as u64) == 0 then
+        reg = ktable_new(vm, 32, 0)
+        if (reg as u64) == 0 then
+            return nil
+        end
+        vm.small_bins[VM_EXT_REGISTRY] = reg as u64
+    end
+    return reg
+end
+
+export function kahlua_vm_ref(vm: *VmState, val: *const KVal): i64
+    if (val as u64) == 0 or val.tag == KVAL_NIL then
+        return 0
+    end
+    local vcopy: KVal
+    vcopy.tag = val.tag
+    vcopy.aux = val.aux
+    vcopy.data = val.data
+    local nr: u32 = gc_push_val_root(vm, &vcopy)
+    local reg: *KTable = vm_ensure_registry(vm)
+    if (reg as u64) == 0 then
+        if nr > 0 then gc_pop_roots(vm, nr) end
+        return -1
+    end
+    local head: KVal
+    ktable_get_int(reg, 0, &head)
+    local ref_id: i64 = 0
+    if head.tag == KVAL_INT and (head.data as i64) > 0 then
+        ref_id = head.data as i64
+        local tomb: KVal
+        ktable_get_int(reg, ref_id, &tomb)
+        local next_free: i64 = 0
+        if tomb.tag == KVAL_TOMB then
+            next_free = tomb.data as i64
+        end
+        local nfv: KVal
+        kval_set_int(&nfv, next_free)
+        if ktable_set_int(vm, reg, 0, &nfv) ~= 0 then
+            if nr > 0 then gc_pop_roots(vm, nr) end
+            return -1
+        end
+    else
+        local hw_v: KVal
+        ktable_get_int(reg, -1, &hw_v)
+        local hw: i64 = 0
+        if hw_v.tag == KVAL_INT then
+            hw = hw_v.data as i64
+        end
+        ref_id = hw + 1
+        local nhw: KVal
+        kval_set_int(&nhw, ref_id)
+        if ktable_set_int(vm, reg, -1, &nhw) ~= 0 then
+            if nr > 0 then gc_pop_roots(vm, nr) end
+            return -1
+        end
+    end
+    local rc: i32 = ktable_set_int(vm, reg, ref_id, &vcopy)
+    if nr > 0 then gc_pop_roots(vm, nr) end
+    if rc ~= 0 then
+        return -1
+    end
+    return ref_id
+end
+
+export function kahlua_vm_unref(vm: *VmState, ref_id: i64)
+    if ref_id <= 0 or (vm.small_bins as u64) == 0 then
+        return
+    end
+    local reg: *KTable = vm.small_bins[VM_EXT_REGISTRY] as *KTable
+    if (reg as u64) == 0 then
+        return
+    end
+    local cur: KVal
+    ktable_get_int(reg, ref_id, &cur)
+    if cur.tag == KVAL_NIL or cur.tag == KVAL_TOMB then
+        return
+    end
+    local head: KVal
+    ktable_get_int(reg, 0, &head)
+    local next_free: i64 = 0
+    if head.tag == KVAL_INT then
+        next_free = head.data as i64
+    end
+    local tomb: KVal
+    tomb.tag = KVAL_TOMB
+    tomb.aux = 0
+    tomb.data = next_free as u64
+    ktable_set_int(vm, reg, ref_id, &tomb)
+    local hv: KVal
+    kval_set_int(&hv, ref_id)
+    ktable_set_int(vm, reg, 0, &hv)
+end
+
+export function kahlua_vm_get_ref(vm: *const VmState, ref_id: i64, out: *KVal): bool
+    if (out as u64) == 0 then
+        return false
+    end
+    if ref_id <= 0 or (vm.small_bins as u64) == 0 then
+        kval_set_nil(out)
+        return false
+    end
+    local reg: *KTable = vm.small_bins[VM_EXT_REGISTRY] as *KTable
+    if (reg as u64) == 0 then
+        kval_set_nil(out)
+        return false
+    end
+    ktable_get_int(reg, ref_id, out)
+    if out.tag == KVAL_NIL or out.tag == KVAL_TOMB then
+        kval_set_nil(out)
+        return false
+    end
+    return true
 end
 
 end

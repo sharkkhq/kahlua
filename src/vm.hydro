@@ -3659,6 +3659,98 @@ export function vm_call_global_setup(vm: *core.VmState, name_ptr: *const u8, nam
     return 0
 end
 
+export function vm_call_val_setup(vm: *core.VmState, fn_val: *const core.KVal, args: *const core.KVal, nargs: u32, fuel: u64): i32
+    vm.out_len = 0
+    vm.fuel = fuel
+    vm.err_kind = ERR_OK
+    core.kval_set_nil(&vm.err_val)
+    vm.stack_top = 0
+    vm.frame_count = 0
+    vm.gc_root_top = 0
+    vm.last_nret = 0
+    vm.open_upvals = nil
+    vm.comp_proto_root = nil
+    vm.msgh_depth = 0
+    vm.c_nny = 0
+    vm.coro_depth = 0
+    vm.running_coro = nil
+
+    if (fn_val as u64) == 0 or fn_val.tag == KVAL_NIL then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CALL)
+        return ERR_RUNTIME as i32
+    end
+
+    local pushed: u32 = core.gc_push_val_root(vm, fn_val)
+    if nargs > 0 and (args as u64) ~= 0 then
+        for i in 0 ..< (nargs as u64) do
+            local src: *const core.KVal = ((args as u64) + i * 16) as *const core.KVal
+            pushed += core.gc_push_val_root(vm, src)
+        end
+    end
+
+    if not core.vm_ensure_stack(vm, 1 + nargs + 16) then
+        if pushed > 0 then core.gc_pop_roots(vm, pushed) end
+        return vm.err_kind as i32
+    end
+
+    core.kval_copy(slot(vm, 0), fn_val as *core.KVal)
+    if nargs > 0 and (args as u64) ~= 0 then
+        for i in 0 ..< (nargs as u64) do
+            local src: *core.KVal = ((args as u64) + i * 16) as *core.KVal
+            core.kval_copy(slot(vm, 1 + (i as u32)), src)
+        end
+    end
+    vm.stack_top = 1 + nargs
+    if pushed > 0 then core.gc_pop_roots(vm, pushed) end
+
+    if not vm_do_call(vm, 0, nargs, MULTRET, 0, 0) then
+        return vm.err_kind as i32
+    end
+    return 0
+end
+
+export function vm_call_ref_setup(vm: *core.VmState, ref_id: i64, args: *const core.KVal, nargs: u32, fuel: u64): i32
+    local fn_v: core.KVal
+    if not core.kahlua_vm_get_ref(vm, ref_id, &fn_v) then
+        vm.out_len = 0
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CALL)
+        return ERR_RUNTIME as i32
+    end
+    return vm_call_val_setup(vm, &fn_v, args, nargs, fuel)
+end
+
+export function kahlua_vm_load_buffer(vm: *core.VmState, src_ptr: *const u8, src_len: u64, name_ptr: *const u8, name_len: u64, out_val: *core.KVal): i32
+    local proto: *core.KProto = comp.kahlua_compile_named(vm, src_ptr, src_len, name_ptr, name_len)
+    if (proto as u64) == 0 then
+        local ek: i32 = vm.err_kind as i32
+        if ek == ERR_OK as i32 then
+            ek = ERR_COMPILE as i32
+        end
+        if (out_val as u64) ~= 0 then
+            core.kval_copy(out_val, &vm.err_val)
+        end
+        if ek ~= ERR_OOM as i32 then
+            vm.err_kind = ERR_OK
+            core.kval_set_nil(&vm.err_val)
+        end
+        return ek
+    end
+    local prev_comp_root: *core.KProto = vm.comp_proto_root
+    vm.comp_proto_root = proto
+    local cl: *core.KClosure = core.kclosure_new(vm, proto)
+    vm.comp_proto_root = prev_comp_root
+    if (cl as u64) == 0 then
+        if (out_val as u64) ~= 0 then
+            core.kval_set_nil(out_val)
+        end
+        return ERR_OOM as i32
+    end
+    if (out_val as u64) ~= 0 then
+        core.kval_set_closure(out_val, cl)
+    end
+    return 0
+end
+
 // ---- Public Embedding API ----
 
 export function kahlua_vm_init(vm: *core.VmState, heap_ptr: *u8, heap_bytes: u64): i32
