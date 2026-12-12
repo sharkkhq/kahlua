@@ -93,6 +93,11 @@ const NATIVE_UTF8_CODES_ITER_LAX: u32 = 74
 const NATIVE_UTF8_LEN:            u32 = 75
 const NATIVE_UTF8_OFFSET:         u32 = 76
 
+const NATIVE_STRING_MATCH:       u32 = 77
+const NATIVE_STRING_GMATCH:      u32 = 78
+const NATIVE_STRING_GMATCH_ITER: u32 = 79
+const NATIVE_STRING_GSUB:        u32 = 80
+
 // ---- RT String IDs ----
 const RT_STR_NIL:        u32 = 0
 const RT_STR_BOOLEAN:    u32 = 3
@@ -131,6 +136,7 @@ const RT_STR_N:          u32 = 35
 const RT_STR_ENV:        u32 = 36
 const ERR_FUEL:          u32 = 3
 const ERR_OOM:           u32 = 4
+const RT_STR_ERR_FUEL:   u32 = 49
 const RT_STR_ERR_STACK:  u32 = 51
 const RT_STR_ERR_ASSERT: u32 = 52
 const RT_STR_ERR_BADARG: u32 = 53
@@ -161,12 +167,16 @@ const RT_STR_G:            u32 = 87
 const RT_STR_SETMETATABLE: u32 = 88
 const RT_STR_GETMETATABLE: u32 = 89
 const RT_STR_MM_METATABLE: u32 = 90
+const RT_STR_MM_CALL:      u32 = 93
 const RT_STR_ERR_PROT_MT:  u32 = 114
 const RT_STR_XPCALL:       u32 = 118
 const RT_STR_DEBUG:        u32 = 119
 const RT_STR_TRACEBACK:    u32 = 120
 const RT_STR_CHUNK_STRING: u32 = 121
 const RT_STR_PACKSIZE:     u32 = 123
+const RT_STR_MATCH:        u32 = 124
+const RT_STR_GMATCH:       u32 = 125
+const RT_STR_GSUB:         u32 = 126
 const RT_STR_UTF8:         u32 = 127
 const RT_STR_CODEPOINT:    u32 = 128
 const RT_STR_CODES:        u32 = 129
@@ -186,6 +196,7 @@ const RT_STR_RAD:          u32 = 142
 const RT_STR_DEG:          u32 = 143
 const RT_STR_MODF:         u32 = 144
 const RT_STR_ERR_VARFMT:   u32 = 145
+const RT_STR_ERR_PATTERN:  u32 = 146
 const RT_STR_ERR_UTF8:     u32 = 147
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -345,6 +356,25 @@ struct PackOpt
     align: u64
 end
 
+const MAX_CAPTURES:    u32 = 32
+const MAX_MATCH_DEPTH: u32 = 200
+const CAP_UNFINISHED:  i64 = -1
+const CAP_POSITION:    i64 = -2
+
+export struct PatMatchState
+    src:        *const u8
+    src_len:    u64
+    pat:        *const u8
+    pat_len:    u64
+    vm:         *core.VmState
+    matchdepth: u32
+    level:      u32
+    err:        i32
+    pad_ms:     u32
+    cap_init:   [32]u64
+    cap_len:    [32]i64
+end
+
 
 region text
 
@@ -462,6 +492,9 @@ export function kahlua_open_stdlib(vm: *core.VmState)
         reg_fn(vm, s_tbl, RT_STR_PACK,     NATIVE_STRING_PACK)
         reg_fn(vm, s_tbl, RT_STR_UNPACK,   NATIVE_STRING_UNPACK)
         reg_fn(vm, s_tbl, RT_STR_PACKSIZE, NATIVE_STRING_PACKSIZE)
+        reg_fn(vm, s_tbl, RT_STR_MATCH,    NATIVE_STRING_MATCH)
+        reg_fn(vm, s_tbl, RT_STR_GMATCH,   NATIVE_STRING_GMATCH)
+        reg_fn(vm, s_tbl, RT_STR_GSUB,     NATIVE_STRING_GSUB)
         local sk: *core.KStr = core.kstr_new_rt(vm, RT_STR_STRING)
         if (sk as u64) ~= 0 then
             local sv: core.KVal
@@ -1173,6 +1206,477 @@ function nat_string_sub(vm: *core.VmState, base: u32, nargs: u32): i64
     return 1
 end
 
+// ---- Bounded, Fuel-Metered Lua 5.5 Pattern Engine ----
+
+function pat_consume_fuel(ms: *PatMatchState): bool
+    if ms.vm.fuel == 0 then
+        ms.vm.err_kind = ERR_FUEL
+        set_err_rt(ms.vm, RT_STR_ERR_FUEL)
+        ms.err = 2
+        return false
+    end
+    ms.vm.fuel -= 1
+    return true
+end
+
+function pat_has_magic(pat: *const u8, plen: u64): bool
+    for i in 0 ..< plen do
+        local c: u8 = pat[i]
+        // ^ $ ( ) % . [ ] * + - ?
+        if c == 94 or c == 36 or c == 40 or c == 41 or c == 37 or c == 46 or c == 91 or c == 93 or c == 42 or c == 43 or c == 45 or c == 63 then
+            return true
+        end
+    end
+    return false
+end
+
+function pat_match_class(c: u8, cl: u8): bool
+    local lc: u8 = cl
+    local is_lower: bool = true
+    if cl >= 65 and cl <= 90 then
+        lc = cl + 32
+        is_lower = false
+    end
+    local res: bool = false
+    if lc == 97 then // 'a' alpha
+        res = (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+    elseif lc == 99 then // 'c' ctrl
+        res = c <= 31 or c == 127
+    elseif lc == 100 then // 'd' digit
+        res = c >= 48 and c <= 57
+    elseif lc == 103 then // 'g' graph
+        res = c >= 33 and c <= 126
+    elseif lc == 108 then // 'l' lower
+        res = c >= 97 and c <= 122
+    elseif lc == 112 then // 'p' punct
+        res = (c >= 33 and c <= 47) or (c >= 58 and c <= 64) or (c >= 91 and c <= 96) or (c >= 123 and c <= 126)
+    elseif lc == 115 then // 's' space
+        res = c == 32 or (c >= 9 and c <= 13)
+    elseif lc == 117 then // 'u' upper
+        res = c >= 65 and c <= 90
+    elseif lc == 119 then // 'w' alnum
+        res = (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+    elseif lc == 120 then // 'x' xdigit
+        res = (c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)
+    elseif lc == 122 then // 'z' nul
+        res = c == 0
+    else
+        return cl == c
+    end
+    if is_lower then
+        return res
+    end
+    return not res
+end
+
+function pat_classend(ms: *PatMatchState, p_in: u64): i64
+    local p: u64 = p_in
+    local ch: u8 = ms.pat[p]
+    p += 1
+    if ch == 37 then // '%'
+        if p == ms.pat_len then
+            ms.err = 1
+            return -1
+        end
+        return (p + 1) as i64
+    elseif ch == 91 then // '['
+        if p < ms.pat_len and ms.pat[p] == 94 then // '^'
+            p += 1
+        end
+        while true do
+            if p == ms.pat_len then
+                ms.err = 1
+                return -1
+            end
+            local c2: u8 = ms.pat[p]
+            p += 1
+            if c2 == 37 and p < ms.pat_len then
+                p += 1
+            end
+            if p == ms.pat_len then
+                ms.err = 1
+                return -1
+            end
+            if ms.pat[p] == 93 then // ']'
+                return (p + 1) as i64
+            end
+        end
+    end
+    return p as i64
+end
+
+function pat_match_bracket_class(c: u8, pat: *const u8, p: u64, ec: u64): bool
+    local sig: bool = true
+    local idx: u64 = p + 1
+    local ec_close: u64 = ec - 1
+    if pat[idx] == 94 then // '^'
+        sig = false
+        idx += 1
+    end
+    while idx < ec_close do
+        if pat[idx] == 37 then // '%'
+            idx += 1
+            if pat_match_class(c, pat[idx]) then
+                return sig
+            end
+        elseif idx + 2 < ec_close and pat[idx + 1] == 45 then // '-'
+            if pat[idx] <= c and c <= pat[idx + 2] then
+                return sig
+            end
+            idx += 2
+        elseif pat[idx] == c then
+            return sig
+        end
+        idx += 1
+    end
+    return not sig
+end
+
+function pat_singlematch(ms: *PatMatchState, s: u64, p: u64, ep: u64): bool
+    if s >= ms.src_len then
+        return false
+    end
+    local c: u8 = ms.src[s]
+    local pc: u8 = ms.pat[p]
+    if pc == 46 then // '.'
+        return true
+    elseif pc == 37 then // '%'
+        return pat_match_class(c, ms.pat[p + 1])
+    elseif pc == 91 then // '['
+        return pat_match_bracket_class(c, ms.pat, p, ep)
+    end
+    return pc == c
+end
+
+function pat_match_balance(ms: *PatMatchState, s: u64, p: u64): i64
+    if p + 1 >= ms.pat_len then
+        ms.err = 1
+        return -1
+    end
+    local b: u8 = ms.pat[p]
+    local e: u8 = ms.pat[p + 1]
+    if s >= ms.src_len or ms.src[s] ~= b then
+        return -1
+    end
+    local cont: i64 = 1
+    local pos: u64 = s + 1
+    while pos < ms.src_len do
+        if not pat_consume_fuel(ms) then
+            return -1
+        end
+        if ms.src[pos] == e then
+            cont -= 1
+            if cont == 0 then
+                return (pos + 1) as i64
+            end
+        elseif ms.src[pos] == b then
+            cont += 1
+        end
+        pos += 1
+    end
+    return -1
+end
+
+function pat_match_capture(ms: *PatMatchState, s: u64, l_char: u8): i64
+    local l: u32 = (l_char - 49) as u32
+    if l >= ms.level or ms.cap_len[l] < 0 then
+        ms.err = 1
+        return -1
+    end
+    local clen: u64 = ms.cap_len[l] as u64
+    if ms.src_len - s >= clen then
+        local sp: *const u8 = ((ms.src as u64) + s) as *const u8
+        local cp: *const u8 = ((ms.src as u64) + ms.cap_init[l]) as *const u8
+        if clen == 0 or rt.rt_memcmp(sp, cp, clen) == 0 then
+            return (s + clen) as i64
+        end
+    end
+    return -1
+end
+
+function pat_max_expand(ms: *PatMatchState, s: u64, p: u64, ep: u64): i64
+    local i: u64 = 0
+    while pat_singlematch(ms, s + i, p, ep) do
+        if not pat_consume_fuel(ms) then
+            return -1
+        end
+        i += 1
+    end
+    while true do
+        if not pat_consume_fuel(ms) then
+            return -1
+        end
+        local res: i64 = pat_match(ms, s + i, ep + 1)
+        if res >= 0 or ms.err ~= 0 then
+            return res
+        end
+        if i == 0 then
+            return -1
+        end
+        i -= 1
+    end
+    return -1
+end
+
+function pat_min_expand(ms: *PatMatchState, s_in: u64, p: u64, ep: u64): i64
+    local s: u64 = s_in
+    while true do
+        if not pat_consume_fuel(ms) then
+            return -1
+        end
+        local res: i64 = pat_match(ms, s, ep + 1)
+        if res >= 0 or ms.err ~= 0 then
+            return res
+        end
+        if pat_singlematch(ms, s, p, ep) then
+            s += 1
+        else
+            return -1
+        end
+    end
+    return -1
+end
+
+function pat_start_capture(ms: *PatMatchState, s: u64, p: u64, what: i64): i64
+    local level: u32 = ms.level
+    if level >= MAX_CAPTURES then
+        ms.err = 1
+        return -1
+    end
+    ms.cap_init[level] = s
+    ms.cap_len[level] = what
+    ms.level = level + 1
+    local res: i64 = pat_match(ms, s, p)
+    if res < 0 then
+        ms.level -= 1
+    end
+    return res
+end
+
+function pat_end_capture(ms: *PatMatchState, s: u64, p: u64): i64
+    local found: i32 = -1
+    local l: i32 = (ms.level as i32) - 1
+    while l >= 0 do
+        if ms.cap_len[l as u32] == CAP_UNFINISHED then
+            found = l
+            break
+        end
+        l -= 1
+    end
+    if found < 0 then
+        ms.err = 1
+        return -1
+    end
+    local lu: u32 = found as u32
+    ms.cap_len[lu] = (s - ms.cap_init[lu]) as i64
+    local res: i64 = pat_match(ms, s, p)
+    if res < 0 then
+        ms.cap_len[lu] = CAP_UNFINISHED
+    end
+    return res
+end
+
+function pat_match(ms: *PatMatchState, s_in: u64, p_in: u64): i64
+    if ms.matchdepth == 0 then
+        ms.err = 1
+        return -1
+    end
+    ms.matchdepth -= 1
+    local s: u64 = s_in
+    local p: u64 = p_in
+    local res: i64 = -1
+    while true do
+        if not pat_consume_fuel(ms) then
+            res = -1
+            break
+        end
+        if p == ms.pat_len then
+            res = s as i64
+            break
+        end
+        local ch: u8 = ms.pat[p]
+        if ch == 40 then // '('
+            if p + 1 < ms.pat_len and ms.pat[p + 1] == 41 then
+                res = pat_start_capture(ms, s, p + 2, CAP_POSITION)
+            else
+                res = pat_start_capture(ms, s, p + 1, CAP_UNFINISHED)
+            end
+            break
+        elseif ch == 41 then // ')'
+            res = pat_end_capture(ms, s, p + 1)
+            break
+        elseif ch == 36 and p + 1 == ms.pat_len then // '$' at end
+            if s == ms.src_len then
+                res = s as i64
+            else
+                res = -1
+            end
+            break
+        elseif ch == 37 then // '%'
+            if p + 1 == ms.pat_len then
+                ms.err = 1
+                res = -1
+                break
+            end
+            local nc: u8 = ms.pat[p + 1]
+            if nc == 98 then // '%bxy'
+                local ns: i64 = pat_match_balance(ms, s, p + 2)
+                if ns < 0 then
+                    res = -1
+                    break
+                end
+                s = ns as u64
+                p += 4
+                continue
+            elseif nc == 102 then // '%f[set]'
+                p += 2
+                if p >= ms.pat_len or ms.pat[p] ~= 91 then
+                    ms.err = 1
+                    res = -1
+                    break
+                end
+                local ep_i: i64 = pat_classend(ms, p)
+                if ep_i < 0 then
+                    res = -1
+                    break
+                end
+                local ep: u64 = ep_i as u64
+                local prev_c: u8 = 0
+                if s > 0 then prev_c = ms.src[s - 1] end
+                local curr_c: u8 = 0
+                if s < ms.src_len then curr_c = ms.src[s] end
+                if pat_match_bracket_class(prev_c, ms.pat, p, ep) or (not pat_match_bracket_class(curr_c, ms.pat, p, ep)) then
+                    res = -1
+                    break
+                end
+                p = ep
+                continue
+            elseif nc >= 49 and nc <= 57 then // '%1'..'%9'
+                local ns: i64 = pat_match_capture(ms, s, nc)
+                if ns < 0 then
+                    res = -1
+                    break
+                end
+                s = ns as u64
+                p += 2
+                continue
+            end
+        end
+
+        // Default pattern item + optional quantifier
+        local ep_i: i64 = pat_classend(ms, p)
+        if ep_i < 0 then
+            res = -1
+            break
+        end
+        local ep: u64 = ep_i as u64
+        local m: bool = pat_singlematch(ms, s, p, ep)
+        local q: u8 = 0
+        if ep < ms.pat_len then
+            q = ms.pat[ep]
+        end
+        if q == 63 then // '?'
+            if m then
+                local r2: i64 = pat_match(ms, s + 1, ep + 1)
+                if r2 >= 0 or ms.err ~= 0 then
+                    res = r2
+                    break
+                end
+            end
+            p = ep + 1
+            continue
+        elseif q == 43 then // '+'
+            if m then
+                res = pat_max_expand(ms, s + 1, p, ep)
+            else
+                res = -1
+            end
+            break
+        elseif q == 42 then // '*'
+            res = pat_max_expand(ms, s, p, ep)
+            break
+        elseif q == 45 then // '-'
+            res = pat_min_expand(ms, s, p, ep)
+            break
+        else
+            if not m then
+                res = -1
+                break
+            end
+            s += 1
+            p = ep
+            continue
+        end
+    end
+    ms.matchdepth += 1
+    return res
+end
+
+export function std_pat_match_at(ms: *PatMatchState, s_pos: u64, p_pos: u64): i64
+    ms.matchdepth = MAX_MATCH_DEPTH
+    ms.level = 0
+    ms.err = 0
+    local res: i64 = pat_match(ms, s_pos, p_pos)
+    if res >= 0 then
+        for i in 0 ..< (ms.level as u64) do
+            if ms.cap_len[i] == CAP_UNFINISHED then
+                ms.err = 1
+                return -1
+            end
+        end
+    end
+    return res
+end
+
+export function std_pat_push_captures(ms: *PatMatchState, s_start: u64, s_end: u64, dst_slot: u32, only_whole_if_none: bool): i64
+    local vm: *core.VmState = ms.vm
+    local nlevels: u32 = ms.level
+    if nlevels == 0 and only_whole_if_none then
+        nlevels = 1
+    end
+    if nlevels == 0 then
+        return 0
+    end
+    if not core.vm_ensure_stack(vm, dst_slot + nlevels + 2) then
+        return set_err_rt(vm, RT_STR_ERR_STACK)
+    end
+    if ms.level == 0 then
+        local sp: *const u8 = ((ms.src as u64) + s_start) as *const u8
+        local cs: *core.KStr = core.kstr_new(vm, sp, s_end - s_start)
+        if (cs as u64) == 0 then
+            vm.err_kind = ERR_OOM
+            return -1
+        end
+        core.kval_set_str(slot_ptr(vm, dst_slot), cs)
+        if dst_slot + 1 > vm.stack_top then
+            vm.stack_top = dst_slot + 1
+        end
+        return 1
+    end
+    for i in 0 ..< (ms.level as u64) do
+        local clen: i64 = ms.cap_len[i]
+        local dslot: u32 = dst_slot + (i as u32)
+        if clen == CAP_UNFINISHED then
+            ms.err = 1
+            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+        elseif clen == CAP_POSITION then
+            core.kval_set_int(slot_ptr(vm, dslot), (ms.cap_init[i] + 1) as i64)
+        else
+            local cp: *const u8 = ((ms.src as u64) + ms.cap_init[i]) as *const u8
+            local cs: *core.KStr = core.kstr_new(vm, cp, clen as u64)
+            if (cs as u64) == 0 then
+                vm.err_kind = ERR_OOM
+                return -1
+            end
+            core.kval_set_str(slot_ptr(vm, dslot), cs)
+        end
+        if dslot + 1 > vm.stack_top then
+            vm.stack_top = dslot + 1
+        end
+    end
+    return ms.level as i64
+end
+
 function nat_string_find(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local a0: *core.KVal = slot_ptr(vm, base)
@@ -1195,27 +1699,534 @@ function nat_string_find(vm: *core.VmState, base: u32, nargs: u32): i64
     end
     if init < 0 then init = slen + 1 + init end
     if init < 1 then init = 1 end
-    if plen == 0 then
-        if init <= slen + 1 then
+    if init > slen + 1 then
+        core.kval_set_nil(slot_ptr(vm, base))
+        return 1
+    end
+    local plain: bool = false
+    if nargs >= 4 then
+        plain = core.kval_truthy(slot_ptr(vm, base + 3))
+    end
+    if plain or (not pat_has_magic(p.ptr, p.len as u64)) then
+        if plen == 0 then
+            if not core.vm_ensure_stack(vm, base + 2) then
+                return set_err_rt(vm, RT_STR_ERR_STACK)
+            end
             core.kval_set_int(slot_ptr(vm, base), init)
             core.kval_set_int(slot_ptr(vm, base + 1), init - 1)
             return 2
         end
+        local pos: i64 = init - 1
+        while pos + plen <= slen do
+            local sub: *const u8 = ((s.ptr as u64) + (pos as u64)) as *const u8
+            if rt.rt_memcmp(sub, p.ptr, plen as u64) == 0 then
+                if not core.vm_ensure_stack(vm, base + 2) then
+                    return set_err_rt(vm, RT_STR_ERR_STACK)
+                end
+                core.kval_set_int(slot_ptr(vm, base), pos + 1)
+                core.kval_set_int(slot_ptr(vm, base + 1), pos + plen)
+                return 2
+            end
+            pos += 1
+        end
         core.kval_set_nil(slot_ptr(vm, base))
         return 1
     end
-    local pos: i64 = init - 1
-    while pos + plen <= slen do
-        local sub: *const u8 = ((s.ptr as u64) + (pos as u64)) as *const u8
-        if rt.rt_memcmp(sub, p.ptr, plen as u64) == 0 then
-            core.kval_set_int(slot_ptr(vm, base), pos + 1)
-            core.kval_set_int(slot_ptr(vm, base + 1), pos + plen)
-            return 2
+
+    local ms: PatMatchState
+    ms.src = s.ptr
+    ms.src_len = s.len as u64
+    ms.pat = p.ptr
+    ms.pat_len = p.len as u64
+    ms.vm = vm
+
+    local anchor: bool = false
+    local p_start: u64 = 0
+    if plen > 0 and p.ptr[0] == 94 then // '^'
+        anchor = true
+        p_start = 1
+    end
+    local s_pos: u64 = (init - 1) as u64
+    while true do
+        local res: i64 = std_pat_match_at(&ms, s_pos, p_start)
+        if res >= 0 then
+            core.gc_push_root(vm, s as *core.GCHdr)
+            core.gc_push_root(vm, p as *core.GCHdr)
+            if not core.vm_ensure_stack(vm, base + 2 + ms.level + 2) then
+                core.gc_pop_roots(vm, 2)
+                return set_err_rt(vm, RT_STR_ERR_STACK)
+            end
+            core.kval_set_int(slot_ptr(vm, base), (s_pos + 1) as i64)
+            core.kval_set_int(slot_ptr(vm, base + 1), res)
+            local ncaps: i64 = std_pat_push_captures(&ms, s_pos, res as u64, base + 2, false)
+            core.gc_pop_roots(vm, 2)
+            if ncaps < 0 then
+                return -1
+            end
+            return 2 + ncaps
         end
-        pos += 1
+        if ms.err == 2 then
+            return -1
+        elseif ms.err == 1 then
+            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+        end
+        if anchor or s_pos >= (slen as u64) then
+            break
+        end
+        s_pos += 1
     end
     core.kval_set_nil(slot_ptr(vm, base))
     return 1
+end
+
+function nat_string_match(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    local a1: *core.KVal = slot_ptr(vm, base + 1)
+    if a0.tag ~= KVAL_STR or a1.tag ~= KVAL_STR then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local s: *core.KStr = a0.data as *core.KStr
+    local p: *core.KStr = a1.data as *core.KStr
+    local slen: i64 = s.len as i64
+    local plen: i64 = p.len as i64
+    local init: i64 = 1
+    if nargs >= 3 then
+        local a2: *core.KVal = slot_ptr(vm, base + 2)
+        if a2.tag ~= KVAL_NIL then
+            local iv, ok = core.kval_to_i64(a2)
+            if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            init = iv
+        end
+    end
+    if init < 0 then init = slen + 1 + init end
+    if init < 1 then init = 1 end
+    if init > slen + 1 then
+        core.kval_set_nil(slot_ptr(vm, base))
+        return 1
+    end
+
+    local ms: PatMatchState
+    ms.src = s.ptr
+    ms.src_len = s.len as u64
+    ms.pat = p.ptr
+    ms.pat_len = p.len as u64
+    ms.vm = vm
+
+    local anchor: bool = false
+    local p_start: u64 = 0
+    if plen > 0 and p.ptr[0] == 94 then // '^'
+        anchor = true
+        p_start = 1
+    end
+    local s_pos: u64 = (init - 1) as u64
+    while true do
+        local res: i64 = std_pat_match_at(&ms, s_pos, p_start)
+        if res >= 0 then
+            core.gc_push_root(vm, s as *core.GCHdr)
+            core.gc_push_root(vm, p as *core.GCHdr)
+            local ncaps: i64 = std_pat_push_captures(&ms, s_pos, res as u64, base, true)
+            core.gc_pop_roots(vm, 2)
+            if ncaps < 0 then
+                return -1
+            end
+            return ncaps
+        end
+        if ms.err == 2 then
+            return -1
+        elseif ms.err == 1 then
+            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+        end
+        if anchor or s_pos >= (slen as u64) then
+            break
+        end
+        s_pos += 1
+    end
+    core.kval_set_nil(slot_ptr(vm, base))
+    return 1
+end
+
+function nat_string_gmatch(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    local a1: *core.KVal = slot_ptr(vm, base + 1)
+    if a0.tag ~= KVAL_STR or a1.tag ~= KVAL_STR then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local s: *core.KStr = a0.data as *core.KStr
+    local p: *core.KStr = a1.data as *core.KStr
+    local slen: i64 = s.len as i64
+    local init: i64 = 1
+    if nargs >= 3 then
+        local a2: *core.KVal = slot_ptr(vm, base + 2)
+        if a2.tag ~= KVAL_NIL then
+            local iv, ok = core.kval_to_i64(a2)
+            if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            init = iv
+        end
+    end
+    if init < 0 then init = slen + 1 + init end
+    if init < 1 then init = 1 end
+
+    core.gc_push_root(vm, s as *core.GCHdr)
+    core.gc_push_root(vm, p as *core.GCHdr)
+    local st: *core.KTable = core.ktable_new(vm, 5, 0)
+    if (st as u64) == 0 then
+        core.gc_pop_roots(vm, 2)
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    core.gc_push_root(vm, st as *core.GCHdr)
+    local v: core.KVal
+    core.kval_set_str(&v, s)
+    if core.ktable_set_int(vm, st, 1, &v) < 0 then
+        core.gc_pop_roots(vm, 3); vm.err_kind = ERR_OOM; return -1
+    end
+    core.kval_set_str(&v, p)
+    if core.ktable_set_int(vm, st, 2, &v) < 0 then
+        core.gc_pop_roots(vm, 3); vm.err_kind = ERR_OOM; return -1
+    end
+    core.kval_set_int(&v, init - 1)
+    if core.ktable_set_int(vm, st, 3, &v) < 0 then
+        core.gc_pop_roots(vm, 3); vm.err_kind = ERR_OOM; return -1
+    end
+    core.kval_set_int(&v, -1)
+    if core.ktable_set_int(vm, st, 4, &v) < 0 then
+        core.gc_pop_roots(vm, 3); vm.err_kind = ERR_OOM; return -1
+    end
+
+    local mt: *core.KTable = core.ktable_new(vm, 0, 2)
+    if (mt as u64) == 0 then
+        core.gc_pop_roots(vm, 3)
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    core.gc_push_root(vm, mt as *core.GCHdr)
+    reg_fn(vm, mt, RT_STR_MM_CALL, NATIVE_STRING_GMATCH_ITER)
+    st.metatable = mt
+    core.gc_pop_roots(vm, 4)
+
+    core.kval_set_table(slot_ptr(vm, base), st)
+    return 1
+end
+
+function nat_string_gmatch_iter(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local st: *core.KTable = a0.data as *core.KTable
+
+    local sv: core.KVal
+    local pv: core.KVal
+    local pos_v: core.KVal
+    local last_v: core.KVal
+    core.ktable_get_int(st, 1, &sv)
+    core.ktable_get_int(st, 2, &pv)
+    core.ktable_get_int(st, 3, &pos_v)
+    core.ktable_get_int(st, 4, &last_v)
+    if sv.tag ~= KVAL_STR or pv.tag ~= KVAL_STR or pos_v.tag ~= KVAL_INT or last_v.tag ~= KVAL_INT then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local s: *core.KStr = sv.data as *core.KStr
+    local p: *core.KStr = pv.data as *core.KStr
+    local slen: i64 = s.len as i64
+    local pos: i64 = pos_v.data as i64
+    local last_end: i64 = last_v.data as i64
+
+    local ms: PatMatchState
+    ms.src = s.ptr
+    ms.src_len = s.len as u64
+    ms.pat = p.ptr
+    ms.pat_len = p.len as u64
+    ms.vm = vm
+
+    // Note: in Lua 5.5 gmatch, leading '^' is literal (not an anchor)
+    while pos <= slen do
+        local res: i64 = std_pat_match_at(&ms, pos as u64, 0)
+        if res >= 0 then
+            if res == last_end then
+                pos += 1
+                continue
+            end
+            local nv: core.KVal
+            core.kval_set_int(&nv, res)
+            core.ktable_set_int(vm, st, 3, &nv)
+            core.ktable_set_int(vm, st, 4, &nv)
+
+            core.gc_push_root(vm, s as *core.GCHdr)
+            core.gc_push_root(vm, p as *core.GCHdr)
+            local ncaps: i64 = std_pat_push_captures(&ms, pos as u64, res as u64, base, true)
+            core.gc_pop_roots(vm, 2)
+            if ncaps < 0 then
+                return -1
+            end
+            return ncaps
+        end
+        if ms.err == 2 then
+            return -1
+        elseif ms.err == 1 then
+            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+        end
+        pos += 1
+    end
+    local done_v: core.KVal
+    core.kval_set_int(&done_v, slen + 1)
+    core.ktable_set_int(vm, st, 3, &done_v)
+    return 0
+end
+
+function nat_string_gsub(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 3 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    local a1: *core.KVal = slot_ptr(vm, base + 1)
+    local a2: *core.KVal = slot_ptr(vm, base + 2)
+    if a0.tag ~= KVAL_STR or a1.tag ~= KVAL_STR then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local s: *core.KStr = a0.data as *core.KStr
+    local p: *core.KStr = a1.data as *core.KStr
+    local slen: u64 = s.len as u64
+    local plen: u64 = p.len as u64
+
+    local max_n: u64 = slen + 1
+    if nargs >= 4 then
+        local a3: *core.KVal = slot_ptr(vm, base + 3)
+        if a3.tag ~= KVAL_NIL then
+            local mv, ok = core.kval_to_i64(a3)
+            if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if mv < 0 then
+                max_n = 0
+            else
+                max_n = mv as u64
+            end
+        end
+    end
+
+    local is_tbl: bool = false
+    local repl_tbl: *core.KTable = nil
+    local repl_str: *core.KStr = nil
+    local rooted_repl: u32 = 0
+    if a2.tag == KVAL_STR then
+        repl_str = a2.data as *core.KStr
+    elseif a2.tag == KVAL_INT or a2.tag == KVAL_FLOAT then
+        repl_str = core.kval_tostring(vm, a2)
+        if (repl_str as u64) == 0 then
+            vm.err_kind = ERR_OOM
+            return -1
+        end
+        core.gc_push_root(vm, repl_str as *core.GCHdr)
+        rooted_repl = 1
+    elseif a2.tag == KVAL_TABLE then
+        repl_tbl = a2.data as *core.KTable
+        is_tbl = true
+    else
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+
+    local stack_buf: [256]u8
+    local fb: FmtBuf
+    fb.ptr = (&stack_buf[0]) as *u8
+    fb.len = 0
+    fb.cap = 256
+    fb.is_heap = 0
+
+    local ms: PatMatchState
+    ms.src = s.ptr
+    ms.src_len = slen
+    ms.pat = p.ptr
+    ms.pat_len = plen
+    ms.vm = vm
+
+    local anchor: bool = false
+    local p_start: u64 = 0
+    if plen > 0 and p.ptr[0] == 94 then // '^'
+        anchor = true
+        p_start = 1
+    end
+
+    local src_pos: u64 = 0
+    local last_match: i64 = -1
+    local count: u64 = 0
+    local num_buf: [24]u8
+
+    while count < max_n do
+        local res: i64 = std_pat_match_at(&ms, src_pos, p_start)
+        if res >= 0 and res ~= last_match then
+            count += 1
+            last_match = res
+            local m_end: u64 = res as u64
+            if not is_tbl then
+                local rptr: *const u8 = repl_str.ptr
+                local rlen: u64 = repl_str.len as u64
+                local ri: u64 = 0
+                while ri < rlen do
+                    local ch: u8 = rptr[ri]
+                    if ch ~= 37 then // '%'
+                        if not fmt_buf_push(vm, &fb, ch) then
+                            fmt_buf_free(vm, &fb)
+                            if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                            return -1
+                        end
+                    else
+                        ri += 1
+                        if ri >= rlen then
+                            fmt_buf_free(vm, &fb)
+                            if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+                        end
+                        local esc: u8 = rptr[ri]
+                        if esc == 37 then // '%%'
+                            if not fmt_buf_push(vm, &fb, 37) then
+                                fmt_buf_free(vm, &fb)
+                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                return -1
+                            end
+                        elseif esc == 48 then // '%0'
+                            local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                            if not fmt_buf_append(vm, &fb, mp, m_end - src_pos) then
+                                fmt_buf_free(vm, &fb)
+                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                return -1
+                            end
+                        elseif esc >= 49 and esc <= 57 then // '%1'..'%9'
+                            local ci: u32 = (esc - 49) as u32
+                            if ci == 0 and ms.level == 0 then
+                                local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                                if not fmt_buf_append(vm, &fb, mp, m_end - src_pos) then
+                                    fmt_buf_free(vm, &fb)
+                                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                    return -1
+                                end
+                            elseif ci >= ms.level or ms.cap_len[ci] == CAP_UNFINISHED then
+                                fmt_buf_free(vm, &fb)
+                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                return set_err_rt(vm, RT_STR_ERR_PATTERN)
+                            elseif ms.cap_len[ci] == CAP_POSITION then
+                                local nd: u64 = fmt_u64_dec(ms.cap_init[ci] + 1, (&num_buf[0]) as *u8)
+                                if not fmt_buf_append(vm, &fb, (&num_buf[0]) as *const u8, nd) then
+                                    fmt_buf_free(vm, &fb)
+                                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                    return -1
+                                end
+                            else
+                                local cp: *const u8 = ((s.ptr as u64) + ms.cap_init[ci]) as *const u8
+                                if not fmt_buf_append(vm, &fb, cp, ms.cap_len[ci] as u64) then
+                                    fmt_buf_free(vm, &fb)
+                                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                    return -1
+                                end
+                            end
+                        else
+                            fmt_buf_free(vm, &fb)
+                            if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+                        end
+                    end
+                    ri += 1
+                end
+            else
+                // Plain table lookup
+                local kv: core.KVal
+                if ms.level == 0 then
+                    local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                    local ks: *core.KStr = core.kstr_new(vm, mp, m_end - src_pos)
+                    if (ks as u64) == 0 then
+                        fmt_buf_free(vm, &fb)
+                        vm.err_kind = ERR_OOM
+                        return -1
+                    end
+                    core.kval_set_str(&kv, ks)
+                elseif ms.cap_len[0] == CAP_POSITION then
+                    core.kval_set_int(&kv, (ms.cap_init[0] + 1) as i64)
+                else
+                    local cp: *const u8 = ((s.ptr as u64) + ms.cap_init[0]) as *const u8
+                    local ks: *core.KStr = core.kstr_new(vm, cp, ms.cap_len[0] as u64)
+                    if (ks as u64) == 0 then
+                        fmt_buf_free(vm, &fb)
+                        vm.err_kind = ERR_OOM
+                        return -1
+                    end
+                    core.kval_set_str(&kv, ks)
+                end
+                local val: core.KVal
+                core.ktable_get(repl_tbl, &kv, &val)
+                if val.tag == KVAL_NIL or (val.tag == KVAL_BOOL and val.aux == 0) then
+                    local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                    if not fmt_buf_append(vm, &fb, mp, m_end - src_pos) then
+                        fmt_buf_free(vm, &fb)
+                        return -1
+                    end
+                elseif val.tag == KVAL_STR then
+                    local vs: *core.KStr = val.data as *core.KStr
+                    if not fmt_buf_append(vm, &fb, vs.ptr, vs.len as u64) then
+                        fmt_buf_free(vm, &fb)
+                        return -1
+                    end
+                elseif val.tag == KVAL_INT or val.tag == KVAL_FLOAT then
+                    local ns: *core.KStr = core.kval_tostring(vm, &val)
+                    if (ns as u64) == 0 then
+                        fmt_buf_free(vm, &fb)
+                        vm.err_kind = ERR_OOM
+                        return -1
+                    end
+                    if not fmt_buf_append(vm, &fb, ns.ptr, ns.len as u64) then
+                        fmt_buf_free(vm, &fb)
+                        return -1
+                    end
+                else
+                    fmt_buf_free(vm, &fb)
+                    return set_err_rt(vm, RT_STR_ERR_BADARG)
+                end
+            end
+            src_pos = m_end
+        else
+            if ms.err == 2 then
+                fmt_buf_free(vm, &fb)
+                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                return -1
+            elseif ms.err == 1 then
+                fmt_buf_free(vm, &fb)
+                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                return set_err_rt(vm, RT_STR_ERR_PATTERN)
+            end
+            if src_pos < slen then
+                if not fmt_buf_push(vm, &fb, s.ptr[src_pos]) then
+                    fmt_buf_free(vm, &fb)
+                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                    return -1
+                end
+                src_pos += 1
+            else
+                break
+            end
+        end
+        if anchor then
+            break
+        end
+    end
+
+    if src_pos < slen then
+        local tail: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+        if not fmt_buf_append(vm, &fb, tail, slen - src_pos) then
+            fmt_buf_free(vm, &fb)
+            if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+            return -1
+        end
+    end
+
+    local out_s: *core.KStr = core.kstr_new(vm, fb.ptr as *const u8, fb.len)
+    fmt_buf_free(vm, &fb)
+    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+    if (out_s as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    if not core.vm_ensure_stack(vm, base + 2) then
+        return set_err_rt(vm, RT_STR_ERR_STACK)
+    end
+    core.kval_set_str(slot_ptr(vm, base), out_s)
+    core.kval_set_int(slot_ptr(vm, base + 1), count as i64)
+    return 2
 end
 
 function nat_string_case(vm: *core.VmState, base: u32, nargs: u32, to_upper: bool): i64
@@ -4840,6 +5851,10 @@ export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, na
         when NATIVE_UTF8_CODES_ITER_LAX then return nat_utf8_codes_iter(vm, base, nargs, true)
         when NATIVE_UTF8_LEN            then return nat_utf8_len(vm, base, nargs)
         when NATIVE_UTF8_OFFSET         then return nat_utf8_offset(vm, base, nargs)
+        when NATIVE_STRING_MATCH        then return nat_string_match(vm, base, nargs)
+        when NATIVE_STRING_GMATCH       then return nat_string_gmatch(vm, base, nargs)
+        when NATIVE_STRING_GMATCH_ITER  then return nat_string_gmatch_iter(vm, base, nargs)
+        when NATIVE_STRING_GSUB         then return nat_string_gsub(vm, base, nargs)
         else
             if vm.host_dispatch_fn ~= 0 then
                 return call_host_native(vm, nat_id, base, nargs)

@@ -35,6 +35,7 @@ const NATIVE_TOSTRING:         u32 = 2
 const NATIVE_PCALL:            u32 = 10
 const NATIVE_TABLE_SORT:       u32 = 27
 const NATIVE_XPCALL:           u32 = 52
+const NATIVE_STRING_GSUB:      u32 = 80
 
 // ---- RT String IDs ----
 const RT_STR_N:                u32 = 35
@@ -79,6 +80,7 @@ const RT_STR_ERR_TOSTRING_RET:      u32 = 116
 const RT_STR_ERR_SORT_ORDER:        u32 = 117
 const RT_STR_CHUNK_STRING:          u32 = 121
 const RT_STR_ERR_IN_ERR_HANDLING:   u32 = 122
+const RT_STR_ERR_PATTERN:           u32 = 146
 const MAX_TM_CHAIN:                 u32 = 200
 const MAX_MSGH_DEPTH:               u32 = 32
 
@@ -145,6 +147,13 @@ const OP_FOR_LOOP_I1:  u32 = 57
 const MULTRET:       u32 = 0xFFFF
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_ONE:       u64 = 0x3FF0000000000000
+
+struct GsubBuf
+    ptr:     *u8
+    len:     u64
+    cap:     u64
+    is_heap: u32
+end
 
 region text
 
@@ -576,6 +585,11 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
             end
         elseif nat_id == NATIVE_TABLE_SORT and nargs >= 2 and slot(vm, call_slot + 2).tag ~= KVAL_NIL then
             return vm_exec_table_sort_cmp(vm, call_slot, is_pcall, pcall_slot, ret_want)
+        elseif nat_id == NATIVE_STRING_GSUB and nargs >= 3 then
+            local r_v: *core.KVal = slot(vm, call_slot + 3)
+            if r_v.tag == KVAL_CLOSURE or r_v.tag == KVAL_NATIVE or (r_v.tag == KVAL_TABLE and ((r_v.data as *core.KTable).metatable as u64) ~= 0) then
+                return vm_exec_string_gsub(vm, call_slot, nargs, is_pcall, pcall_slot, ret_want)
+            end
         end
 
         // Regular native call
@@ -1529,6 +1543,457 @@ function vm_exec_table_sort_cmp(vm: *core.VmState, call_slot: u32, is_pcall: u32
         adjust_results(vm, pcall_slot, 1, ret_want)
     else
         adjust_results(vm, call_slot, 0, ret_want)
+    end
+    return true
+end
+
+// ---- string.gsub(s, pat, repl [, max_n]) with function or metatable-table repl ----
+
+function gsub_buf_free(vm: *core.VmState, gb: *GsubBuf)
+    if gb.is_heap ~= 0 then
+        core.heap_free_raw(vm, gb.ptr)
+        gb.is_heap = 0
+    end
+end
+
+function gsub_buf_ensure(vm: *core.VmState, gb: *GsubBuf, extra: u64): bool
+    local need: u64 = gb.len + extra
+    if need <= gb.cap then
+        return true
+    end
+    local nc: u64 = gb.cap * 2
+    while nc < need do
+        nc = nc * 2
+    end
+    local nb: *u8 = core.heap_alloc_raw(vm, nc)
+    if (nb as u64) == 0 then
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return false
+    end
+    if gb.len > 0 then
+        rt.rt_memcpy(nb, gb.ptr as *const u8, gb.len)
+    end
+    if gb.is_heap ~= 0 then
+        core.heap_free_raw(vm, gb.ptr)
+    end
+    gb.ptr = nb
+    gb.cap = nc
+    gb.is_heap = 1
+    return true
+end
+
+function gsub_buf_push(vm: *core.VmState, gb: *GsubBuf, ch: u8): bool
+    if gb.len + 1 > gb.cap then
+        if not gsub_buf_ensure(vm, gb, 1) then return false end
+    end
+    gb.ptr[gb.len] = ch
+    gb.len += 1
+    return true
+end
+
+function gsub_buf_append(vm: *core.VmState, gb: *GsubBuf, src: *const u8, n: u64): bool
+    if n == 0 then return true end
+    if not gsub_buf_ensure(vm, gb, n) then return false end
+    local dst: *u8 = ((gb.ptr as u64) + gb.len) as *u8
+    if n <= 8 then
+        for i in 0 ..< n do
+            dst[i] = src[i]
+        end
+    else
+        rt.rt_memcpy(dst, src, n)
+    end
+    gb.len += n
+    return true
+end
+
+function vm_gsub_call_fn(ms: *std.PatMatchState, repl_slot: u32, m_start: u64, m_end: u64, out_val: *core.KVal, is_pcall: u32): i32
+    local vm: *core.VmState = ms.vm
+    if vm.fuel == 0 then
+        vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+        return -1
+    end
+    vm.fuel -= 1
+
+    local cb_nargs: u32 = ms.level
+    if cb_nargs == 0 then cb_nargs = 1 end
+
+    local saved_fc: u32 = vm.frame_count
+    local saved_top: u32 = vm.stack_top
+    local tm_slot: u32 = saved_top
+    if vm.frame_count > 0 then
+        local tfr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
+        local te: u32 = tfr.base + tfr.num_locals
+        if te > tm_slot then tm_slot = te end
+    end
+    if repl_slot + 2 > tm_slot then
+        tm_slot = repl_slot + 2
+    end
+
+    if not vm_ensure_stack(vm, tm_slot + 2 + cb_nargs + 8) then
+        if vm.err_kind == ERR_OOM then return -1 end
+        if is_pcall ~= 0 then return -2 end
+        if not vm_handle_error(vm) then return -1 end
+        return -3
+    end
+
+    local fn_slot: u32 = tm_slot
+    if is_pcall ~= 0 then
+        fn_slot = tm_slot + 1
+    end
+    core.kval_copy(slot(vm, fn_slot), slot(vm, repl_slot))
+    if fn_slot + 1 > vm.stack_top then
+        vm.stack_top = fn_slot + 1
+    end
+    local ncaps: i64 = std.std_pat_push_captures(ms, m_start, m_end, fn_slot + 1, true)
+    if ncaps < 0 then
+        vm.stack_top = saved_top
+        if vm.err_kind == ERR_OOM or vm.err_kind == ERR_FUEL then return -1 end
+        if is_pcall ~= 0 then return -2 end
+        if not vm_handle_error(vm) then return -1 end
+        return -3
+    end
+    vm.stack_top = fn_slot + 1 + cb_nargs
+
+    if is_pcall == 0 then
+        if not vm_do_call(vm, fn_slot, cb_nargs, 1, 0, 0) then
+            return -1
+        end
+        if vm.frame_count < saved_fc then
+            return -3
+        end
+        if vm.frame_count > saved_fc then
+            local rc: i32 = vm_run(vm, saved_fc)
+            if rc ~= 0 then
+                return -1
+            end
+            if vm.frame_count < saved_fc then
+                return -3
+            end
+        end
+        core.kval_copy(out_val, slot(vm, fn_slot))
+        vm.stack_top = saved_top
+        return 0
+    end
+
+    if not vm_do_call(vm, fn_slot, cb_nargs, 2, 1, tm_slot) then
+        return -1
+    end
+    if vm.frame_count > saved_fc then
+        local rc: i32 = vm_run(vm, saved_fc)
+        if rc ~= 0 then
+            return -1
+        end
+    end
+    local ok_v: *core.KVal = slot(vm, tm_slot)
+    if ok_v.tag == KVAL_BOOL and ok_v.aux == 0 then
+        core.kval_copy(&vm.err_val, slot(vm, tm_slot + 1))
+        vm.err_kind = ERR_RUNTIME
+        vm.stack_top = saved_top
+        return -2
+    end
+    core.kval_copy(out_val, slot(vm, tm_slot + 1))
+    vm.stack_top = saved_top
+    return 0
+end
+
+function vm_gsub_table_get(vm: *core.VmState, repl_slot: u32, key_v: *core.KVal, out_val: *core.KVal, is_pcall: u32): i32
+    local saved_fc: u32 = vm.frame_count
+    local saved_top: u32 = vm.stack_top
+    local tm_slot: u32 = saved_top
+    if vm.frame_count > 0 then
+        local tfr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
+        local te: u32 = tfr.base + tfr.num_locals
+        if te > tm_slot then tm_slot = te end
+    end
+    if repl_slot + 2 > tm_slot then
+        tm_slot = repl_slot + 2
+    end
+
+    if not vm_ensure_stack(vm, tm_slot + 10) then
+        if vm.err_kind == ERR_OOM then return -1 end
+        if is_pcall ~= 0 then return -2 end
+        if not vm_handle_error(vm) then return -1 end
+        return -3
+    end
+
+    // Root key on stack across potential metamethod calls
+    core.kval_copy(slot(vm, tm_slot + 4), key_v)
+    if tm_slot + 5 > vm.stack_top then
+        vm.stack_top = tm_slot + 5
+    end
+
+    if is_pcall == 0 then
+        local tbl_v: core.KVal
+        core.kval_copy(&tbl_v, slot(vm, repl_slot))
+        local rc: i32 = vm_get_table_tm(vm, &tbl_v, slot(vm, tm_slot + 4), tm_slot)
+        if rc < 0 then
+            return -1
+        elseif rc == 1 then
+            return -3
+        end
+        core.kval_copy(out_val, slot(vm, tm_slot))
+        vm.stack_top = saved_top
+        return 0
+    end
+
+    // is_pcall != 0: walk __index chain with pcall-aware invocation
+    local cur: core.KVal
+    core.kval_copy(&cur, slot(vm, repl_slot))
+    for depth in 0 ..< (MAX_TM_CHAIN as u64) do
+        if cur.tag == KVAL_TABLE then
+            local t: *core.KTable = cur.data as *core.KTable
+            local res: core.KVal
+            core.ktable_get(t, slot(vm, tm_slot + 4), &res)
+            if res.tag ~= KVAL_NIL then
+                core.kval_copy(out_val, &res)
+                vm.stack_top = saved_top
+                return 0
+            end
+            if (t.metatable as u64) == 0 then
+                core.kval_set_nil(out_val)
+                vm.stack_top = saved_top
+                return 0
+            end
+            local mm: core.KVal
+            if not core.ktable_get_rt(t.metatable, RT_STR_MM_INDEX, &mm) then
+                core.kval_set_nil(out_val)
+                vm.stack_top = saved_top
+                return 0
+            end
+            if mm.tag == KVAL_TABLE then
+                if vm.fuel == 0 then
+                    vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+                    return -1
+                end
+                vm.fuel -= 1
+                core.kval_copy(&cur, &mm)
+            elseif mm.tag == KVAL_CLOSURE or mm.tag == KVAL_NATIVE then
+                core.kval_copy(slot(vm, tm_slot + 1), &mm)
+                core.kval_copy(slot(vm, tm_slot + 2), &cur)
+                core.kval_copy(slot(vm, tm_slot + 3), slot(vm, tm_slot + 4))
+                vm.stack_top = tm_slot + 5
+                if not vm_do_call(vm, tm_slot + 1, 2, 2, 1, tm_slot) then
+                    return -1
+                end
+                if vm.frame_count > saved_fc then
+                    local rc: i32 = vm_run(vm, saved_fc)
+                    if rc ~= 0 then
+                        return -1
+                    end
+                end
+                local ok_v: *core.KVal = slot(vm, tm_slot)
+                if ok_v.tag == KVAL_BOOL and ok_v.aux == 0 then
+                    core.kval_copy(&vm.err_val, slot(vm, tm_slot + 1))
+                    vm.err_kind = ERR_RUNTIME
+                    vm.stack_top = saved_top
+                    return -2
+                end
+                core.kval_copy(out_val, slot(vm, tm_slot + 1))
+                vm.stack_top = saved_top
+                return 0
+            else
+                core.kval_copy(&cur, &mm)
+            end
+        else
+            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_INDEX)
+            vm.stack_top = saved_top
+            return -2
+        end
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_TM_CHAIN)
+    vm.stack_top = saved_top
+    return -2
+end
+
+function vm_exec_string_gsub(vm: *core.VmState, call_slot: u32, nargs: u32, is_pcall: u32, pcall_slot: u32, ret_want: u32): bool
+    local s_v: *core.KVal = slot(vm, call_slot + 1)
+    local p_v: *core.KVal = slot(vm, call_slot + 2)
+    local r_v: *core.KVal = slot(vm, call_slot + 3)
+    if s_v.tag ~= KVAL_STR or p_v.tag ~= KVAL_STR then
+        return vm_sort_raise_rt(vm, RT_STR_ERR_BADARG, is_pcall, pcall_slot, ret_want)
+    end
+    local s: *core.KStr = s_v.data as *core.KStr
+    local p: *core.KStr = p_v.data as *core.KStr
+    local slen: u64 = s.len as u64
+    local plen: u64 = p.len as u64
+
+    local max_n: u64 = slen + 1
+    if nargs >= 4 then
+        local a3: *core.KVal = slot(vm, call_slot + 4)
+        if a3.tag ~= KVAL_NIL then
+            local mv, ok = core.kval_to_i64(a3)
+            if not ok then
+                return vm_sort_raise_rt(vm, RT_STR_ERR_BADARG, is_pcall, pcall_slot, ret_want)
+            end
+            if mv < 0 then
+                max_n = 0
+            else
+                max_n = mv as u64
+            end
+        end
+    end
+
+    local is_tbl: bool = (r_v.tag == KVAL_TABLE)
+    local repl_slot: u32 = call_slot + 3
+    local min_tm_slot: u32 = call_slot + 1 + nargs
+    if min_tm_slot > vm.stack_top then
+        vm.stack_top = min_tm_slot
+    end
+
+    local stack_buf: [256]u8
+    local gb: GsubBuf
+    gb.ptr = (&stack_buf[0]) as *u8
+    gb.len = 0
+    gb.cap = 256
+    gb.is_heap = 0
+
+    local ms: std.PatMatchState
+    ms.src = s.ptr
+    ms.src_len = slen
+    ms.pat = p.ptr
+    ms.pat_len = plen
+    ms.vm = vm
+
+    local anchor: bool = false
+    local p_start: u64 = 0
+    if plen > 0 and p.ptr[0] == 94 then // '^'
+        anchor = true
+        p_start = 1
+    end
+
+    local src_pos: u64 = 0
+    local last_match: i64 = -1
+    local count: u64 = 0
+
+    while count < max_n do
+        local res: i64 = std.std_pat_match_at(&ms, src_pos, p_start)
+        if res >= 0 and res ~= last_match then
+            count += 1
+            last_match = res
+            local m_end: u64 = res as u64
+            local out_v: core.KVal
+            local rc: i32 = 0
+            if not is_tbl then
+                rc = vm_gsub_call_fn(&ms, repl_slot, src_pos, m_end, &out_v, is_pcall)
+            else
+                local kv: core.KVal
+                if ms.level == 0 then
+                    local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                    local ks: *core.KStr = core.kstr_new(vm, mp, m_end - src_pos)
+                    if (ks as u64) == 0 then
+                        gsub_buf_free(vm, &gb)
+                        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                        return false
+                    end
+                    core.kval_set_str(&kv, ks)
+                elseif ms.cap_len[0] == -2 then // CAP_POSITION
+                    core.kval_set_int(&kv, (ms.cap_init[0] + 1) as i64)
+                else
+                    local cp: *const u8 = ((s.ptr as u64) + ms.cap_init[0]) as *const u8
+                    local ks: *core.KStr = core.kstr_new(vm, cp, ms.cap_len[0] as u64)
+                    if (ks as u64) == 0 then
+                        gsub_buf_free(vm, &gb)
+                        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                        return false
+                    end
+                    core.kval_set_str(&kv, ks)
+                end
+                rc = vm_gsub_table_get(vm, repl_slot, &kv, &out_v, is_pcall)
+            end
+            if rc < 0 then
+                gsub_buf_free(vm, &gb)
+                return vm_sort_finish_err(vm, rc, is_pcall, pcall_slot, ret_want)
+            end
+
+            if out_v.tag == KVAL_NIL or (out_v.tag == KVAL_BOOL and out_v.aux == 0) then
+                local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                if not gsub_buf_append(vm, &gb, mp, m_end - src_pos) then
+                    gsub_buf_free(vm, &gb)
+                    return false
+                end
+            elseif out_v.tag == KVAL_STR then
+                local vs: *core.KStr = out_v.data as *core.KStr
+                if not gsub_buf_append(vm, &gb, vs.ptr, vs.len as u64) then
+                    gsub_buf_free(vm, &gb)
+                    return false
+                end
+            elseif out_v.tag == KVAL_INT or out_v.tag == KVAL_FLOAT then
+                local ns: *core.KStr = core.kval_tostring(vm, &out_v)
+                if (ns as u64) == 0 then
+                    gsub_buf_free(vm, &gb)
+                    vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                    return false
+                end
+                if not gsub_buf_append(vm, &gb, ns.ptr, ns.len as u64) then
+                    gsub_buf_free(vm, &gb)
+                    return false
+                end
+            else
+                gsub_buf_free(vm, &gb)
+                return vm_sort_raise_rt(vm, RT_STR_ERR_BADARG, is_pcall, pcall_slot, ret_want)
+            end
+            src_pos = m_end
+        else
+            if ms.err == 2 then
+                gsub_buf_free(vm, &gb)
+                return false
+            elseif ms.err == 1 then
+                gsub_buf_free(vm, &gb)
+                return vm_sort_raise_rt(vm, RT_STR_ERR_PATTERN, is_pcall, pcall_slot, ret_want)
+            end
+            if src_pos < slen then
+                if not gsub_buf_push(vm, &gb, s.ptr[src_pos]) then
+                    gsub_buf_free(vm, &gb)
+                    return false
+                end
+                src_pos += 1
+            else
+                break
+            end
+        end
+        if anchor then
+            break
+        end
+    end
+
+    if src_pos < slen then
+        local tail: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+        if not gsub_buf_append(vm, &gb, tail, slen - src_pos) then
+            gsub_buf_free(vm, &gb)
+            return false
+        end
+    end
+
+    local out_s: *core.KStr = core.kstr_new(vm, gb.ptr as *const u8, gb.len)
+    gsub_buf_free(vm, &gb)
+    if (out_s as u64) == 0 then
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return false
+    end
+
+    if is_pcall ~= 0 then
+        core.gc_push_root(vm, out_s as *core.GCHdr)
+        if not vm_ensure_stack(vm, pcall_slot + 3) then
+            core.gc_pop_roots(vm, 1)
+            if vm.err_kind == ERR_OOM then return false end
+            return vm_finish_pcall_err(vm, is_pcall, pcall_slot, ret_want)
+        end
+        core.gc_pop_roots(vm, 1)
+        core.kval_set_bool(slot(vm, pcall_slot), 1)
+        core.kval_set_str(slot(vm, pcall_slot + 1), out_s)
+        core.kval_set_int(slot(vm, pcall_slot + 2), count as i64)
+        adjust_results(vm, pcall_slot, 3, ret_want)
+    else
+        core.gc_push_root(vm, out_s as *core.GCHdr)
+        if not vm_ensure_stack(vm, call_slot + 2) then
+            core.gc_pop_roots(vm, 1)
+            if vm.err_kind == ERR_OOM then return false end
+            return vm_handle_error(vm)
+        end
+        core.gc_pop_roots(vm, 1)
+        core.kval_set_str(slot(vm, call_slot), out_s)
+        core.kval_set_int(slot(vm, call_slot + 1), count as i64)
+        adjust_results(vm, call_slot, 2, ret_want)
     end
     return true
 end

@@ -72,6 +72,7 @@ NATIVE_TOSTRING   = 2
 NATIVE_PCALL      = 10
 NATIVE_XPCALL     = 52
 NATIVE_TABLE_SORT = 27
+NATIVE_STRING_GSUB = 80
 
 contract vm_run_fast
     inputs    abi.arg0, abi.arg1
@@ -1352,6 +1353,9 @@ vm_run_fast:
                     if a2 >=u 2 then
                         goto .slow
                     end
+                end
+                if t0 == NATIVE_STRING_GSUB then
+                    goto .slow
                 end
                 if s_fuel == 0 then
                     goto .fuel_zero
