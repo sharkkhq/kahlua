@@ -113,6 +113,8 @@ const NATIVE_CORO_STATUS:        u32 = 86
 const NATIVE_CORO_WRAP:          u32 = 87
 const NATIVE_CORO_ISYIELDABLE:   u32 = 88
 const NATIVE_CORO_RUNNING:       u32 = 89
+const NATIVE_REQUIRE:            u32 = 90
+const NATIVE_PRELOAD_SEARCHER:   u32 = 91
 
 // ---- RT String IDs ----
 const RT_STR_NIL:        u32 = 0
@@ -230,6 +232,15 @@ const RT_STR_THREAD:         u32 = 159
 const RT_STR_SUSPENDED:      u32 = 160
 const RT_STR_NORMAL:         u32 = 161
 const RT_STR_DEAD:           u32 = 162
+const RT_STR_REQUIRE:        u32 = 171
+const RT_STR_PACKAGE:        u32 = 172
+const RT_STR_LOADED:         u32 = 173
+const RT_STR_PRELOAD:        u32 = 174
+const RT_STR_SEARCHERS:      u32 = 175
+const RT_STR_PKG_PATH:       u32 = 176
+const RT_STR_PKG_CONFIG:     u32 = 177
+const RT_STR_PKG_DEF_PATH:   u32 = 178
+const RT_STR_PKG_DEF_CONFIG: u32 = 179
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_POS_INF:   u64 = 0x7FF0000000000000
@@ -448,6 +459,38 @@ function reg_fn(vm: *core.VmState, tbl: *core.KTable, str_id: u32, nat_id: u32)
     core.gc_pop_roots(vm, 1)
 end
 
+function reg_tbl(vm: *core.VmState, dst: *core.KTable, str_id: u32, val_tbl: *core.KTable)
+    if (val_tbl as u64) == 0 then
+        return
+    end
+    local name: *core.KStr = core.kstr_new_rt(vm, str_id)
+    if (name as u64) == 0 then
+        return
+    end
+    core.gc_push_root(vm, (name) as *core.GCHdr)
+    local v: core.KVal
+    core.kval_set_table(&v, val_tbl)
+    core.ktable_set_str(vm, dst, name, &v)
+    core.gc_pop_roots(vm, 1)
+end
+
+function reg_rt_str(vm: *core.VmState, dst: *core.KTable, key_id: u32, val_id: u32)
+    local vs: *core.KStr = core.kstr_new_rt(vm, val_id)
+    if (vs as u64) == 0 then
+        return
+    end
+    core.gc_push_root(vm, (vs) as *core.GCHdr)
+    local ks: *core.KStr = core.kstr_new_rt(vm, key_id)
+    if (ks as u64) ~= 0 then
+        core.gc_push_root(vm, (ks) as *core.GCHdr)
+        local v: core.KVal
+        core.kval_set_str(&v, vs)
+        core.ktable_set_str(vm, dst, ks, &v)
+        core.gc_pop_roots(vm, 1)
+    end
+    core.gc_pop_roots(vm, 1)
+end
+
 export function kahlua_open_stdlib(vm: *core.VmState)
     local env: *core.KTable = vm.env
     // _ENV._ENV = _ENV and _ENV._G = _ENV (Lua 5.5 standard)
@@ -489,6 +532,7 @@ export function kahlua_open_stdlib(vm: *core.VmState)
     reg_fn(vm, env, RT_STR_GETMETATABLE, NATIVE_GETMETATABLE)
     reg_fn(vm, env, RT_STR_LOAD,           NATIVE_LOAD)
     reg_fn(vm, env, RT_STR_COLLECTGARBAGE, NATIVE_COLLECTGARBAGE)
+    reg_fn(vm, env, RT_STR_REQUIRE,        NATIVE_REQUIRE)
 
     // table library
     local t_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
@@ -687,6 +731,50 @@ export function kahlua_open_stdlib(vm: *core.VmState)
             core.kval_set_table(&cv, c_tbl)
             core.ktable_set_str(vm, env, ck, &cv)
         end
+        core.gc_pop_roots(vm, 1)
+    end
+
+    // package library (Lua 5.5 module loader: sandbox-safe, zero OS deps)
+    local pkg_tbl: *core.KTable = core.ktable_new(vm, 0, 8)
+    if (pkg_tbl as u64) ~= 0 then
+        core.gc_push_root(vm, (pkg_tbl) as *core.GCHdr)
+        core.vm_set_pkg_tbl(vm, pkg_tbl)
+
+        local loaded_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
+        if (loaded_tbl as u64) ~= 0 then
+            core.gc_push_root(vm, (loaded_tbl) as *core.GCHdr)
+            reg_tbl(vm, loaded_tbl, RT_STR_G,         env)
+            reg_tbl(vm, loaded_tbl, RT_STR_STRING,    s_tbl)
+            reg_tbl(vm, loaded_tbl, RT_STR_TABLE,     t_tbl)
+            reg_tbl(vm, loaded_tbl, RT_STR_MATH,      m_tbl)
+            reg_tbl(vm, loaded_tbl, RT_STR_UTF8,      u_tbl)
+            reg_tbl(vm, loaded_tbl, RT_STR_COROUTINE, c_tbl)
+            reg_tbl(vm, loaded_tbl, RT_STR_DEBUG,     d_tbl)
+            reg_tbl(vm, loaded_tbl, RT_STR_PACKAGE,   pkg_tbl)
+            reg_tbl(vm, pkg_tbl,    RT_STR_LOADED,    loaded_tbl)
+            core.gc_pop_roots(vm, 1)
+        end
+
+        local preload_tbl: *core.KTable = core.ktable_new(vm, 0, 8)
+        if (preload_tbl as u64) ~= 0 then
+            core.gc_push_root(vm, (preload_tbl) as *core.GCHdr)
+            reg_tbl(vm, pkg_tbl, RT_STR_PRELOAD, preload_tbl)
+            core.gc_pop_roots(vm, 1)
+        end
+
+        local searchers_tbl: *core.KTable = core.ktable_new(vm, 4, 0)
+        if (searchers_tbl as u64) ~= 0 then
+            core.gc_push_root(vm, (searchers_tbl) as *core.GCHdr)
+            local s1v: core.KVal
+            core.kval_set_native(&s1v, NATIVE_PRELOAD_SEARCHER)
+            core.ktable_set_int(vm, searchers_tbl, 1, &s1v)
+            reg_tbl(vm, pkg_tbl, RT_STR_SEARCHERS, searchers_tbl)
+            core.gc_pop_roots(vm, 1)
+        end
+
+        reg_rt_str(vm, pkg_tbl, RT_STR_PKG_PATH,   RT_STR_PKG_DEF_PATH)
+        reg_rt_str(vm, pkg_tbl, RT_STR_PKG_CONFIG, RT_STR_PKG_DEF_CONFIG)
+        reg_tbl(vm, env, RT_STR_PACKAGE, pkg_tbl)
         core.gc_pop_roots(vm, 1)
     end
 end
@@ -6036,6 +6124,125 @@ function nat_coro_running(vm: *core.VmState, base: u32, nargs: u32): i64
     return 2
 end
 
+function nat_preload_searcher(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local arg0: *core.KVal = slot_ptr(vm, base)
+    local mod_s: *core.KStr = nil
+    if arg0.tag == KVAL_STR then
+        mod_s = arg0.data as *core.KStr
+    elseif arg0.tag == KVAL_INT or arg0.tag == KVAL_FLOAT then
+        mod_s = core.kval_tostring(vm, arg0)
+        if (mod_s as u64) == 0 then
+            vm.err_kind = ERR_OOM
+            return -1
+        end
+        core.kval_set_str(slot_ptr(vm, base), mod_s)
+    else
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+
+    local pkg_tbl: *core.KTable = core.vm_get_pkg_tbl(vm)
+    if (pkg_tbl as u64) ~= 0 then
+        local pv: core.KVal
+        if core.ktable_get_rt(pkg_tbl, RT_STR_PRELOAD, &pv) and pv.tag == KVAL_TABLE then
+            local preload_tbl: *core.KTable = pv.data as *core.KTable
+            local mk: core.KVal
+            core.kval_set_str(&mk, mod_s)
+            local loader: core.KVal
+            core.ktable_get(preload_tbl, &mk, &loader)
+            if loader.tag ~= KVAL_NIL then
+                local lr: u32 = core.gc_push_val_root(vm, &loader)
+                local pl_bytes: [9]u8
+                pl_bytes[0] = 58  // ':'
+                pl_bytes[1] = 112 // 'p'
+                pl_bytes[2] = 114 // 'r'
+                pl_bytes[3] = 101 // 'e'
+                pl_bytes[4] = 108 // 'l'
+                pl_bytes[5] = 111 // 'o'
+                pl_bytes[6] = 97  // 'a'
+                pl_bytes[7] = 100 // 'd'
+                pl_bytes[8] = 58  // ':'
+                local pl_s: *core.KStr = core.kstr_new(vm, (&pl_bytes[0]) as *const u8, 9)
+                if lr ~= 0 then
+                    core.gc_pop_roots(vm, lr)
+                end
+                if (pl_s as u64) == 0 then
+                    vm.err_kind = ERR_OOM
+                    return -1
+                end
+                core.kval_copy(slot_ptr(vm, base), &loader)
+                core.kval_set_str(slot_ptr(vm, base + 1), pl_s)
+                return 2
+            end
+        end
+    end
+
+    local stack_buf: [256]u8
+    local fb: FmtBuf
+    fb.ptr = (&stack_buf[0]) as *u8
+    fb.len = 0
+    fb.cap = 256
+    fb.is_heap = 0
+
+    local pfx: [28]u8
+    pfx[0]  = 10  // '\n'
+    pfx[1]  = 9   // '\t'
+    pfx[2]  = 110 // 'n'
+    pfx[3]  = 111 // 'o'
+    pfx[4]  = 32  // ' '
+    pfx[5]  = 102 // 'f'
+    pfx[6]  = 105 // 'i'
+    pfx[7]  = 101 // 'e'
+    pfx[8]  = 108 // 'l'
+    pfx[9]  = 100 // 'd'
+    pfx[10] = 32  // ' '
+    pfx[11] = 112 // 'p'
+    pfx[12] = 97  // 'a'
+    pfx[13] = 99  // 'c'
+    pfx[14] = 107 // 'k'
+    pfx[15] = 97  // 'a'
+    pfx[16] = 103 // 'g'
+    pfx[17] = 101 // 'e'
+    pfx[18] = 46  // '.'
+    pfx[19] = 112 // 'p'
+    pfx[20] = 114 // 'r'
+    pfx[21] = 101 // 'e'
+    pfx[22] = 108 // 'l'
+    pfx[23] = 111 // 'o'
+    pfx[24] = 97  // 'a'
+    pfx[25] = 100 // 'd'
+    pfx[26] = 91  // '['
+    pfx[27] = 39  // '\''
+
+    local sfx: [2]u8
+    sfx[0] = 39 // '\''
+    sfx[1] = 93 // ']'
+
+    if not fmt_buf_append(vm, &fb, (&pfx[0]) as *const u8, 28) then
+        fmt_buf_free(vm, &fb)
+        return -1
+    end
+    if not fmt_buf_append(vm, &fb, mod_s.ptr, mod_s.len as u64) then
+        fmt_buf_free(vm, &fb)
+        return -1
+    end
+    if not fmt_buf_append(vm, &fb, (&sfx[0]) as *const u8, 2) then
+        fmt_buf_free(vm, &fb)
+        return -1
+    end
+
+    local msg_s: *core.KStr = core.kstr_new(vm, fb.ptr as *const u8, fb.len)
+    fmt_buf_free(vm, &fb)
+    if (msg_s as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    core.kval_set_str(slot_ptr(vm, base), msg_s)
+    return 1
+end
+
 // ---- Central Native Dispatcher ----
 
 export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32): i64
@@ -6121,6 +6328,7 @@ export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, na
         when NATIVE_CORO_STATUS         then return nat_coro_status(vm, base, nargs)
         when NATIVE_CORO_ISYIELDABLE    then return nat_coro_isyieldable(vm, base, nargs)
         when NATIVE_CORO_RUNNING        then return nat_coro_running(vm, base, nargs)
+        when NATIVE_PRELOAD_SEARCHER    then return nat_preload_searcher(vm, base, nargs)
         else
             if vm.host_dispatch_fn ~= 0 then
                 return call_host_native(vm, nat_id, base, nargs)

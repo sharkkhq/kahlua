@@ -101,6 +101,8 @@ NATIVE_CORO_STATUS = 86
 NATIVE_CORO_WRAP = 87
 NATIVE_CORO_ISYIELDABLE = 88
 NATIVE_CORO_RUNNING = 89
+NATIVE_REQUIRE = 90
+NATIVE_PRELOAD_SEARCHER = 91
 RT_STR_NIL = 0
 RT_STR_BOOLEAN = 3
 RT_STR_NUMBER = 4
@@ -216,6 +218,15 @@ RT_STR_THREAD = 159
 RT_STR_SUSPENDED = 160
 RT_STR_NORMAL = 161
 RT_STR_DEAD = 162
+RT_STR_REQUIRE = 171
+RT_STR_PACKAGE = 172
+RT_STR_LOADED = 173
+RT_STR_PRELOAD = 174
+RT_STR_SEARCHERS = 175
+RT_STR_PKG_PATH = 176
+RT_STR_PKG_CONFIG = 177
+RT_STR_PKG_DEF_PATH = 178
+RT_STR_PKG_DEF_CONFIG = 179
 F64_SIGN_MASK = 9223372036854775808
 F64_POS_INF = 9218868437227405312
 F64_NEG_INF = 18442240474082181120
@@ -440,6 +451,18 @@ contract push_val_root
     stack_net 0
 end
 contract reg_fn
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract reg_tbl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract reg_rt_str
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -1278,6 +1301,12 @@ contract nat_coro_running
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
+contract nat_preload_searcher
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
 // hydro: function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32): i64
 contract kahlua_call_native
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -1469,13 +1498,147 @@ reg_fn:
     end
 
 align 4
+reg_tbl:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u8[16]), align 16
+            r_s0 := a0
+            r_s3 := a1
+            r_s4 := a2
+            r_s2 := a3
+            t0 := r_s2
+            t1 = 0
+            if t0 == t1 then
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s4
+            a1 := t0
+            invoke core.kstr_new_rt
+            t0 := r0
+            r_s1 := t0
+            t0 := r_s1
+            t1 = 0
+            if t0 == t1 then
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            invoke core.gc_push_root
+            addr_stack @t0, frame.l5
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke core.kval_set_table
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            t0 := r_s1
+            a2 := t0
+            addr_stack @t0, frame.l5
+            a3 := t0
+            invoke core.ktable_set_str
+            t0 := r0
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+        .ret:
+        end
+        ret
+    end
+
+align 4
+reg_rt_str:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u8[16]), align 16
+            r_s0 := a0
+            r_s3 := a1
+            r_s4 := a2
+            mem64[stack + frame.l3] = a3
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l3]
+            a1 := t0
+            invoke core.kstr_new_rt
+            t0 := r0
+            r_s1 := t0
+            t0 := r_s1
+            t1 = 0
+            if t0 == t1 then
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            invoke core.gc_push_root
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s4
+            a1 := t0
+            invoke core.kstr_new_rt
+            t0 := r0
+            r_s2 := t0
+            t0 := r_s2
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke core.gc_push_root
+            addr_stack @t0, frame.l6
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            invoke core.kval_set_str
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            addr_stack @t0, frame.l6
+            a3 := t0
+            invoke core.ktable_set_str
+            t0 := r0
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+        .ret:
+        end
+        ret
+    end
+
+align 4
 kahlua_open_stdlib:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u8[16], l4: u64, l5: u8[16], l7: u64, l8: u8[16], l10: u64, l11: u8[16], l12: u64, l13: u64, l14: u8[16], l16: u8[16], l17: u64, l18: u64, l19: u8[16], l20: u64, l21: u8[16], l22: u64, l23: u64, l24: u8[16], l25: u64, l26: u8[16], l27: u64, l28: u64, l29: u8[16], l30: u64, l31: u64, l32: u8[16], e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u8[16], l4: u64, l5: u8[16], l7: u64, l8: u8[16], l10: u64, l11: u8[16], l12: u64, l13: u64, l14: u8[16], l16: u8[16], l17: u64, l18: u64, l19: u8[16], l20: u64, l21: u8[16], l22: u64, l23: u64, l24: u8[16], l25: u64, l26: u8[16], l27: u64, l28: u64, l29: u8[16], l30: u64, l31: u64, l32: u8[16], l33: u64, l34: u64, l35: u64, l36: u64, l37: u8[16], e0: u64), align 16
             r_s0 := a0
             t0 := r_s0
             t0 += 80
@@ -1731,6 +1894,15 @@ kahlua_open_stdlib:
             t0 = 149
             a2 := t0
             t0 = 82
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = 171
+            a2 := t0
+            t0 = 90
             a3 := t0
             invoke reg_fn
             t0 := r_s0
@@ -2908,6 +3080,244 @@ kahlua_open_stdlib:
             invoke core.ktable_set_str
             t0 := r0
             end
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 0
+            a1 := t0
+            t0 = 8
+            a2 := t0
+            invoke core.ktable_new
+            t0 := r0
+            mem64[stack + frame.l33] = t0
+            t0 = mem64[stack + frame.l33]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            invoke core.gc_push_root
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            invoke core.vm_set_pkg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = 0
+            a1 := t0
+            t0 = 16
+            a2 := t0
+            invoke core.ktable_new
+            t0 := r0
+            mem64[stack + frame.l34] = t0
+            t0 = mem64[stack + frame.l34]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            invoke core.gc_push_root
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 87
+            a2 := t0
+            t0 := r_s1
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 5
+            a2 := t0
+            t0 := r_s3
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 6
+            a2 := t0
+            t0 := r_s4
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 29
+            a2 := t0
+            t0 := r_s2
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 127
+            a2 := t0
+            t0 = mem64[stack + frame.l20]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 152
+            a2 := t0
+            t0 = mem64[stack + frame.l30]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 119
+            a2 := t0
+            t0 = mem64[stack + frame.l27]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l34]
+            a1 := t0
+            t0 = 172
+            a2 := t0
+            t0 = mem64[stack + frame.l33]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            t0 = 173
+            a2 := t0
+            t0 = mem64[stack + frame.l34]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 0
+            a1 := t0
+            t0 = 8
+            a2 := t0
+            invoke core.ktable_new
+            t0 := r0
+            mem64[stack + frame.l35] = t0
+            t0 = mem64[stack + frame.l35]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l35]
+            a1 := t0
+            invoke core.gc_push_root
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            t0 = 174
+            a2 := t0
+            t0 = mem64[stack + frame.l35]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 4
+            a1 := t0
+            t0 = 0
+            a2 := t0
+            invoke core.ktable_new
+            t0 := r0
+            mem64[stack + frame.l36] = t0
+            t0 = mem64[stack + frame.l36]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l36]
+            a1 := t0
+            invoke core.gc_push_root
+            addr_stack @t0, frame.l37
+            a0 := t0
+            t0 = 91
+            a1 := t0
+            invoke core.kval_set_native
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l36]
+            a1 := t0
+            t0 = 1
+            a2 := t0
+            addr_stack @t0, frame.l37
+            a3 := t0
+            invoke core.ktable_set_int
+            t0 := r0
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            t0 = 175
+            a2 := t0
+            t0 = mem64[stack + frame.l36]
+            a3 := t0
+            invoke reg_tbl
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            t0 = 176
+            a2 := t0
+            t0 = 178
+            a3 := t0
+            invoke reg_rt_str
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l33]
+            a1 := t0
+            t0 = 177
+            a2 := t0
+            t0 = 179
+            a3 := t0
+            invoke reg_rt_str
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = 172
+            a2 := t0
+            t0 = mem64[stack + frame.l33]
+            a3 := t0
+            invoke reg_tbl
             t0 := r_s0
             a0 := t0
             t0 = 1
@@ -38812,6 +39222,746 @@ nat_coro_running:
     end
 
 align 4
+nat_preload_searcher:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u8[16], l7: u64, l8: u8[16], l9: u8[16], l10: u64, l11: u8[16], l12: u64, l13: u8[256], l14: u8[32], l15: u8[32], l16: u64, l17: u64, e0: u64, e1: u64), align 16
+            r_s0 := a0
+            r_s2 := a1
+            mem64[stack + frame.l2] = a2
+            t0 = mem64[stack + frame.l2]
+            t1 = 1
+            if t0 <u t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = 53
+            a1 := t0
+            invoke set_err_rt
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke slot_ptr
+            t0 := r0
+            r_s3 := t0
+            t0 = 0
+            r_s1 := t0
+            t0 := r_s3
+            t0 = mem32[t0]
+            t1 = 4
+            if t0 == t1 then
+            t0 := r_s3
+            t0 += 8
+            t0 = mem64[t0]
+            r_s1 := t0
+            else
+            t0 := r_s3
+            t0 = mem32[t0]
+            t1 = 2
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+                goto .L567
+            end
+            t0 := r_s3
+            t0 = mem32[t0]
+            t1 = 3
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L567:
+            if t0 ~= 0 then
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            invoke core.kval_tostring
+            t0 := r0
+            r_s1 := t0
+            t0 := r_s1
+            t1 = 0
+            if t0 == t1 then
+            t0 := r_s0
+            t0 += 52
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke slot_ptr
+            t0 := r0
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            a1 := t0
+            a0 = mem64[stack + frame.e0]
+            invoke core.kval_set_str
+            else
+            t0 := r_s0
+            a0 := t0
+            t0 = 53
+            a1 := t0
+            invoke set_err_rt
+            goto .ret
+            end
+            end
+            t0 := r_s0
+            a0 := t0
+            invoke core.vm_get_pkg_tbl
+            t0 := r0
+            r_s4 := t0
+            t0 := r_s4
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s4
+            a0 := t0
+            t0 = 174
+            a1 := t0
+            addr_stack @t0, frame.l6
+            a2 := t0
+            invoke core.ktable_get_rt
+            t0 := r0
+            if t0 == 0 then
+                goto .L568
+            end
+            addr_stack @t0, frame.l6
+            t0 = mem32[t0]
+            t1 = 5
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L568:
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l6
+            t0 += 8
+            t0 = mem64[t0]
+            mem64[stack + frame.l7] = t0
+            addr_stack @t0, frame.l8
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            invoke core.kval_set_str
+            t0 = mem64[stack + frame.l7]
+            a0 := t0
+            addr_stack @t0, frame.l8
+            a1 := t0
+            addr_stack @t0, frame.l9
+            a2 := t0
+            invoke core.ktable_get
+            addr_stack @t0, frame.l9
+            t0 = mem32[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l9
+            a1 := t0
+            invoke core.gc_push_val_root
+            t0 := r0
+            mem64[stack + frame.l10] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 58
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 112
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 114
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 101
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 108
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 111
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 97
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 100
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 58
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l11
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            t0 = 9
+            a2 := t0
+            invoke core.kstr_new
+            t0 := r0
+            mem64[stack + frame.l12] = t0
+            t0 = mem64[stack + frame.l10]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l10]
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 = mem64[stack + frame.l12]
+            t1 = 0
+            if t0 == t1 then
+            t0 := r_s0
+            t0 += 52
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke slot_ptr
+            t0 := r0
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l9
+            a1 := t0
+            a0 = mem64[stack + frame.e0]
+            invoke core.kval_copy
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            t0 += 1
+            t0:32 := t0:32
+            a1 := t0
+            invoke slot_ptr
+            t0 := r0
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l12]
+            a1 := t0
+            a0 = mem64[stack + frame.e0]
+            invoke core.kval_set_str
+            t0 = 2
+            r0 := t0
+            goto .ret
+            end
+            end
+            end
+            addr_stack @t0, frame.l14
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l13
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            addr_stack @t0, frame.l14
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            addr_stack @t0, frame.l14
+            t0 += 16
+            mem64[stack + frame.e0] = t0
+            t0 = 256
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            addr_stack @t0, frame.l14
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 110
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 111
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 32
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 102
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 105
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 101
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 108
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 100
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 32
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 11
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 112
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 12
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 97
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 13
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 99
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 14
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 107
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 15
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 97
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 16
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 103
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 17
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 101
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 18
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 46
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 19
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 112
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 20
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 114
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 21
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 101
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 22
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 108
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 23
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 111
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 24
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 97
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 25
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 100
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 26
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 91
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 27
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 39
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l16
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 39
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l16
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 93
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a2 := t0
+            t0 = 28
+            a3 := t0
+            invoke fmt_buf_append
+            t0 := r0
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            invoke fmt_buf_free
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            t0 := r_s1
+            t0 += 24
+            t0 = mem64[t0]
+            a2 := t0
+            t0 := r_s1
+            t0 += 16
+            t0 = mem32[t0]
+            a3 := t0
+            invoke fmt_buf_append
+            t0 := r0
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            invoke fmt_buf_free
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            addr_stack @t0, frame.l16
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a2 := t0
+            t0 = 2
+            a3 := t0
+            invoke fmt_buf_append
+            t0 := r0
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            invoke fmt_buf_free
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            t0 = mem64[t0]
+            a1 := t0
+            addr_stack @t0, frame.l14
+            t0 += 8
+            t0 = mem64[t0]
+            a2 := t0
+            invoke core.kstr_new
+            t0 := r0
+            mem64[stack + frame.l17] = t0
+            t0 := r_s0
+            a0 := t0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            invoke fmt_buf_free
+            t0 = mem64[stack + frame.l17]
+            t1 = 0
+            if t0 == t1 then
+            t0 := r_s0
+            t0 += 52
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke slot_ptr
+            t0 := r0
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l17]
+            a1 := t0
+            a0 = mem64[stack + frame.e0]
+            invoke core.kval_set_str
+            t0 = 1
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
 kahlua_call_native:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -38831,7 +39981,7 @@ kahlua_call_native:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L567
+                goto .L569
             end
             t0 := r_s0
             t0 += 128
@@ -38842,7 +39992,7 @@ kahlua_call_native:
             else
                 t0 = 0
             end
-            .L567:
+            .L569:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -38857,103 +40007,86 @@ kahlua_call_native:
             end
             t0 := r_s3
             match t0
-            when 1 goto .L568
-            when 2 goto .L569
-            when 3 goto .L570
-            when 4 goto .L571
-            when 5 goto .L572
-            when 6 goto .L573
-            when 7 goto .L574
-            when 8 goto .L575
-            when 9 goto .L576
-            when 11 goto .L577
-            when 12 goto .L578
-            when 13 goto .L579
-            when 14 goto .L580
-            when 15 goto .L581
-            when 16 goto .L582
-            when 20 goto .L583
-            when 21 goto .L584
-            when 22 goto .L585
-            when 23 goto .L586
-            when 24 goto .L587
-            when 25 goto .L588
-            when 26 goto .L589
-            when 27 goto .L590
-            when 30 goto .L591
-            when 31 goto .L592
-            when 32 goto .L593
-            when 33 goto .L594
-            when 34 goto .L595
-            when 35 goto .L596
-            when 36 goto .L597
-            when 37 goto .L598
-            when 38 goto .L599
-            when 39 goto .L600
-            when 40 goto .L601
-            when 41 goto .L602
-            when 42 goto .L603
-            when 43 goto .L604
-            when 44 goto .L605
-            when 45 goto .L606
-            when 46 goto .L607
-            when 47 goto .L608
-            when 48 goto .L609
-            when 49 goto .L610
-            when 50 goto .L611
-            when 51 goto .L612
-            when 53 goto .L613
-            when 54 goto .L614
-            when 55 goto .L615
-            when 56 goto .L616
-            when 57 goto .L617
-            when 58 goto .L618
-            when 59 goto .L619
-            when 60 goto .L620
-            when 61 goto .L621
-            when 62 goto .L622
-            when 63 goto .L623
-            when 64 goto .L624
-            when 65 goto .L625
-            when 66 goto .L626
-            when 67 goto .L627
-            when 68 goto .L628
-            when 69 goto .L629
-            when 70 goto .L630
-            when 71 goto .L631
-            when 72 goto .L632
-            when 73 goto .L633
-            when 74 goto .L634
-            when 75 goto .L635
-            when 76 goto .L636
-            when 77 goto .L637
-            when 78 goto .L638
-            when 79 goto .L639
-            when 80 goto .L640
-            when 82 goto .L641
-            when 86 goto .L642
-            when 88 goto .L643
-            when 89 goto .L644
-            else goto .L646
+            when 1 goto .L570
+            when 2 goto .L571
+            when 3 goto .L572
+            when 4 goto .L573
+            when 5 goto .L574
+            when 6 goto .L575
+            when 7 goto .L576
+            when 8 goto .L577
+            when 9 goto .L578
+            when 11 goto .L579
+            when 12 goto .L580
+            when 13 goto .L581
+            when 14 goto .L582
+            when 15 goto .L583
+            when 16 goto .L584
+            when 20 goto .L585
+            when 21 goto .L586
+            when 22 goto .L587
+            when 23 goto .L588
+            when 24 goto .L589
+            when 25 goto .L590
+            when 26 goto .L591
+            when 27 goto .L592
+            when 30 goto .L593
+            when 31 goto .L594
+            when 32 goto .L595
+            when 33 goto .L596
+            when 34 goto .L597
+            when 35 goto .L598
+            when 36 goto .L599
+            when 37 goto .L600
+            when 38 goto .L601
+            when 39 goto .L602
+            when 40 goto .L603
+            when 41 goto .L604
+            when 42 goto .L605
+            when 43 goto .L606
+            when 44 goto .L607
+            when 45 goto .L608
+            when 46 goto .L609
+            when 47 goto .L610
+            when 48 goto .L611
+            when 49 goto .L612
+            when 50 goto .L613
+            when 51 goto .L614
+            when 53 goto .L615
+            when 54 goto .L616
+            when 55 goto .L617
+            when 56 goto .L618
+            when 57 goto .L619
+            when 58 goto .L620
+            when 59 goto .L621
+            when 60 goto .L622
+            when 61 goto .L623
+            when 62 goto .L624
+            when 63 goto .L625
+            when 64 goto .L626
+            when 65 goto .L627
+            when 66 goto .L628
+            when 67 goto .L629
+            when 68 goto .L630
+            when 69 goto .L631
+            when 70 goto .L632
+            when 71 goto .L633
+            when 72 goto .L634
+            when 73 goto .L635
+            when 74 goto .L636
+            when 75 goto .L637
+            when 76 goto .L638
+            when 77 goto .L639
+            when 78 goto .L640
+            when 79 goto .L641
+            when 80 goto .L642
+            when 82 goto .L643
+            when 86 goto .L644
+            when 88 goto .L645
+            when 89 goto .L646
+            when 91 goto .L647
+            else goto .L649
             end
-            .L568:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_print
-            goto .L645
-            .L569:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_tostring
-            goto .L645
             .L570:
             t0 := r_s0
             a0 := t0
@@ -38961,8 +40094,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_tonumber
-            goto .L645
+            invoke nat_print
+            goto .L648
             .L571:
             t0 := r_s0
             a0 := t0
@@ -38970,8 +40103,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_type
-            goto .L645
+            invoke nat_tostring
+            goto .L648
             .L572:
             t0 := r_s0
             a0 := t0
@@ -38979,8 +40112,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_pairs
-            goto .L645
+            invoke nat_tonumber
+            goto .L648
             .L573:
             t0 := r_s0
             a0 := t0
@@ -38988,8 +40121,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_ipairs
-            goto .L645
+            invoke nat_type
+            goto .L648
             .L574:
             t0 := r_s0
             a0 := t0
@@ -38997,8 +40130,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_ipairs_iter
-            goto .L645
+            invoke nat_pairs
+            goto .L648
             .L575:
             t0 := r_s0
             a0 := t0
@@ -39006,8 +40139,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_next
-            goto .L645
+            invoke nat_ipairs
+            goto .L648
             .L576:
             t0 := r_s0
             a0 := t0
@@ -39015,8 +40148,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_select
-            goto .L645
+            invoke nat_ipairs_iter
+            goto .L648
             .L577:
             t0 := r_s0
             a0 := t0
@@ -39024,8 +40157,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_error
-            goto .L645
+            invoke nat_next
+            goto .L648
             .L578:
             t0 := r_s0
             a0 := t0
@@ -39033,8 +40166,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_assert
-            goto .L645
+            invoke nat_select
+            goto .L648
             .L579:
             t0 := r_s0
             a0 := t0
@@ -39042,8 +40175,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_rawget
-            goto .L645
+            invoke nat_error
+            goto .L648
             .L580:
             t0 := r_s0
             a0 := t0
@@ -39051,8 +40184,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_rawset
-            goto .L645
+            invoke nat_assert
+            goto .L648
             .L581:
             t0 := r_s0
             a0 := t0
@@ -39060,8 +40193,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_rawequal
-            goto .L645
+            invoke nat_rawget
+            goto .L648
             .L582:
             t0 := r_s0
             a0 := t0
@@ -39069,8 +40202,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_rawlen
-            goto .L645
+            invoke nat_rawset
+            goto .L648
             .L583:
             t0 := r_s0
             a0 := t0
@@ -39078,8 +40211,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_create
-            goto .L645
+            invoke nat_rawequal
+            goto .L648
             .L584:
             t0 := r_s0
             a0 := t0
@@ -39087,8 +40220,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_insert
-            goto .L645
+            invoke nat_rawlen
+            goto .L648
             .L585:
             t0 := r_s0
             a0 := t0
@@ -39096,8 +40229,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_remove
-            goto .L645
+            invoke nat_table_create
+            goto .L648
             .L586:
             t0 := r_s0
             a0 := t0
@@ -39105,8 +40238,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_concat
-            goto .L645
+            invoke nat_table_insert
+            goto .L648
             .L587:
             t0 := r_s0
             a0 := t0
@@ -39114,8 +40247,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_pack
-            goto .L645
+            invoke nat_table_remove
+            goto .L648
             .L588:
             t0 := r_s0
             a0 := t0
@@ -39123,8 +40256,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_unpack
-            goto .L645
+            invoke nat_table_concat
+            goto .L648
             .L589:
             t0 := r_s0
             a0 := t0
@@ -39132,8 +40265,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_move
-            goto .L645
+            invoke nat_table_pack
+            goto .L648
             .L590:
             t0 := r_s0
             a0 := t0
@@ -39141,8 +40274,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_table_sort
-            goto .L645
+            invoke nat_table_unpack
+            goto .L648
             .L591:
             t0 := r_s0
             a0 := t0
@@ -39150,8 +40283,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_len
-            goto .L645
+            invoke nat_table_move
+            goto .L648
             .L592:
             t0 := r_s0
             a0 := t0
@@ -39159,8 +40292,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_sub
-            goto .L645
+            invoke nat_table_sort
+            goto .L648
             .L593:
             t0 := r_s0
             a0 := t0
@@ -39168,8 +40301,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_find
-            goto .L645
+            invoke nat_string_len
+            goto .L648
             .L594:
             t0 := r_s0
             a0 := t0
@@ -39177,10 +40310,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 0
-            a3 := t0
-            invoke nat_string_case
-            goto .L645
+            invoke nat_string_sub
+            goto .L648
             .L595:
             t0 := r_s0
             a0 := t0
@@ -39188,65 +40319,9 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            t0 = 1
-            a3 := t0
-            invoke nat_string_case
-            goto .L645
+            invoke nat_string_find
+            goto .L648
             .L596:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_string_byte
-            goto .L645
-            .L597:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_string_char
-            goto .L645
-            .L598:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_string_rep
-            goto .L645
-            .L599:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_string_reverse
-            goto .L645
-            .L600:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_string_format
-            goto .L645
-            .L601:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_math_abs
-            goto .L645
-            .L602:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39255,9 +40330,9 @@ kahlua_call_native:
             a2 := t0
             t0 = 0
             a3 := t0
-            invoke nat_math_minmax
-            goto .L645
-            .L603:
+            invoke nat_string_case
+            goto .L648
+            .L597:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39266,8 +40341,62 @@ kahlua_call_native:
             a2 := t0
             t0 = 1
             a3 := t0
-            invoke nat_math_minmax
-            goto .L645
+            invoke nat_string_case
+            goto .L648
+            .L598:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_byte
+            goto .L648
+            .L599:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_char
+            goto .L648
+            .L600:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_rep
+            goto .L648
+            .L601:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_reverse
+            goto .L648
+            .L602:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_string_format
+            goto .L648
+            .L603:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_math_abs
+            goto .L648
             .L604:
             t0 := r_s0
             a0 := t0
@@ -39277,8 +40406,8 @@ kahlua_call_native:
             a2 := t0
             t0 = 0
             a3 := t0
-            invoke nat_math_floor_ceil
-            goto .L645
+            invoke nat_math_minmax
+            goto .L648
             .L605:
             t0 := r_s0
             a0 := t0
@@ -39288,8 +40417,8 @@ kahlua_call_native:
             a2 := t0
             t0 = 1
             a3 := t0
-            invoke nat_math_floor_ceil
-            goto .L645
+            invoke nat_math_minmax
+            goto .L648
             .L606:
             t0 := r_s0
             a0 := t0
@@ -39297,8 +40426,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_type
-            goto .L645
+            t0 = 0
+            a3 := t0
+            invoke nat_math_floor_ceil
+            goto .L648
             .L607:
             t0 := r_s0
             a0 := t0
@@ -39306,8 +40437,10 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_tointeger
-            goto .L645
+            t0 = 1
+            a3 := t0
+            invoke nat_math_floor_ceil
+            goto .L648
             .L608:
             t0 := r_s0
             a0 := t0
@@ -39315,8 +40448,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_ult
-            goto .L645
+            invoke nat_math_type
+            goto .L648
             .L609:
             t0 := r_s0
             a0 := t0
@@ -39324,8 +40457,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_sqrt
-            goto .L645
+            invoke nat_math_tointeger
+            goto .L648
             .L610:
             t0 := r_s0
             a0 := t0
@@ -39333,8 +40466,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_fmod
-            goto .L645
+            invoke nat_math_ult
+            goto .L648
             .L611:
             t0 := r_s0
             a0 := t0
@@ -39342,8 +40475,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_setmetatable
-            goto .L645
+            invoke nat_math_sqrt
+            goto .L648
             .L612:
             t0 := r_s0
             a0 := t0
@@ -39351,8 +40484,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_getmetatable
-            goto .L645
+            invoke nat_math_fmod
+            goto .L648
             .L613:
             t0 := r_s0
             a0 := t0
@@ -39360,8 +40493,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_debug_traceback
-            goto .L645
+            invoke nat_setmetatable
+            goto .L648
             .L614:
             t0 := r_s0
             a0 := t0
@@ -39369,8 +40502,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_random
-            goto .L645
+            invoke nat_getmetatable
+            goto .L648
             .L615:
             t0 := r_s0
             a0 := t0
@@ -39378,8 +40511,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_randomseed
-            goto .L645
+            invoke nat_debug_traceback
+            goto .L648
             .L616:
             t0 := r_s0
             a0 := t0
@@ -39387,8 +40520,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_sin
-            goto .L645
+            invoke nat_math_random
+            goto .L648
             .L617:
             t0 := r_s0
             a0 := t0
@@ -39396,8 +40529,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_cos
-            goto .L645
+            invoke nat_math_randomseed
+            goto .L648
             .L618:
             t0 := r_s0
             a0 := t0
@@ -39405,8 +40538,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_tan
-            goto .L645
+            invoke nat_math_sin
+            goto .L648
             .L619:
             t0 := r_s0
             a0 := t0
@@ -39414,8 +40547,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_asin
-            goto .L645
+            invoke nat_math_cos
+            goto .L648
             .L620:
             t0 := r_s0
             a0 := t0
@@ -39423,8 +40556,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_acos
-            goto .L645
+            invoke nat_math_tan
+            goto .L648
             .L621:
             t0 := r_s0
             a0 := t0
@@ -39432,8 +40565,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_atan
-            goto .L645
+            invoke nat_math_asin
+            goto .L648
             .L622:
             t0 := r_s0
             a0 := t0
@@ -39441,8 +40574,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_exp
-            goto .L645
+            invoke nat_math_acos
+            goto .L648
             .L623:
             t0 := r_s0
             a0 := t0
@@ -39450,8 +40583,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_log
-            goto .L645
+            invoke nat_math_atan
+            goto .L648
             .L624:
             t0 := r_s0
             a0 := t0
@@ -39459,8 +40592,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_rad
-            goto .L645
+            invoke nat_math_exp
+            goto .L648
             .L625:
             t0 := r_s0
             a0 := t0
@@ -39468,8 +40601,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_deg
-            goto .L645
+            invoke nat_math_log
+            goto .L648
             .L626:
             t0 := r_s0
             a0 := t0
@@ -39477,8 +40610,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_math_modf
-            goto .L645
+            invoke nat_math_rad
+            goto .L648
             .L627:
             t0 := r_s0
             a0 := t0
@@ -39486,8 +40619,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_pack
-            goto .L645
+            invoke nat_math_deg
+            goto .L648
             .L628:
             t0 := r_s0
             a0 := t0
@@ -39495,8 +40628,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_unpack
-            goto .L645
+            invoke nat_math_modf
+            goto .L648
             .L629:
             t0 := r_s0
             a0 := t0
@@ -39504,8 +40637,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_packsize
-            goto .L645
+            invoke nat_string_pack
+            goto .L648
             .L630:
             t0 := r_s0
             a0 := t0
@@ -39513,8 +40646,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_utf8_char
-            goto .L645
+            invoke nat_string_unpack
+            goto .L648
             .L631:
             t0 := r_s0
             a0 := t0
@@ -39522,8 +40655,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_utf8_codepoint
-            goto .L645
+            invoke nat_string_packsize
+            goto .L648
             .L632:
             t0 := r_s0
             a0 := t0
@@ -39531,9 +40664,27 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_utf8_codes
-            goto .L645
+            invoke nat_utf8_char
+            goto .L648
             .L633:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_utf8_codepoint
+            goto .L648
+            .L634:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_utf8_codes
+            goto .L648
+            .L635:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39543,8 +40694,8 @@ kahlua_call_native:
             t0 = 0
             a3 := t0
             invoke nat_utf8_codes_iter
-            goto .L645
-            .L634:
+            goto .L648
+            .L636:
             t0 := r_s0
             a0 := t0
             t0 := r_s1
@@ -39554,25 +40705,7 @@ kahlua_call_native:
             t0 = 1
             a3 := t0
             invoke nat_utf8_codes_iter
-            goto .L645
-            .L635:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_utf8_len
-            goto .L645
-            .L636:
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 := r_s2
-            a2 := t0
-            invoke nat_utf8_offset
-            goto .L645
+            goto .L648
             .L637:
             t0 := r_s0
             a0 := t0
@@ -39580,8 +40713,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_match
-            goto .L645
+            invoke nat_utf8_len
+            goto .L648
             .L638:
             t0 := r_s0
             a0 := t0
@@ -39589,8 +40722,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_gmatch
-            goto .L645
+            invoke nat_utf8_offset
+            goto .L648
             .L639:
             t0 := r_s0
             a0 := t0
@@ -39598,8 +40731,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_gmatch_iter
-            goto .L645
+            invoke nat_string_match
+            goto .L648
             .L640:
             t0 := r_s0
             a0 := t0
@@ -39607,8 +40740,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_string_gsub
-            goto .L645
+            invoke nat_string_gmatch
+            goto .L648
             .L641:
             t0 := r_s0
             a0 := t0
@@ -39616,8 +40749,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_collectgarbage
-            goto .L645
+            invoke nat_string_gmatch_iter
+            goto .L648
             .L642:
             t0 := r_s0
             a0 := t0
@@ -39625,8 +40758,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_coro_status
-            goto .L645
+            invoke nat_string_gsub
+            goto .L648
             .L643:
             t0 := r_s0
             a0 := t0
@@ -39634,8 +40767,8 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_coro_isyieldable
-            goto .L645
+            invoke nat_collectgarbage
+            goto .L648
             .L644:
             t0 := r_s0
             a0 := t0
@@ -39643,9 +40776,36 @@ kahlua_call_native:
             a1 := t0
             t0 := r_s2
             a2 := t0
-            invoke nat_coro_running
-            goto .L645
+            invoke nat_coro_status
+            goto .L648
+            .L645:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_coro_isyieldable
+            goto .L648
             .L646:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_coro_running
+            goto .L648
+            .L647:
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 := r_s2
+            a2 := t0
+            invoke nat_preload_searcher
+            goto .L648
+            .L649:
             t0 := r_s0
             t0 += 128
             t0 = mem64[t0]
@@ -39667,7 +40827,7 @@ kahlua_call_native:
             t0 = 53
             a1 := t0
             invoke set_err_rt
-            .L645:
+            .L648:
         .ret:
         end
         ret
@@ -39676,8 +40836,8 @@ kahlua_call_native:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=39e3c1b99b61da8be7dce9f2492a18108bc9d3e6153dde8803ba3c2e33799588
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=62fb73546d61cf9abe1bf98a76638db6e8a1db54bf360f29f2e1720d30836b7f
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=d85156e4cd8cac5abc7a7bff0204a1cf6e869d1aedfbe19a599daa0ddd2f843a
+// @hydro-tool ver=0.1.0 commit=dev blake3=d1a15c6cbb5426b6aff74a2ab43165929ccb8d4c2e221fdeb86335d3c08aae4e target=portable
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=7c296ac537eed5bf989cb2cddeaeb19ba5e0feeedf74bdea648c5c27767e22b2
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=ae834b92e0c29df2d3a4cd3ff07a12cf7217508ae987e2667301b55a29ef26f6
 // @hydro-provenance-end

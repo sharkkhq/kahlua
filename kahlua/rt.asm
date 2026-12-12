@@ -184,7 +184,7 @@ contract rt_call_u64_u64
     stack_net 0
 end
 
-RT_STR_COUNT = 171
+RT_STR_COUNT = 180
 
 region rodata
     align 8
@@ -359,6 +359,15 @@ region rodata
     rs_168: byte "cannot resume running coroutine", 0
     rs_169: byte "coroutine depth exceeded", 0
     rs_170: byte "=load", 0
+    rs_171: byte "require", 0
+    rs_172: byte "package", 0
+    rs_173: byte "loaded", 0
+    rs_174: byte "preload", 0
+    rs_175: byte "searchers", 0
+    rs_176: byte "path", 0
+    rs_177: byte "config", 0
+    rs_178: byte "./?.lua;./?/init.lua", 0
+    rs_179: byte 47, 10, 59, 10, 63, 10, 33, 10, 45, 10, 0
 
     align 8
     rs_offs:
@@ -404,7 +413,9 @@ region rodata
         dword rs_156 - rs_0, rs_157 - rs_0, rs_158 - rs_0, rs_159 - rs_0
         dword rs_160 - rs_0, rs_161 - rs_0, rs_162 - rs_0, rs_163 - rs_0
         dword rs_164 - rs_0, rs_165 - rs_0, rs_166 - rs_0, rs_167 - rs_0
-        dword rs_168 - rs_0, rs_169 - rs_0, rs_170 - rs_0
+        dword rs_168 - rs_0, rs_169 - rs_0, rs_170 - rs_0, rs_171 - rs_0
+        dword rs_172 - rs_0, rs_173 - rs_0, rs_174 - rs_0, rs_175 - rs_0
+        dword rs_176 - rs_0, rs_177 - rs_0, rs_178 - rs_0, rs_179 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -428,7 +439,8 @@ region rodata
         byte 4, 22, 17, 18, 4, 14, 7, 5
         byte 9, 6, 5, 6, 4, 11, 7, 6
         byte 9, 6, 4, 28, 37, 41, 41, 31
-        byte 31, 24, 5
+        byte 31, 24, 5, 7, 7, 6, 7, 9
+        byte 4, 6, 20, 10
 end
 
 region text
