@@ -721,13 +721,15 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
         end
         vm.fuel -= 1
 
-        local fr: *CallFrame = frame_at(vm, vm.frame_count - 1)
+        local fr: *CallFrame = ((vm.frames as u64) + ((vm.frame_count - 1) as u64) * 48) as *CallFrame
         local cl: *KClosure = fr.closure
         local p: *KProto = cl.proto
         local base: u32 = fr.base
 
         if fr.pc >= p.code_len then
-            vm_close_upvals(vm, base)
+            if (vm.open_upvals as u64) ~= 0 then
+                vm_close_upvals(vm, base)
+            end
             local fslot: u32 = fr.func_slot
             local rwant: u32 = fr.ret_want
             local is_pc: u32 = fr.is_pcall
@@ -755,6 +757,7 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 continue
             end
         end
+        local stk: u64 = vm.stack as u64
 
         match op
         when OP_NOP then
@@ -762,47 +765,51 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
         when OP_LOAD_NIL then
             local cnt: u32 = a
             if cnt == 0 then cnt = 1 end
-            if not vm_ensure_stack(vm, vm.stack_top + cnt) then
-                if not vm_handle_error(vm) then return -1 end
-                continue
+            if vm.stack_top + cnt > vm.stack_cap then
+                if not vm_ensure_stack(vm, vm.stack_top + cnt) then
+                    if not vm_handle_error(vm) then return -1 end
+                    continue
+                end
+                stk = vm.stack as u64
             end
             for i in 0 ..< (cnt as u64) do
-                core.kval_set_nil(slot(vm, vm.stack_top) as *u8)
+                local dst: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
+                dst.tag = KVAL_NIL; dst.aux = 0; dst.data = 0
                 vm.stack_top += 1
             end
         when OP_LOAD_TRUE then
-            local dst: *KVal = slot(vm, vm.stack_top)
+            local dst: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
             dst.tag = KVAL_BOOL; dst.aux = 1; dst.data = 0
             vm.stack_top += 1
         when OP_LOAD_FALSE then
-            local dst: *KVal = slot(vm, vm.stack_top)
+            local dst: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
             dst.tag = KVAL_BOOL; dst.aux = 0; dst.data = 0
             vm.stack_top += 1
         when OP_LOAD_K then
-            local kv: *KVal = ((p.consts as u64) + (b_u16 as u64) * 16) as *KVal
-            local dst: *KVal = slot(vm, vm.stack_top)
+            local kv: *KVal = ((p.consts as u64) + ((b_u16 as u64) << 4)) as *KVal
+            local dst: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
             dst.tag = kv.tag; dst.aux = kv.aux; dst.data = kv.data
             vm.stack_top += 1
         when OP_GET_LOCAL then
-            local src: *KVal = slot(vm, base + b_u16)
-            local dst: *KVal = slot(vm, vm.stack_top)
+            local src: *KVal = (stk + (((base + b_u16) as u64) << 4)) as *KVal
+            local dst: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
             dst.tag = src.tag; dst.aux = src.aux; dst.data = src.data
             vm.stack_top += 1
         when OP_SET_LOCAL then
             vm.stack_top -= 1
-            local src: *KVal = slot(vm, vm.stack_top)
-            local dst: *KVal = slot(vm, base + b_u16)
+            local src: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
+            local dst: *KVal = (stk + (((base + b_u16) as u64) << 4)) as *KVal
             dst.tag = src.tag; dst.aux = src.aux; dst.data = src.data
         when OP_GET_UPVAL then
             local uv: *KUpval = cl.upvals[b_u16 as u64] as *KUpval
             local src: *KVal = upval_ptr(vm, uv)
-            local dst: *KVal = slot(vm, vm.stack_top)
+            local dst: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
             dst.tag = src.tag; dst.aux = src.aux; dst.data = src.data
             vm.stack_top += 1
         when OP_SET_UPVAL then
             vm.stack_top -= 1
             local uv: *KUpval = cl.upvals[b_u16 as u64] as *KUpval
-            local src: *KVal = slot(vm, vm.stack_top)
+            local src: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
             local dst: *KVal = upval_ptr(vm, uv)
             dst.tag = src.tag; dst.aux = src.aux; dst.data = src.data
         when OP_CLOSE then
@@ -888,8 +895,8 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             end
             vm.stack_top = tbl_slot + 1
         when OP_ADD then
-            local rhs: *KVal = slot(vm, vm.stack_top - 1)
-            local lhs: *KVal = slot(vm, vm.stack_top - 2)
+            local rhs: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local lhs: *KVal = (stk + (((vm.stack_top - 2) as u64) << 4)) as *KVal
             if lhs.tag == KVAL_INT and rhs.tag == KVAL_INT then
                 lhs.data = ((lhs.data as i64) + (rhs.data as i64)) as u64
                 vm.stack_top -= 1
@@ -897,8 +904,8 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 if not vm_handle_error(vm) then return -1 end
             end
         when OP_SUB then
-            local rhs: *KVal = slot(vm, vm.stack_top - 1)
-            local lhs: *KVal = slot(vm, vm.stack_top - 2)
+            local rhs: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local lhs: *KVal = (stk + (((vm.stack_top - 2) as u64) << 4)) as *KVal
             if lhs.tag == KVAL_INT and rhs.tag == KVAL_INT then
                 lhs.data = ((lhs.data as i64) - (rhs.data as i64)) as u64
                 vm.stack_top -= 1
@@ -906,8 +913,8 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 if not vm_handle_error(vm) then return -1 end
             end
         when OP_MUL then
-            local rhs: *KVal = slot(vm, vm.stack_top - 1)
-            local lhs: *KVal = slot(vm, vm.stack_top - 2)
+            local rhs: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local lhs: *KVal = (stk + (((vm.stack_top - 2) as u64) << 4)) as *KVal
             if lhs.tag == KVAL_INT and rhs.tag == KVAL_INT then
                 lhs.data = ((lhs.data as i64) * (rhs.data as i64)) as u64
                 vm.stack_top -= 1
@@ -975,22 +982,26 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 if not vm_handle_error(vm) then return -1 end
             end
         when OP_NOT then
-            local v: *KVal = slot(vm, vm.stack_top - 1)
-            if core.kval_truthy(v as *u8) then
-                core.kval_set_bool(v as *u8, 0)
-            else
-                core.kval_set_bool(v as *u8, 1)
-            end
+            local v: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local truthy: bool = v.tag ~= KVAL_NIL and not (v.tag == KVAL_BOOL and v.aux == 0)
+            v.tag = KVAL_BOOL; v.data = 0
+            if truthy then v.aux = 0 else v.aux = 1 end
         when OP_EQ then
-            local rhs: *KVal = slot(vm, vm.stack_top - 1)
-            local lhs: *KVal = slot(vm, vm.stack_top - 2)
-            local eq: bool = core.kval_eq(lhs as *u8, rhs as *u8)
+            local rhs: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local lhs: *KVal = (stk + (((vm.stack_top - 2) as u64) << 4)) as *KVal
+            local eq: bool = false
+            if lhs.tag == KVAL_INT and rhs.tag == KVAL_INT then
+                eq = lhs.data == rhs.data
+            else
+                eq = core.kval_eq(lhs as *u8, rhs as *u8)
+            end
             if a ~= 0 then eq = not eq end
-            if eq then core.kval_set_bool(lhs as *u8, 1) else core.kval_set_bool(lhs as *u8, 0) end
+            lhs.tag = KVAL_BOOL; lhs.data = 0
+            if eq then lhs.aux = 1 else lhs.aux = 0 end
             vm.stack_top -= 1
         when OP_LT then
-            local rhs: *KVal = slot(vm, vm.stack_top - 1)
-            local lhs: *KVal = slot(vm, vm.stack_top - 2)
+            local rhs: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local lhs: *KVal = (stk + (((vm.stack_top - 2) as u64) << 4)) as *KVal
             if lhs.tag == KVAL_INT and rhs.tag == KVAL_INT then
                 local lt: bool = false
                 if a ~= 0 then lt = (rhs.data as i64) < (lhs.data as i64)
@@ -1014,41 +1025,54 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 end
             end
         when OP_LE then
-            local rhs: *KVal = slot(vm, vm.stack_top - 1)
-            local lhs: *KVal = slot(vm, vm.stack_top - 2)
-            local cmp: i32 = 0
-            if a ~= 0 then
-                cmp = core.kval_le(rhs as *u8, lhs as *u8)
-            else
-                cmp = core.kval_le(lhs as *u8, rhs as *u8)
-            end
-            if cmp < 0 then
-                vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
-                if not vm_handle_error(vm) then return -1 end
-            else
-                core.kval_set_bool(lhs as *u8, cmp as u32)
+            local rhs: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            local lhs: *KVal = (stk + (((vm.stack_top - 2) as u64) << 4)) as *KVal
+            if lhs.tag == KVAL_INT and rhs.tag == KVAL_INT then
+                local le: bool = false
+                if a ~= 0 then le = (rhs.data as i64) <= (lhs.data as i64)
+                else le = (lhs.data as i64) <= (rhs.data as i64) end
+                lhs.tag = KVAL_BOOL; lhs.data = 0
+                if le then lhs.aux = 1 else lhs.aux = 0 end
                 vm.stack_top -= 1
+            else
+                local cmp: i32 = 0
+                if a ~= 0 then
+                    cmp = core.kval_le(rhs as *u8, lhs as *u8)
+                else
+                    cmp = core.kval_le(lhs as *u8, rhs as *u8)
+                end
+                if cmp < 0 then
+                    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
+                    if not vm_handle_error(vm) then return -1 end
+                else
+                    lhs.tag = KVAL_BOOL; lhs.aux = cmp as u32; lhs.data = 0
+                    vm.stack_top -= 1
+                end
             end
         when OP_JMP then
             fr.pc = ((fr.pc as i32) + b_i16) as u32
         when OP_JMP_FALSE then
             vm.stack_top -= 1
-            if not core.kval_truthy(slot(vm, vm.stack_top) as *u8) then
+            local v: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
+            if v.tag == KVAL_NIL or (v.tag == KVAL_BOOL and v.aux == 0) then
                 fr.pc = ((fr.pc as i32) + b_i16) as u32
             end
         when OP_JMP_TRUE then
             vm.stack_top -= 1
-            if core.kval_truthy(slot(vm, vm.stack_top) as *u8) then
+            local v: *KVal = (stk + ((vm.stack_top as u64) << 4)) as *KVal
+            if v.tag ~= KVAL_NIL and not (v.tag == KVAL_BOOL and v.aux == 0) then
                 fr.pc = ((fr.pc as i32) + b_i16) as u32
             end
         when OP_JMP_FALSE_KEEP then
-            if not core.kval_truthy(slot(vm, vm.stack_top - 1) as *u8) then
+            local v: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            if v.tag == KVAL_NIL or (v.tag == KVAL_BOOL and v.aux == 0) then
                 fr.pc = ((fr.pc as i32) + b_i16) as u32
             else
                 vm.stack_top -= 1
             end
         when OP_JMP_TRUE_KEEP then
-            if core.kval_truthy(slot(vm, vm.stack_top - 1) as *u8) then
+            local v: *KVal = (stk + (((vm.stack_top - 1) as u64) << 4)) as *KVal
+            if v.tag ~= KVAL_NIL and not (v.tag == KVAL_BOOL and v.aux == 0) then
                 fr.pc = ((fr.pc as i32) + b_i16) as u32
             else
                 vm.stack_top -= 1
@@ -1082,8 +1106,39 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             vm.stack_top += 1
         when OP_CALL then
             local call_slot: u32 = vm.stack_top - a - 1
-            if not vm_do_call(vm, call_slot, a, b_u16, 0, 0) then
-                return -1
+            local fn_v: *KVal = (stk + ((call_slot as u64) << 4)) as *KVal
+            if fn_v.tag == KVAL_CLOSURE and vm.frame_count < vm.frame_cap then
+                local ccl: *KClosure = fn_v.data as *KClosure
+                local cp: *KProto = ccl.proto
+                local cbase: u32 = call_slot + 1
+                local cnp: u32 = cp.num_params
+                if (cp.flags & PROTO_VARARG) == 0 and cbase + cnp + 8 <= vm.stack_cap then
+                    local pi: u32 = a
+                    while pi < cnp do
+                        local pdst: *KVal = (stk + (((cbase + pi) as u64) << 4)) as *KVal
+                        pdst.tag = KVAL_NIL; pdst.aux = 0; pdst.data = 0
+                        pi += 1
+                    end
+                    local nfr: *CallFrame = ((vm.frames as u64) + (vm.frame_count as u64) * 48) as *CallFrame
+                    nfr.closure = ccl
+                    nfr.vararg_tab = nil
+                    nfr.pc = 0
+                    nfr.base = cbase
+                    nfr.func_slot = call_slot
+                    nfr.ret_want = b_u16
+                    nfr.is_pcall = 0
+                    nfr.num_locals = cnp
+                    vm.frame_count += 1
+                    vm.stack_top = cbase + cnp
+                else
+                    if not vm_do_call(vm, call_slot, a, b_u16, 0, 0) then
+                        return -1
+                    end
+                end
+            else
+                if not vm_do_call(vm, call_slot, a, b_u16, 0, 0) then
+                    return -1
+                end
             end
         when OP_CALL_M then
             local nargs: u32 = a + vm.last_nret
@@ -1097,31 +1152,46 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
                 nret = a + vm.last_nret
             end
             local src_base: u32 = vm.stack_top - nret
-            vm_close_upvals(vm, base)
+            if (vm.open_upvals as u64) ~= 0 then
+                vm_close_upvals(vm, base)
+            end
             local fslot: u32 = fr.func_slot
             local rwant: u32 = fr.ret_want
             local is_pc: u32 = fr.is_pcall
             vm.frame_count -= 1
-            if is_pc ~= 0 then
+            if is_pc == 0 and nret == 1 and rwant == 1 then
+                local rsrc: *KVal = (stk + ((src_base as u64) << 4)) as *KVal
+                local rdst: *KVal = (stk + ((fslot as u64) << 4)) as *KVal
+                rdst.tag = rsrc.tag; rdst.aux = rsrc.aux; rdst.data = rsrc.data
+                vm.stack_top = fslot + 1
+                vm.last_nret = 1
+            elseif is_pc ~= 0 then
                 // Shift results up by 1 if needed, then put true at fslot
                 if nret > 0 then
                     if (fslot + 1) <= src_base then
                         for i in 0 ..< (nret as u64) do
-                            core.kval_copy(slot(vm, fslot + 1 + (i as u32)) as *u8, slot(vm, src_base + (i as u32)) as *u8)
+                            local rsrc: *KVal = (stk + (((src_base + (i as u32)) as u64) << 4)) as *KVal
+                            local rdst: *KVal = (stk + (((fslot + 1 + (i as u32)) as u64) << 4)) as *KVal
+                            rdst.tag = rsrc.tag; rdst.aux = rsrc.aux; rdst.data = rsrc.data
                         end
                     else
                         local i: i32 = (nret as i32) - 1
                         while i >= 0 do
-                            core.kval_copy(slot(vm, fslot + 1 + (i as u32)) as *u8, slot(vm, src_base + (i as u32)) as *u8)
+                            local rsrc: *KVal = (stk + (((src_base + (i as u32)) as u64) << 4)) as *KVal
+                            local rdst: *KVal = (stk + (((fslot + 1 + (i as u32)) as u64) << 4)) as *KVal
+                            rdst.tag = rsrc.tag; rdst.aux = rsrc.aux; rdst.data = rsrc.data
                             i -= 1
                         end
                     end
                 end
-                core.kval_set_bool(slot(vm, fslot) as *u8, 1)
+                local bdst: *KVal = (stk + ((fslot as u64) << 4)) as *KVal
+                bdst.tag = KVAL_BOOL; bdst.aux = 1; bdst.data = 0
                 adjust_results(vm, fslot, nret + 1, rwant)
             else
                 for i in 0 ..< (nret as u64) do
-                    core.kval_copy(slot(vm, fslot + (i as u32)) as *u8, slot(vm, src_base + (i as u32)) as *u8)
+                    local rsrc: *KVal = (stk + (((src_base + (i as u32)) as u64) << 4)) as *KVal
+                    local rdst: *KVal = (stk + (((fslot + (i as u32)) as u64) << 4)) as *KVal
+                    rdst.tag = rsrc.tag; rdst.aux = rsrc.aux; rdst.data = rsrc.data
                 end
                 adjust_results(vm, fslot, nret, rwant)
             end
@@ -1227,11 +1297,14 @@ function vm_run(vm: *VmState, stop_fc: u32): i32
             end
         when OP_FOR_LOOP then
             // Per-iteration upvalue closing on loop control variable!
-            vm_close_upvals(vm, base + a + 3)
-            local init_v: *KVal = slot(vm, base + a)
-            local lim_v: *KVal = slot(vm, base + a + 1)
-            local step_v: *KVal = slot(vm, base + a + 2)
-            local var_v: *KVal = slot(vm, base + a + 3)
+            if (vm.open_upvals as u64) ~= 0 then
+                vm_close_upvals(vm, base + a + 3)
+            end
+            local for_base: u64 = stk + (((base + a) as u64) << 4)
+            local init_v: *KVal = for_base as *KVal
+            local lim_v: *KVal = (for_base + 16) as *KVal
+            local step_v: *KVal = (for_base + 32) as *KVal
+            local var_v: *KVal = (for_base + 48) as *KVal
             if init_v.tag == KVAL_INT then
                 local iv: i64 = init_v.data as i64
                 local lv: i64 = lim_v.data as i64
