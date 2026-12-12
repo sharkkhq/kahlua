@@ -127,6 +127,7 @@ const RT_STR_RAWGET:     u32 = 83
 const RT_STR_RAWSET:     u32 = 84
 const RT_STR_RAWEQUAL:   u32 = 85
 const RT_STR_RAWLEN:     u32 = 86
+const RT_STR_G:          u32 = 87
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_POS_INF:   u64 = 0x7FF0000000000000
@@ -164,13 +165,21 @@ end
 
 export function kahlua_open_stdlib(vm: *core.VmState)
     local env: *core.KTable = vm.env
-    // _ENV._ENV = _ENV
+    // _ENV._ENV = _ENV and _ENV._G = _ENV (Lua 5.5 standard)
     local env_k: *core.KStr = core.kstr_new_rt(vm, RT_STR_ENV)
     if (env_k as u64) ~= 0 then
         core.gc_push_root(vm, (env_k) as *core.GCHdr)
         local ev: core.KVal
         core.kval_set_table(&ev, env)
         core.ktable_set_str(vm, env, env_k, &ev)
+        core.gc_pop_roots(vm, 1)
+    end
+    local g_k: *core.KStr = core.kstr_new_rt(vm, RT_STR_G)
+    if (g_k as u64) ~= 0 then
+        core.gc_push_root(vm, (g_k) as *core.GCHdr)
+        local gv: core.KVal
+        core.kval_set_table(&gv, env)
+        core.ktable_set_str(vm, env, g_k, &gv)
         core.gc_pop_roots(vm, 1)
     end
 

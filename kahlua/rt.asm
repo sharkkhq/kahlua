@@ -170,7 +170,7 @@ contract rt_host_call
     stack_net 0
 end
 
-RT_STR_COUNT = 87
+RT_STR_COUNT = 88
 
 region rodata
     align 8
@@ -261,6 +261,7 @@ region rodata
     rs_84: byte "rawset", 0
     rs_85: byte "rawequal", 0
     rs_86: byte "rawlen", 0
+    rs_87: byte "_G", 0
 
     align 8
     rs_offs:
@@ -285,7 +286,7 @@ region rodata
         dword rs_72 - rs_0,  rs_73 - rs_0,  rs_74 - rs_0,  rs_75 - rs_0
         dword rs_76 - rs_0,  rs_77 - rs_0,  rs_78 - rs_0,  rs_79 - rs_0
         dword rs_80 - rs_0,  rs_81 - rs_0,  rs_82 - rs_0,  rs_83 - rs_0
-        dword rs_84 - rs_0,  rs_85 - rs_0,  rs_86 - rs_0
+        dword rs_84 - rs_0,  rs_85 - rs_0,  rs_86 - rs_0,  rs_87 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -298,7 +299,7 @@ region rodata
         byte 3, 3, 24, 17, 23, 18, 21, 13
         byte 4, 6, 4, 4, 4, 4, 3, 7
         byte 6, 4, 2, 10, 10, 9, 3, 4
-        byte 4, 7, 5, 6, 6, 8, 6
+        byte 4, 7, 5, 6, 6, 8, 6, 2
 end
 
 region text
