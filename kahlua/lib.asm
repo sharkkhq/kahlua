@@ -1,5 +1,59 @@
 // kahlua/lib.asm — Kahlua Lua 5.5 VM Public Embedding API
 // Zero-byte-on-import (`region rodata` + `region text`) with zero-byte `alias` exports.
+//
+// Hydro Host FFI Declarations:
+// hydro: const KAHLUA_VM_SIZE: u64 = 256
+// hydro: const KAHLUA_VAL_SIZE: u64 = 16
+// hydro: const KAHLUA_ERR_OK: i32 = 0
+// hydro: const KAHLUA_ERR_COMP: i32 = 1
+// hydro: const KAHLUA_ERR_RT: i32 = 2
+// hydro: const KAHLUA_ERR_FUEL: i32 = 3
+// hydro: const KAHLUA_ERR_OOM: i32 = 4
+// hydro: const KAHLUA_TAG_NIL: u32 = 0
+// hydro: const KAHLUA_TAG_BOOL: u32 = 1
+// hydro: const KAHLUA_TAG_INT: u32 = 2
+// hydro: const KAHLUA_TAG_FLOAT: u32 = 3
+// hydro: const KAHLUA_TAG_STR: u32 = 4
+// hydro: const KAHLUA_TAG_TABLE: u32 = 5
+// hydro: const KAHLUA_TAG_CLOSURE: u32 = 6
+// hydro: const KAHLUA_TAG_NATIVE: u32 = 7
+//
+// hydro: function kahlua_init(vm: *u8, heap_ptr: *u8, heap_bytes: u64): i32
+// hydro: function kahlua_destroy(vm: *u8)
+// hydro: function kahlua_eval(vm: *u8, src_ptr: *const u8, src_len: u64, fuel: u64, out_buf: *u8, out_cap: u64): (u64, i32)
+// hydro: function kahlua_register_native(vm: *u8, name_ptr: *const u8, name_len: u64, native_id: u32): i32
+// hydro: function kahlua_set_host_dispatch(vm: *u8, dispatch_fn: u64)
+// hydro: function kahlua_set_jit_hooks(vm: *u8, alloc_rw_fn: u64, seal_exec_fn: u64, free_fn: u64)
+// hydro: function kahlua_new_ext_str(vm: *u8, ptr: *const u8, len: u64): *u8
+// hydro: function kahlua_set_global_str(vm: *u8, name_ptr: *const u8, name_len: u64, kstr_ptr: *u8): i32
+// hydro: function kahlua_set_output(vm: *u8, out_buf: *u8, out_cap: u64)
+// hydro: function kahlua_get_out_len(vm: *const u8): u64
+// hydro: function kahlua_get_last_nret(vm: *const u8): u32
+// hydro: function kahlua_get_result(vm: *const u8, idx: u32, out: *u8): bool
+// hydro: function kahlua_call_global(vm: *u8, name_ptr: *const u8, name_len: u64, args: *const u8, nargs: u32, fuel: u64): i32
+// hydro: function kahlua_slot_ptr(vm: *u8, idx: u32): *u8
+// hydro: function kahlua_get_global(vm: *u8, name_ptr: *const u8, name_len: u64, out: *u8): bool
+// hydro: function kahlua_set_global(vm: *u8, name_ptr: *const u8, name_len: u64, val: *const u8): i32
+// hydro: function kahlua_val_tag(v: *const u8): u32
+// hydro: function kahlua_val_as_bool(v: *const u8): bool
+// hydro: function kahlua_val_as_int(v: *const u8): i64
+// hydro: function kahlua_val_as_float(v: *const u8): u64
+// hydro: function kahlua_val_as_str(v: *const u8): (*const u8, u64)
+// hydro: function kahlua_val_as_table(v: *const u8): *u8
+// hydro: function kahlua_val_set_nil(dst: *u8)
+// hydro: function kahlua_val_set_bool(dst: *u8, b: u32)
+// hydro: function kahlua_val_set_int(dst: *u8, v: i64)
+// hydro: function kahlua_val_set_float(dst: *u8, bits: u64)
+// hydro: function kahlua_val_set_str(vm: *u8, dst: *u8, ptr: *const u8, len: u64): bool
+// hydro: function kahlua_val_set_table(dst: *u8, t: *u8)
+// hydro: function kahlua_table_new(vm: *u8, nseq: u32, nrec: u32): *u8
+// hydro: function kahlua_table_get_cstr(t: *u8, key_ptr: *const u8, key_len: u64, out: *u8): bool
+// hydro: function kahlua_table_set_cstr(vm: *u8, t: *u8, key_ptr: *const u8, key_len: u64, val: *const u8): i32
+// hydro: function kahlua_table_get_int(t: *u8, idx: i64, out: *u8)
+// hydro: function kahlua_table_set_int(vm: *u8, t: *u8, idx: i64, val: *const u8): i32
+// hydro: function kahlua_table_len(t: *u8): i64
+// hydro: function kahlua_gc_push_root(vm: *u8, obj: *u8)
+// hydro: function kahlua_gc_pop_roots(vm: *u8, n: u32)
 
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
@@ -14,21 +68,61 @@ end
 import "kahlua/vm.asm" as vm
 import "kahlua/vm_loop.asm" as vm_loop
 
-KAHLUA_VM_SIZE    = 256
-KAHLUA_ERR_OK     = 0
-KAHLUA_ERR_COMP   = 1
-KAHLUA_ERR_RT     = 2
-KAHLUA_ERR_FUEL   = 3
-KAHLUA_ERR_OOM    = 4
+KAHLUA_VM_SIZE     = 256
+KAHLUA_VAL_SIZE    = 16
+
+KAHLUA_ERR_OK      = 0
+KAHLUA_ERR_COMP    = 1
+KAHLUA_ERR_RT      = 2
+KAHLUA_ERR_FUEL    = 3
+KAHLUA_ERR_OOM     = 4
+
+KAHLUA_TAG_NIL     = 0
+KAHLUA_TAG_BOOL    = 1
+KAHLUA_TAG_INT     = 2
+KAHLUA_TAG_FLOAT   = 3
+KAHLUA_TAG_STR     = 4
+KAHLUA_TAG_TABLE   = 5
+KAHLUA_TAG_CLOSURE = 6
+KAHLUA_TAG_NATIVE  = 7
 
 // Zero-byte public API aliases
 alias kahlua_init              = vm.kahlua_vm_init
+alias kahlua_destroy           = core.kahlua_vm_destroy
 alias kahlua_eval              = vm_loop.kahlua_vm_eval
 alias kahlua_register_native   = vm.kahlua_vm_register_native
 alias kahlua_set_host_dispatch = vm.kahlua_vm_set_host_dispatch
 alias kahlua_set_jit_hooks     = vm.kahlua_vm_set_jit_hooks
 alias kahlua_new_ext_str       = vm.kahlua_vm_new_ext_str
 alias kahlua_set_global_str    = vm.kahlua_vm_set_global_str
+alias kahlua_set_output        = core.kahlua_vm_set_output
+alias kahlua_get_out_len       = core.kahlua_vm_get_out_len
+alias kahlua_get_last_nret     = core.kahlua_vm_get_last_nret
+alias kahlua_get_result        = core.kahlua_vm_get_result
+alias kahlua_call_global       = vm_loop.kahlua_vm_call_global
+alias kahlua_slot_ptr          = core.kahlua_vm_slot_ptr
+alias kahlua_get_global        = core.kahlua_vm_get_global
+alias kahlua_set_global        = core.kahlua_vm_set_global
+alias kahlua_val_tag           = core.kval_tag
+alias kahlua_val_as_bool       = core.kval_as_bool
+alias kahlua_val_as_int        = core.kval_as_int
+alias kahlua_val_as_float      = core.kval_as_float
+alias kahlua_val_as_str        = core.kval_as_str
+alias kahlua_val_as_table      = core.kval_as_table
+alias kahlua_val_set_nil       = core.kval_set_nil
+alias kahlua_val_set_bool      = core.kval_set_bool
+alias kahlua_val_set_int       = core.kval_set_int
+alias kahlua_val_set_float     = core.kval_set_float
+alias kahlua_val_set_str       = core.kval_set_cstr
+alias kahlua_val_set_table     = core.kval_set_table
+alias kahlua_table_new         = core.ktable_new
+alias kahlua_table_get_cstr    = core.ktable_get_cstr
+alias kahlua_table_set_cstr    = core.ktable_set_cstr
+alias kahlua_table_get_int     = core.ktable_get_int
+alias kahlua_table_set_int     = core.ktable_set_int
+alias kahlua_table_len         = core.ktable_len
+alias kahlua_gc_push_root      = core.gc_push_root
+alias kahlua_gc_pop_roots      = core.gc_pop_roots
 
 region rodata
     emit rt.rodata

@@ -7,7 +7,7 @@ org 0x400000
 
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
-import "kahlua/kahlua_lib.asm" as kahlua
+import "kahlua/lib.asm" as kahlua
 
 HEAP_BYTES = 131072   // Exact 128 KiB heap (proves GC stress test inside 128 KiB!)
 OUT_CAP    = 1024
@@ -527,6 +527,210 @@ _start:
     inc qword [rip + n_fail]
 .t11_done:
 
+    // Test 12: Public Host FFI (kahlua_call_global, zero-alloc kahlua_table_get_cstr, traceback, kahlua_destroy)
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + test_heap]
+    mov rdx, HEAP_BYTES
+    call kahlua.kahlua_init
+    test eax, eax
+    jnz .t12_fail
+
+    // Define on_event, boom, and cfg table via kahlua_eval
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + tc_12]
+    mov rdx, tc_12_e - tc_12
+    mov rcx, 100000
+    lea r8, [rip + test_out]
+    mov r9, OUT_CAP
+    call kahlua.kahlua_eval
+    test edx, edx
+    jnz .t12_fail
+
+    // Set output buffer via kahlua_set_output
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + test_out]
+    mov rdx, OUT_CAP
+    call kahlua.kahlua_set_output
+
+    // Prepare args: [21, "ok"]
+    lea rdi, [rip + t12_args]
+    mov rsi, 21
+    call kahlua.kahlua_val_set_int
+
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + t12_args + kahlua.KAHLUA_VAL_SIZE]
+    lea rdx, [rip + t12_arg_ok]
+    mov rcx, 2
+    call kahlua.kahlua_val_set_str
+    test al, al
+    jz .t12_fail
+
+    // Call on_event(21, "ok") -> 42, "ok!"
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + t12_fn_on_event]
+    mov rdx, 8
+    lea rcx, [rip + t12_args]
+    mov r8, 2
+    mov r9, 100000
+    call kahlua.kahlua_call_global
+    test eax, eax
+    jnz .t12_fail
+
+    // Verify kahlua_get_last_nret == 2
+    lea rdi, [rip + test_vm]
+    call kahlua.kahlua_get_last_nret
+    cmp eax, 2
+    jne .t12_fail
+
+    // Verify result 0 == 42 (KAHLUA_TAG_INT)
+    lea rdi, [rip + test_vm]
+    xor esi, esi
+    lea rdx, [rip + t12_val0]
+    call kahlua.kahlua_get_result
+    test al, al
+    jz .t12_fail
+    lea rdi, [rip + t12_val0]
+    call kahlua.kahlua_val_tag
+    cmp eax, kahlua.KAHLUA_TAG_INT
+    jne .t12_fail
+    lea rdi, [rip + t12_val0]
+    call kahlua.kahlua_val_as_int
+    cmp rax, 42
+    jne .t12_fail
+
+    // Verify result 1 == "ok!" (KAHLUA_TAG_STR)
+    lea rdi, [rip + test_vm]
+    mov esi, 1
+    lea rdx, [rip + t12_val0]
+    call kahlua.kahlua_get_result
+    test al, al
+    jz .t12_fail
+    lea rdi, [rip + t12_val0]
+    call kahlua.kahlua_val_tag
+    cmp eax, kahlua.KAHLUA_TAG_STR
+    jne .t12_fail
+    lea rdi, [rip + t12_val0]
+    call kahlua.kahlua_val_as_str
+    cmp rdx, 3
+    jne .t12_fail
+    cmp byte [rax], 'o'
+    jne .t12_fail
+    cmp byte [rax + 1], 'k'
+    jne .t12_fail
+    cmp byte [rax + 2], '!'
+    jne .t12_fail
+
+    // Verify out-of-range result 2 returns false and sets nil
+    lea rdi, [rip + test_vm]
+    mov esi, 2
+    lea rdx, [rip + t12_val0]
+    call kahlua.kahlua_get_result
+    test al, al
+    jnz .t12_fail
+    lea rdi, [rip + t12_val0]
+    call kahlua.kahlua_val_tag
+    cmp eax, kahlua.KAHLUA_TAG_NIL
+    jne .t12_fail
+
+    // Verify kahlua_get_global("cfg") -> table
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + t12_k_cfg]
+    mov rdx, 3
+    lea rcx, [rip + t12_val0]
+    call kahlua.kahlua_get_global
+    test al, al
+    jz .t12_fail
+    lea rdi, [rip + t12_val0]
+    call kahlua.kahlua_val_as_table
+    test rax, rax
+    jz .t12_fail
+    mov rbx, rax               // rbx = cfg table ptr
+
+    // kahlua_table_get_cstr(tbl, "count", 5, &v) -> 7
+    mov rdi, rbx
+    lea rsi, [rip + t12_k_count]
+    mov rdx, 5
+    lea rcx, [rip + t12_val1]
+    call kahlua.kahlua_table_get_cstr
+    test al, al
+    jz .t12_fail
+    lea rdi, [rip + t12_val1]
+    call kahlua.kahlua_val_as_int
+    cmp rax, 7
+    jne .t12_fail
+
+    // kahlua_table_get_cstr(tbl, "title", 5, &v) -> "hi"
+    mov rdi, rbx
+    lea rsi, [rip + t12_k_title]
+    mov rdx, 5
+    lea rcx, [rip + t12_val1]
+    call kahlua.kahlua_table_get_cstr
+    test al, al
+    jz .t12_fail
+    lea rdi, [rip + t12_val1]
+    call kahlua.kahlua_val_as_str
+    cmp rdx, 2
+    jne .t12_fail
+    cmp byte [rax], 'h'
+    jne .t12_fail
+    cmp byte [rax + 1], 'i'
+    jne .t12_fail
+
+    // kahlua_table_get_cstr(tbl, "missing", 7, &v) -> false
+    mov rdi, rbx
+    lea rsi, [rip + t12_k_missing]
+    mov rdx, 7
+    lea rcx, [rip + t12_val1]
+    call kahlua.kahlua_table_get_cstr
+    test al, al
+    jnz .t12_fail
+
+    // Call throwing Lua function boom() -> KAHLUA_ERR_RT & traceback in test_out
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + t12_fn_boom]
+    mov rdx, 4
+    xor ecx, ecx
+    xor r8d, r8d
+    mov r9, 100000
+    call kahlua.kahlua_call_global
+    cmp eax, kahlua.KAHLUA_ERR_RT
+    jne .t12_fail
+    lea rdi, [rip + test_vm]
+    call kahlua.kahlua_get_out_len
+    cmp rax, 16
+    jb .t12_fail
+
+    // Verify kahlua_destroy is clean and idempotent
+    lea rdi, [rip + test_vm]
+    call kahlua.kahlua_destroy
+    lea rdi, [rip + test_vm]
+    call kahlua.kahlua_destroy
+
+.t12_pass:
+    lea rdi, [rip + s_pass]
+    mov rsi, 7
+    call print_str
+    lea rdi, [rip + tn_12]
+    mov rsi, tn_12_e - tn_12
+    call print_str
+    lea rdi, [rip + s_nl]
+    mov rsi, 1
+    call print_str
+    inc qword [rip + n_pass]
+    jmp .t12_done
+.t12_fail:
+    lea rdi, [rip + s_fail]
+    mov rsi, 7
+    call print_str
+    lea rdi, [rip + tn_12]
+    mov rsi, tn_12_e - tn_12
+    call print_str
+    lea rdi, [rip + s_nl]
+    mov rsi, 1
+    call print_str
+    inc qword [rip + n_fail]
+.t12_done:
+
     // Summary & exit
     mov rax, [rip + n_fail]
     test rax, rax
@@ -810,6 +1014,19 @@ tc_11_e:
 te_11: byte "1337\t855\t-40\t703\ttrue\t309\n"
 te_11_e:
 
+// Test 12: Public Host FFI (kahlua_call_global, zero-alloc kahlua_table_get_cstr, traceback, kahlua_destroy)
+tn_12: byte "12. Public Host FFI (call_global, table_get_cstr, traceback, destroy)"
+tn_12_e:
+tc_12: byte "function on_event(x, msg) return x * 2, msg .. '!' end\nfunction boom() error('kaboom') end\ncfg = { title = 'hi', count = 7 }"
+tc_12_e:
+t12_fn_on_event: byte "on_event"
+t12_fn_boom:     byte "boom"
+t12_arg_ok:      byte "ok"
+t12_k_cfg:       byte "cfg"
+t12_k_count:     byte "count"
+t12_k_title:     byte "title"
+t12_k_missing:   byte "missing"
+
 align 4096
 text_end:
 
@@ -819,4 +1036,7 @@ test_heap = test_vm + kahlua.KAHLUA_VM_SIZE
 test_out  = test_heap + HEAP_BYTES
 n_pass    = test_out + OUT_CAP
 n_fail    = n_pass + 8
-mem_end   = n_fail + 4096
+t12_args  = n_fail + 8
+t12_val0  = t12_args + 32
+t12_val1  = t12_val0 + kahlua.KAHLUA_VAL_SIZE
+mem_end   = t12_val1 + 4096

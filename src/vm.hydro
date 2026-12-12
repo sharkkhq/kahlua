@@ -176,31 +176,7 @@ function upval_ptr(vm: *core.VmState, uv: *core.KUpval): *core.KVal
 end
 
 function vm_ensure_stack(vm: *core.VmState, need: u32): bool
-    if need <= vm.stack_cap then
-        return true
-    end
-    if need > MAX_STACK_CAP then
-        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
-        return false
-    end
-    local nc: u32 = vm.stack_cap * 2
-    if nc < 512 then nc = 512 end
-    while nc < need do nc = nc * 2 end
-    if nc > MAX_STACK_CAP then nc = MAX_STACK_CAP end
-    local nb: *u8 = core.heap_alloc_raw(vm, (nc as u64) * 16)
-    if (nb as u64) == 0 then
-        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
-        return false
-    end
-    if (vm.stack as u64) ~= 0 and vm.stack_top > 0 then
-        rt.rt_memcpy(nb, vm.stack as *const u8, (vm.stack_top as u64) * 16)
-    end
-    if (vm.stack as u64) ~= 0 then
-        core.heap_free_raw(vm, vm.stack as *u8)
-    end
-    vm.stack = nb as *core.KVal
-    vm.stack_cap = nc
-    return true
+    return core.vm_ensure_stack(vm, need)
 end
 
 function vm_ensure_frames(vm: *core.VmState, need: u32): bool
@@ -2530,6 +2506,44 @@ export function vm_eval_finish(vm: *core.VmState, rc: i32): (u64, i32)
         return vm.out_len, vm.err_kind as i32
     end
     return vm.out_len, 0
+end
+
+export function vm_call_global_setup(vm: *core.VmState, name_ptr: *const u8, name_len: u64, args: *const core.KVal, nargs: u32, fuel: u64): i32
+    vm.out_len = 0
+    vm.fuel = fuel
+    vm.err_kind = ERR_OK
+    core.kval_set_nil(&vm.err_val)
+    vm.stack_top = 0
+    vm.frame_count = 0
+    vm.gc_root_top = 0
+    vm.last_nret = 0
+    vm.open_upvals = nil
+    vm.comp_proto_root = nil
+    vm.msgh_depth = 0
+
+    local fn_val: core.KVal
+    if not core.ktable_get_cstr(vm.env, name_ptr, name_len, &fn_val) then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CALL)
+        return ERR_RUNTIME as i32
+    end
+
+    if not core.vm_ensure_stack(vm, 1 + nargs + 16) then
+        return vm.err_kind as i32
+    end
+
+    core.kval_copy(slot(vm, 0), &fn_val)
+    if nargs > 0 and (args as u64) ~= 0 then
+        for i in 0 ..< (nargs as u64) do
+            local src: *core.KVal = ((args as u64) + i * 16) as *core.KVal
+            core.kval_copy(slot(vm, 1 + (i as u32)), src)
+        end
+    end
+    vm.stack_top = 1 + nargs
+
+    if not vm_do_call(vm, 0, nargs, MULTRET, 0, 0) then
+        return vm.err_kind as i32
+    end
+    return 0
 end
 
 // ---- Public Embedding API ----

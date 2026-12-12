@@ -28,9 +28,10 @@ const BLK_FREE: u32 = 0
 const BLK_USED: u32 = 1
 
 // ---- VM Limits ----
-const STACK_CAP: u32 = 512
-const FRAME_CAP: u32 = 64
-const ROOT_CAP:  u32 = 128
+const STACK_CAP:     u32 = 512
+const MAX_STACK_CAP: u32 = 8192
+const FRAME_CAP:     u32 = 64
+const ROOT_CAP:      u32 = 128
 
 // ---- Error Kinds ----
 const ERR_OK:      u32 = 0
@@ -40,14 +41,16 @@ const ERR_FUEL:    u32 = 3
 const ERR_OOM:     u32 = 4
 
 // ---- RT String IDs ----
-const RT_STR_NIL:      u32 = 0
-const RT_STR_TRUE:     u32 = 1
-const RT_STR_FALSE:    u32 = 2
-const RT_STR_TABLE:    u32 = 6
-const RT_STR_FUNCTION: u32 = 7
-const RT_STR_USERDATA: u32 = 8
-const RT_STR_INF:      u32 = 56
-const RT_STR_NAN:      u32 = 57
+const RT_STR_NIL:       u32 = 0
+const RT_STR_TRUE:      u32 = 1
+const RT_STR_FALSE:     u32 = 2
+const RT_STR_TABLE:     u32 = 6
+const RT_STR_FUNCTION:  u32 = 7
+const RT_STR_USERDATA:  u32 = 8
+const RT_STR_ERR_OOM:   u32 = 50
+const RT_STR_ERR_STACK: u32 = 51
+const RT_STR_INF:       u32 = 56
+const RT_STR_NAN:       u32 = 57
 
 // ---- IEEE-754 Constants ----
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -2284,6 +2287,169 @@ export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
     vm.env = env
     vm.gc_paused = 0
     return 0
+end
+
+// ---- Stack Growth & Host FFI Helpers ----
+
+export function vm_ensure_stack(vm: *VmState, need: u32): bool
+    if need <= vm.stack_cap then
+        return true
+    end
+    if need > MAX_STACK_CAP then
+        vm.err_kind = ERR_RUNTIME
+        local s: *KStr = kstr_new_rt(vm, RT_STR_ERR_STACK)
+        if (s as u64) ~= 0 then
+            kval_set_str(&vm.err_val, s)
+        else
+            kval_set_nil(&vm.err_val)
+        end
+        return false
+    end
+    local nc: u32 = vm.stack_cap * 2
+    if nc < STACK_CAP then nc = STACK_CAP end
+    while nc < need do nc = nc * 2 end
+    if nc > MAX_STACK_CAP then nc = MAX_STACK_CAP end
+    local nb: *u8 = heap_alloc_raw(vm, (nc as u64) * 16)
+    if (nb as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        local s: *KStr = kstr_new_rt(vm, RT_STR_ERR_OOM)
+        if (s as u64) ~= 0 then
+            kval_set_str(&vm.err_val, s)
+        else
+            kval_set_nil(&vm.err_val)
+        end
+        return false
+    end
+    if (vm.stack as u64) ~= 0 and vm.stack_top > 0 then
+        rt.rt_memcpy(nb, vm.stack as *const u8, (vm.stack_top as u64) * 16)
+    end
+    if (vm.stack as u64) ~= 0 then
+        heap_free_raw(vm, vm.stack as *u8)
+    end
+    vm.stack = nb as *KVal
+    vm.stack_cap = nc
+    return true
+end
+
+export function kval_tag(v: *const KVal): u32
+    if (v as u64) == 0 then
+        return KVAL_NIL
+    end
+    return v.tag
+end
+
+export function kval_as_bool(v: *const KVal): bool
+    if (v as u64) == 0 or v.tag == KVAL_NIL then
+        return false
+    end
+    if v.tag == KVAL_BOOL then
+        return v.aux ~= 0
+    end
+    return true
+end
+
+export function kval_as_int(v: *const KVal): i64
+    if (v as u64) ~= 0 and v.tag == KVAL_INT then
+        return v.data as i64
+    end
+    return 0
+end
+
+export function kval_as_float(v: *const KVal): u64
+    if (v as u64) ~= 0 and v.tag == KVAL_FLOAT then
+        return v.data
+    end
+    return 0
+end
+
+export function kval_as_str(v: *const KVal): (*const u8, u64)
+    if (v as u64) ~= 0 and v.tag == KVAL_STR and v.data ~= 0 then
+        local s: *KStr = v.data as *KStr
+        return s.ptr, s.len as u64
+    end
+    return nil, 0
+end
+
+export function kval_as_table(v: *const KVal): *KTable
+    if (v as u64) ~= 0 and v.tag == KVAL_TABLE then
+        return v.data as *KTable
+    end
+    return nil
+end
+
+export function kval_set_cstr(vm: *VmState, dst: *KVal, ptr: *const u8, len: u64): bool
+    local s: *KStr = kstr_new(vm, ptr, len)
+    if (s as u64) == 0 then
+        kval_set_nil(dst)
+        return false
+    end
+    kval_set_str(dst, s)
+    return true
+end
+
+export function ktable_set_cstr(vm: *VmState, t: *KTable, key_ptr: *const u8, key_len: u64, val: *const KVal): i32
+    if (t as u64) == 0 or (val as u64) == 0 then
+        return -1
+    end
+    local vcopy: KVal
+    vcopy.tag = val.tag
+    vcopy.aux = val.aux
+    vcopy.data = val.data
+    gc_push_root(vm, t as *GCHdr)
+    local nr: u32 = 1
+    if (vcopy.tag == KVAL_STR or vcopy.tag == KVAL_TABLE or vcopy.tag == KVAL_CLOSURE) and vcopy.data ~= 0 then
+        gc_push_root(vm, vcopy.data as *GCHdr)
+        nr += 1
+    end
+    local s: *KStr = kstr_new(vm, key_ptr, key_len)
+    if (s as u64) == 0 then
+        gc_pop_roots(vm, nr)
+        return -1
+    end
+    gc_push_root(vm, s as *GCHdr)
+    nr += 1
+    local rc: i32 = ktable_set_str(vm, t, s, &vcopy)
+    gc_pop_roots(vm, nr)
+    return rc
+end
+
+export function kahlua_vm_set_output(vm: *VmState, out_buf: *u8, out_cap: u64)
+    vm.out_buf = out_buf
+    vm.out_cap = out_cap
+    vm.out_len = 0
+end
+
+export function kahlua_vm_get_out_len(vm: *const VmState): u64
+    return vm.out_len
+end
+
+export function kahlua_vm_get_last_nret(vm: *const VmState): u32
+    return vm.last_nret
+end
+
+export function kahlua_vm_slot_ptr(vm: *VmState, idx: u32): *KVal
+    if (vm.stack as u64) == 0 or idx >= vm.stack_cap then
+        return nil
+    end
+    return ((vm.stack as u64) + (idx as u64) * 16) as *KVal
+end
+
+export function kahlua_vm_get_global(vm: *VmState, name_ptr: *const u8, name_len: u64, out: *KVal): bool
+    return ktable_get_cstr(vm.env, name_ptr, name_len, out)
+end
+
+export function kahlua_vm_set_global(vm: *VmState, name_ptr: *const u8, name_len: u64, val: *const KVal): i32
+    return ktable_set_cstr(vm, vm.env, name_ptr, name_len, val)
+end
+
+export function kahlua_vm_get_result(vm: *const VmState, idx: u32, out: *KVal): bool
+    if (vm.stack as u64) ~= 0 and idx < vm.last_nret and idx < vm.stack_cap then
+        local src: *KVal = ((vm.stack as u64) + (idx as u64) * 16) as *KVal
+        kval_copy(out, src)
+        return true
+    end
+    kval_set_nil(out)
+    return false
 end
 
 end

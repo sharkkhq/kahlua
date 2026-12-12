@@ -87,6 +87,13 @@ contract kahlua_vm_eval
     stack_net 0
 end
 
+contract kahlua_vm_call_global
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract vm_jit_compile
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
@@ -1848,6 +1855,35 @@ kahlua_vm_eval:
                 a1 := r0
                 a0 := s_vm
                 invoke vm.vm_eval_finish
+            end
+        end
+        ret
+    end
+
+// kahlua_vm_call_global(a0=vm, a1=name_ptr, a2=name_len, a3=args, a4=nargs, a5=fuel) -> r0=err_kind
+align 16
+kahlua_vm_call_global:
+    do
+        let s_vm @ abi.s0
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        frame save abi.lr, abi.s0, align 16
+            s_vm := a0
+            invoke vm.vm_call_global_setup
+            if r0 ~= 0 then
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_eval_finish
+                r0 := r1
+            else
+                a0 := s_vm
+                a1 = 0
+                invoke vm_run_fast
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_eval_finish
+                r0 := r1
             end
         end
         ret
