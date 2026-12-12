@@ -4,6 +4,7 @@
 -- expect: ok-num-float
 -- expect: ok-std
 -- expect: ok-for-limit
+-- expect: ok-jit-ext
 
 -- 1. JIT Bug J1: OSR deopt inside nested native self-recursion (native_depth > 0)
 local function rec_deopt_tbl(n)
@@ -134,3 +135,52 @@ for i = -5, 0.0 / 0.0 do
 end
 assert(c3 == 0)
 print("ok-for-limit")
+
+-- 7. JIT Commit 4b: SSE2 f64 ops, NaN compare, OP_MOD/IDIV, OP_GET/SET_FIELD, cross-proto JIT OP_CALL + callee deopt
+local function jit_f64_ops(n)
+    local acc = 0.0
+    for i = 1, n do
+        local x = i / 2
+        acc = acc + x * 1.5 - 0.25
+    end
+    local nan = 0.0 / 0.0
+    assert(not (nan < 1.0))
+    assert(not (nan <= 1.0))
+    assert(not (1.0 < nan))
+    assert(not (1.0 <= nan))
+    assert(1.5 < 2.5 and 2.5 <= 2.5 and not (2.5 < 1.5))
+    return acc
+end
+for k = 1, 6 do
+    assert(jit_f64_ops(10) == 38.75)
+end
+
+local function jit_mod_idiv(a, b)
+    return (a // b) * 100 + (a % b)
+end
+for k = 1, 6 do
+    assert(jit_mod_idiv(17, 5) == 302)
+    assert(jit_mod_idiv(-7, 3) == -298)
+end
+
+local function jit_callee(obj, delta)
+    if delta < 0 then
+        local tmp = { z = 1 } -- force callee deopt inside cross-proto JIT call
+        return obj.x + tmp.z
+    end
+    obj.x = obj.x + delta
+    return obj.x
+end
+local function jit_caller(obj, n)
+    local s = 0
+    for i = 1, n do
+        s = s + jit_callee(obj, 2)
+    end
+    return s + jit_callee(obj, -1)
+end
+local o = { x = 10 }
+for k = 1, 6 do
+    o.x = 10
+    assert(jit_caller(o, 3) == (12 + 14 + 16) + 17)
+end
+print("ok-jit-ext")

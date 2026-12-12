@@ -670,28 +670,30 @@ export function gc_collect(vm: *VmState)
     // Iterative transitive closure (O(1) stack space, 0 heap allocations)
     gc_drain_gray(vm)
 
-    // 1b. Clear dead hash keys pointing to unmarked GC objects before sweep
-    local scan: *GCHdr = vm.gc_all
-    while (scan as u64) ~= 0 do
-        if scan.marked ~= 0 and scan.kind == GC_TABLE then
-            local t: *KTable = scan as *KTable
-            if (t.entries as u64) ~= 0 then
-                for i in 0 ..< (t.hash_cap as u64) do
-                    local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
-                    local ek: *KVal = (ent as u64) as *KVal
-                    local ev: *KVal = ((ent as u64) + 16) as *KVal
-                    if ev.tag == KVAL_NIL and (ek.tag == KVAL_STR or ek.tag == KVAL_TABLE or ek.tag == KVAL_CLOSURE) then
-                        local kobj: *GCHdr = ek.data as *GCHdr
-                        if (kobj as u64) == 0 or kobj.marked == 0 then
-                            ek.tag = KVAL_TOMB
-                            ek.aux = 0
-                            ek.data = 0
+    // 1b. Clear dead hash keys pointing to unmarked GC objects before sweep (only if any table ever deleted a key)
+    if vm.pad2_hi ~= 0 then
+        local scan: *GCHdr = vm.gc_all
+        while (scan as u64) ~= 0 do
+            if scan.marked ~= 0 and scan.kind == GC_TABLE then
+                local t: *KTable = scan as *KTable
+                if (t.entries as u64) ~= 0 and t.hash_used > t.hash_live then
+                    for i in 0 ..< (t.hash_cap as u64) do
+                        local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
+                        local ek: *KVal = (ent as u64) as *KVal
+                        local ev: *KVal = ((ent as u64) + 16) as *KVal
+                        if ev.tag == KVAL_NIL and (ek.tag == KVAL_STR or ek.tag == KVAL_TABLE or ek.tag == KVAL_CLOSURE) then
+                            local kobj: *GCHdr = ek.data as *GCHdr
+                            if (kobj as u64) == 0 or kobj.marked == 0 then
+                                ek.tag = KVAL_TOMB
+                                ek.aux = 0
+                                ek.data = 0
+                            end
                         end
                     end
                 end
             end
+            scan = scan.next_gc
         end
-        scan = scan.next_gc
     end
 
     // 2. Sweep unmarked objects
@@ -1128,11 +1130,21 @@ function next_pow2(n: u32): u32
 end
 
 export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
-    local h: *GCHdr = gc_alloc_obj(vm, GC_TABLE, sizeof(KTable) as u64)
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_TABLE, sizeof(KTable) as u64, 0)
     if (h as u64) == 0 then
         return nil
     end
     local t: *KTable = h as *KTable
+    t.arr = nil
+    t.entries = nil
+    t.arr_cap = 0
+    t.hash_cap = 0
+    t.hash_used = 0
+    t.hash_live = 0
+    t.gray_next = nil
+    if nseq == 0 and nrec == 0 then
+        return t
+    end
     gc_push_root(vm, h)
     if nseq > 0 then
         local abytes: u64 = (nseq as u64) * 16
@@ -1156,7 +1168,15 @@ export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
             gc_pop_roots(vm, 1)
             return nil
         end
-        rt.rt_memset(hp, 0, hbytes)
+        if hc == 4 then
+            local qp: *u64 = hp as *u64
+            qp[0] = 0; qp[2] = 0
+            qp[4] = 0; qp[6] = 0
+            qp[8] = 0; qp[10] = 0
+            qp[12] = 0; qp[14] = 0
+        else
+            rt.rt_memset(hp, 0, hbytes)
+        end
         t.entries = hp as *KTableEntry
         t.hash_cap = hc
     end
@@ -1396,6 +1416,7 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                         if t.hash_live > 0 then
                             t.hash_live -= 1
                         end
+                        vm.pad2_hi = 1
                     end
                 else
                     if ev.tag == KVAL_NIL then
@@ -2070,15 +2091,17 @@ end
 
 export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     gc_push_root(vm, proto as *GCHdr)
-    local h: *GCHdr = gc_alloc_obj(vm, GC_CLOSURE, sizeof(KClosure) as u64)
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_CLOSURE, sizeof(KClosure) as u64, 0)
     if (h as u64) == 0 then
         gc_pop_roots(vm, 1)
         return nil
     end
     local cl: *KClosure = h as *KClosure
     cl.proto = proto
+    cl.upvals = nil
+    cl.gray_next = nil
+    cl.inline_uv = 0
     if proto.upval_len == 1 then
-        cl.inline_uv = 0
         cl.upvals = ((cl as u64) + 40) as *u64
     elseif proto.upval_len > 1 then
         gc_push_root(vm, h)
@@ -2097,12 +2120,17 @@ export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
 end
 
 export function kupval_new(vm: *VmState, stack_idx: u64): *KUpval
-    local h: *GCHdr = gc_alloc_obj(vm, GC_UPVAL, sizeof(KUpval) as u64)
+    local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_UPVAL, sizeof(KUpval) as u64, 0)
     if (h as u64) == 0 then
         return nil
     end
     local uv: *KUpval = h as *KUpval
     uv.stack_idx = stack_idx
+    uv.next_open = nil
+    uv.closed.tag = 0
+    uv.closed.aux = 0
+    uv.closed.data = 0
+    uv.gray_next = nil
     return uv
 end
 
