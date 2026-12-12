@@ -565,14 +565,32 @@ end
 
 function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
     local p: *core.KProto = fs.proto
-    // Deduplicate identical constants
+    // Deduplicate identical constants (strict tag + raw bit equality for floats so -0.0 ~= +0.0 and 1 ~= 1.0)
     for i in 0 ..< (p.const_len as u64) do
         local existing: *core.KVal = ((p.consts as u64) + i * 16) as *core.KVal
         if existing.tag == v.tag then
-            if core.kval_eq(existing, v) then
+            if v.tag == KVAL_NIL then
+                return i as u32
+            elseif v.tag == KVAL_BOOL then
+                if existing.aux == v.aux then
+                    return i as u32
+                end
+            elseif v.tag == KVAL_INT or v.tag == KVAL_FLOAT then
+                if existing.data == v.data then
+                    return i as u32
+                end
+            elseif v.tag == KVAL_STR then
+                if core.kstr_eq(existing.data as *core.KStr, v.data as *core.KStr) then
+                    return i as u32
+                end
+            elseif core.kval_eq(existing, v) then
                 return i as u32
             end
         end
+    end
+    if p.const_len >= 65535 then
+        comp_err(c, RT_STR_ERR_TOO_MANY_CONSTS)
+        return 0
     end
     if p.const_len >= p.const_cap then
         local nc: u32 = p.const_cap * 2
@@ -1502,7 +1520,7 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         elseif d.kind == DECL_GLOBAL_VAR then
             if names_eq(c, d.name_start, d.name_len, name_start, name_len) then
                 local ci: u32 = add_str_const(c, fs, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
-                return (VAR_GLOBAL as u64) | ((d.is_const as u64) << 8) | ((d.ty as u64) << 16), ci
+                return (VAR_GLOBAL as u64) | ((d.is_const as u64) << 8) | ((d.ty as u64) << 16) | ((1 as u64) << 32), ci
             end
         elseif d.kind == DECL_GLOBAL_STAR then
             if not saw_star then
@@ -1525,11 +1543,12 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
             return (VAR_UPVAL as u64) | ((pconst as u64) << 8) | (pinfo & 0xFFFF0000), uv
         else
             local ci: u32 = add_str_const(c, fs, ((c.src as u64) + (name_start as u64)) as *const u8, name_len as u64)
+            local p_explicit: u64 = pinfo & ((1 as u64) << 32)
             local gc: u8 = pconst
-            if saw_star then
+            if saw_star and p_explicit == 0 then
                 gc = star_const
             end
-            return (VAR_GLOBAL as u64) | ((gc as u64) << 8) | (pinfo & 0xFFFF0000), ci
+            return (VAR_GLOBAL as u64) | ((gc as u64) << 8) | (pinfo & 0xFFFF0000) | p_explicit, ci
         end
     end
 
@@ -1771,14 +1790,9 @@ function parse_table_ctor_to(c: *Compiler, dst: u32)
             local vr: u32 = alloc_reg(c) // always tbl_reg + 1!
             local is_mr: bool = parse_expr_to(c, vr)
             local is_last: bool = (c.cur.kind == TOK_RBRACE)
-            if is_last and is_mr and c.last_multret_pc >= 0 then
+            if is_last and is_mr and c.last_multret_pc >= 0 and arr_idx <= 255 then
                 patch_c(c, c.last_multret_pc as u32, 0) // MULTRET
-                if arr_idx <= 255 then
-                    emit_abc(c, OP_SET_LIST, tbl_reg, 0, arr_idx)
-                else
-                    // Set large starting index via OP_SET_LIST_W (only single item fallback? No: use OP_SET_LIST with C=0? Wait: arr_idx<=255 covers normal ctors; for >255 emit OP_SET_LIST_W for fixed items)
-                    emit_abx(c, OP_SET_LIST_W, tbl_reg, arr_idx)
-                end
+                emit_abc(c, OP_SET_LIST, tbl_reg, 0, arr_idx)
             else
                 if arr_idx <= 255 then
                     emit_abc(c, OP_SET_LIST, tbl_reg, 1, arr_idx)
@@ -2703,6 +2717,10 @@ function parse_repeat_stmt(c: *Compiler)
     end
     fs.scope_depth -= 1
     local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    if back < -32768 or back > 32767 then
+        comp_err(c, RT_STR_ERR_JMP_RANGE)
+        return
+    end
     emit_abx(c, OP_JMP_FALSE, cond_r, (back as u32) & 0xFFFF)
     if is_tmp then cur_fs(c).free_reg = saved_free end
     reset_free_reg(c)
@@ -2758,6 +2776,10 @@ function parse_for_stmt(c: *Compiler)
         end_scope(c)
         fs = cur_fs(c)
         local back: i32 = (body_pc as i32) - ((fs.proto.code_len + 1) as i32)
+        if back < -32768 or back > 32767 then
+            comp_err(c, RT_STR_ERR_JMP_RANGE)
+            return
+        end
         emit_abx(c, OP_FOR_LOOP, base_slot, (back as u32) & 0xFFFF)
         patch_jmp(c, prep_pc)
         leave_loop(c)

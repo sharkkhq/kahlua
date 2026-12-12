@@ -133,8 +133,10 @@ export struct KProto
     hot_count:  u32
     jit_code:   *u8
     gray_next:  *GCHdr
+    jit_size:   u32
+    pad_j:      u32
 end
-const assert(sizeof(KProto) == 104)
+const assert(sizeof(KProto) == 112)
 
 export struct KClosure
     gc:        GCHdr
@@ -531,9 +533,9 @@ function gc_drain_gray(vm: *VmState)
                 for i in 0 ..< (t.hash_cap as u64) do
                     local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
                     local ek: *KVal = (ent as u64) as *KVal
-                    if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB then
+                    local ev: *KVal = ((ent as u64) + 16) as *KVal
+                    if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB and ev.tag ~= KVAL_NIL then
                         gc_mark_val(vm, ek)
-                        local ev: *KVal = ((ent as u64) + 16) as *KVal
                         gc_mark_val(vm, ev)
                     end
                 end
@@ -627,6 +629,30 @@ export function gc_collect(vm: *VmState)
     // Iterative transitive closure (O(1) stack space, 0 heap allocations)
     gc_drain_gray(vm)
 
+    // 1b. Clear dead hash keys pointing to unmarked GC objects before sweep
+    local scan: *GCHdr = vm.gc_all
+    while (scan as u64) ~= 0 do
+        if scan.marked ~= 0 and scan.kind == GC_TABLE then
+            local t: *KTable = scan as *KTable
+            if (t.entries as u64) ~= 0 then
+                for i in 0 ..< (t.hash_cap as u64) do
+                    local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
+                    local ek: *KVal = (ent as u64) as *KVal
+                    local ev: *KVal = ((ent as u64) + 16) as *KVal
+                    if ev.tag == KVAL_NIL and (ek.tag == KVAL_STR or ek.tag == KVAL_TABLE or ek.tag == KVAL_CLOSURE) then
+                        local kobj: *GCHdr = ek.data as *GCHdr
+                        if (kobj as u64) == 0 or kobj.marked == 0 then
+                            ek.tag = KVAL_TOMB
+                            ek.aux = 0
+                            ek.data = 0
+                        end
+                    end
+                end
+            end
+        end
+        scan = scan.next_gc
+    end
+
     // 2. Sweep unmarked objects
     local prev: *GCHdr = nil
     local cur: *GCHdr = vm.gc_all
@@ -652,6 +678,9 @@ export function gc_collect(vm: *VmState)
                 heap_free_raw(vm, cl.upvals as *u8)
             elseif k == GC_PROTO then
                 local p: *KProto = cur as *KProto
+                if (p.jit_code as u64) ~= 0 and p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
+                    rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
+                end
                 heap_free_raw(vm, p.code as *u8)
                 heap_free_raw(vm, p.consts as *u8)
                 heap_free_raw(vm, p.protos as *u8)
@@ -872,6 +901,36 @@ export function kval_eq(a: *KVal, b: *KVal): bool
     return false
 end
 
+function int_lt_f64(i: i64, fb: u64): bool
+    if f64_is_nan(fb) then
+        return false
+    end
+    local exp: u64 = (fb >> 52) & 0x7FF
+    if exp >= 1086 then
+        return (fb & F64_SIGN_MASK) == 0
+    end
+    local cf: i64 = rt.rt_f64_to_i64(rt.rt_f64_ceil(fb))
+    return i < cf
+end
+
+function f64_lt_int(fb: u64, i: i64): bool
+    if f64_is_nan(fb) then
+        return false
+    end
+    local exp: u64 = (fb >> 52) & 0x7FF
+    if exp >= 1086 then
+        if (fb & F64_SIGN_MASK) == 0 then
+            return false
+        end
+        if fb == 0xC3E0000000000000 then
+            return (-9223372036854775807 - 1) < i
+        end
+        return true
+    end
+    local ff: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(fb))
+    return ff < i
+end
+
 export function kval_lt(a: *KVal, b: *KVal): i32
     local ta: u32 = a.tag
     local tb: u32 = b.tag
@@ -880,10 +939,18 @@ export function kval_lt(a: *KVal, b: *KVal): i32
             return 1
         end
         return 0
-    elseif (ta == KVAL_INT or ta == KVAL_FLOAT) and (tb == KVAL_INT or tb == KVAL_FLOAT) then
-        local fa, _ = kval_to_f64(a)
-        local fb, _ = kval_to_f64(b)
-        if rt.rt_f64_cmp(fa, fb) == -1 then
+    elseif ta == KVAL_FLOAT and tb == KVAL_FLOAT then
+        if rt.rt_f64_cmp(a.data, b.data) == -1 then
+            return 1
+        end
+        return 0
+    elseif ta == KVAL_INT and tb == KVAL_FLOAT then
+        if int_lt_f64(a.data as i64, b.data) then
+            return 1
+        end
+        return 0
+    elseif ta == KVAL_FLOAT and tb == KVAL_INT then
+        if f64_lt_int(a.data, b.data as i64) then
             return 1
         end
         return 0
@@ -904,11 +971,19 @@ export function kval_le(a: *KVal, b: *KVal): i32
             return 1
         end
         return 0
-    elseif (ta == KVAL_INT or ta == KVAL_FLOAT) and (tb == KVAL_INT or tb == KVAL_FLOAT) then
-        local fa, _ = kval_to_f64(a)
-        local fb, _ = kval_to_f64(b)
-        local c: i64 = rt.rt_f64_cmp(fa, fb)
+    elseif ta == KVAL_FLOAT and tb == KVAL_FLOAT then
+        local c: i64 = rt.rt_f64_cmp(a.data, b.data)
         if c == -1 or c == 0 then
+            return 1
+        end
+        return 0
+    elseif ta == KVAL_INT and tb == KVAL_FLOAT then
+        if (not f64_is_nan(b.data)) and (not f64_lt_int(b.data, a.data as i64)) then
+            return 1
+        end
+        return 0
+    elseif ta == KVAL_FLOAT and tb == KVAL_INT then
+        if (not f64_is_nan(a.data)) and (not int_lt_f64(b.data as i64, a.data)) then
             return 1
         end
         return 0
@@ -1057,18 +1132,20 @@ function ktable_rehash(vm: *VmState, t: *KTable, new_cap: u32): i32
             local ok: *KVal = (oe as u64) as *KVal
             if ok.tag ~= KVAL_NIL and ok.tag ~= KVAL_TOMB then
                 local ov: *KVal = ((oe as u64) + 16) as *KVal
-                local idx: u32 = kval_hash(ok) & mask
-                while true do
-                    local ne: *KTableEntry = ((new_ent as u64) + (idx as u64) * 32) as *KTableEntry
-                    local nk: *KVal = (ne as u64) as *KVal
-                    if nk.tag == KVAL_NIL then
-                        kval_copy(nk, ok)
-                        local nv: *KVal = ((ne as u64) + 16) as *KVal
-                        kval_copy(nv, ov)
-                        live += 1
-                        break
+                if ov.tag ~= KVAL_NIL then
+                    local idx: u32 = kval_hash(ok) & mask
+                    while true do
+                        local ne: *KTableEntry = ((new_ent as u64) + (idx as u64) * 32) as *KTableEntry
+                        local nk: *KVal = (ne as u64) as *KVal
+                        if nk.tag == KVAL_NIL then
+                            kval_copy(nk, ok)
+                            local nv: *KVal = ((ne as u64) + 16) as *KVal
+                            kval_copy(nv, ov)
+                            live += 1
+                            break
+                        end
+                        idx = (idx + 1) & mask
                     end
-                    idx = (idx + 1) & mask
                 end
             end
         end
@@ -1114,11 +1191,14 @@ function ktable_grow_arr(vm: *VmState, t: *KTable, min_cap: u32): i32
                 if iv >= 1 and (iv as u64) <= (new_cap as u64) then
                     local dst: *KVal = ((t.arr as u64) + ((iv - 1) as u64) * 16) as *KVal
                     local ev: *KVal = ((ent as u64) + 16) as *KVal
-                    kval_copy(dst, ev)
-                    ek.tag = KVAL_TOMB
-                    if t.hash_live > 0 then
-                        t.hash_live -= 1
+                    if ev.tag ~= KVAL_NIL then
+                        kval_copy(dst, ev)
+                        if t.hash_live > 0 then
+                            t.hash_live -= 1
+                        end
                     end
+                    ek.tag = KVAL_TOMB
+                    kval_set_nil(ev)
                 end
             end
         end
@@ -1180,7 +1260,7 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
         if rc ~= 0 then
             return rc
         end
-    elseif ((t.hash_used + 1) * 10) >= (t.hash_cap * 7) then
+    elseif val.tag ~= KVAL_NIL and ((t.hash_used + 1) * 10) >= (t.hash_cap * 7) then
         local nc: u32 = t.hash_cap * 2
         if (t.hash_live * 4) < t.hash_cap then
             nc = t.hash_cap
@@ -1200,6 +1280,7 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
     for step in 0 ..< (t.hash_cap as u64) do
         local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
         local ek: *KVal = (ent as u64) as *KVal
+        local ev: *KVal = ((ent as u64) + 16) as *KVal
         if ek.tag == KVAL_NIL then
             if val.tag == KVAL_NIL then
                 return 0
@@ -1211,7 +1292,7 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                 t.hash_live += 1
             else
                 kval_copy(ek, &norm_k)
-                kval_copy(((ent as u64) + 16) as *KVal, val)
+                kval_copy(ev, val)
                 t.hash_used += 1
                 t.hash_live += 1
             end
@@ -1223,18 +1304,29 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
         else
             if kval_eq(ek, &norm_k) then
                 if val.tag == KVAL_NIL then
-                    ek.tag = KVAL_TOMB
-                    kval_set_nil(((ent as u64) + 16) as *KVal)
-                    if t.hash_live > 0 then
-                        t.hash_live -= 1
+                    if ev.tag ~= KVAL_NIL then
+                        kval_set_nil(ev)
+                        if t.hash_live > 0 then
+                            t.hash_live -= 1
+                        end
                     end
                 else
-                    kval_copy(((ent as u64) + 16) as *KVal, val)
+                    if ev.tag == KVAL_NIL then
+                        t.hash_live += 1
+                    end
+                    kval_copy(ev, val)
                 end
                 return 0
+            elseif ev.tag == KVAL_NIL then
+                if first_tomb < 0 then
+                    first_tomb = idx as i64
+                end
             end
         end
         idx = (idx + 1) & mask
+    end
+    if val.tag == KVAL_NIL then
+        return 0
     end
     return -2
 end
@@ -1327,10 +1419,6 @@ export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal):
         if key.tag == KVAL_INT or key.tag == KVAL_FLOAT then
             local iv, ok = kval_to_i64(key)
             if ok and iv >= 1 and (iv as u64) <= (t.arr_cap as u64) then
-                local slot: *KVal = ((t.arr as u64) + ((iv - 1) as u64) * 16) as *KVal
-                if slot.tag == KVAL_NIL then
-                    return -1
-                end
                 start_arr = iv as u32
                 found = true
             end
@@ -1379,9 +1467,10 @@ export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal):
     while hi < t.hash_cap do
         local ent: *KTableEntry = ((t.entries as u64) + (hi as u64) * 32) as *KTableEntry
         local ek: *KVal = (ent as u64) as *KVal
-        if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB then
+        local ev: *KVal = ((ent as u64) + 16) as *KVal
+        if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB and ev.tag ~= KVAL_NIL then
             kval_copy(out_k, ek)
-            kval_copy(out_v, ((ent as u64) + 16) as *KVal)
+            kval_copy(out_v, ev)
             return 1
         end
         hi += 1
@@ -1439,6 +1528,72 @@ function fmt_f64(bits: u64, buf: *u8): u64
     if f64_is_inf(abs_bits) then
         rt.rt_memcpy(((buf as u64) + pos) as *u8, rt.rt_str_ptr(RT_STR_INF), 3)
         return pos + 3
+    end
+    // Scientific notation for |x| >= 2^63 (avoids rt_f64_to_i64 overflow)
+    local exp_bits: u64 = (abs_bits >> 52) & 0x7FF
+    if exp_bits >= 1086 then
+        local p2: u64 = rt.rt_f64_mul(F64_TEN, F64_TEN)
+        local p4: u64 = rt.rt_f64_mul(p2, p2)
+        local p8: u64 = rt.rt_f64_mul(p4, p4)
+        local p16: u64 = rt.rt_f64_mul(p8, p8)
+        local v: u64 = abs_bits
+        local exp10: i64 = 0
+        while rt.rt_f64_cmp(v, p16) >= 0 do
+            v = rt.rt_f64_div(v, p16)
+            exp10 += 16
+        end
+        if rt.rt_f64_cmp(v, p8) >= 0 then
+            v = rt.rt_f64_div(v, p8)
+            exp10 += 8
+        end
+        if rt.rt_f64_cmp(v, p4) >= 0 then
+            v = rt.rt_f64_div(v, p4)
+            exp10 += 4
+        end
+        if rt.rt_f64_cmp(v, p2) >= 0 then
+            v = rt.rt_f64_div(v, p2)
+            exp10 += 2
+        end
+        if rt.rt_f64_cmp(v, F64_TEN) >= 0 then
+            v = rt.rt_f64_div(v, F64_TEN)
+            exp10 += 1
+        end
+        local scale_s: u64 = rt.rt_i64_to_f64(1000000)
+        local half_s: u64 = 0x3FE0000000000000
+        local scaled: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(rt.rt_f64_add(rt.rt_f64_mul(v, scale_s), half_s)))
+        if scaled >= 10000000 then
+            scaled = 1000000
+            exp10 += 1
+        end
+        local lead: u64 = rt.rt_udiv_u64(scaled as u64, 1000000)
+        local fdig_s: u64 = rt.rt_umod_u64(scaled as u64, 1000000)
+        buf[pos] = (48 + lead) as u8
+        pos += 1
+        if fdig_s > 0 then
+            buf[pos] = 46 // '.'
+            pos += 1
+            local sbuf: [8]u8
+            local rem_s: u64 = fdig_s
+            local ks: u64 = 6
+            while ks > 0 do
+                ks -= 1
+                sbuf[ks] = (48 + rt.rt_umod_u64(rem_s, 10)) as u8
+                rem_s = rt.rt_udiv_u64(rem_s, 10)
+            end
+            local slen: u64 = 6
+            while slen > 1 and sbuf[slen - 1] == 48 do
+                slen -= 1
+            end
+            for i in 0 ..< slen do
+                buf[pos] = sbuf[i]
+                pos += 1
+            end
+        end
+        buf[pos] = 101 // 'e'
+        buf[pos + 1] = 43 // '+'
+        pos += 2
+        pos += fmt_i64(exp10, ((buf as u64) + pos) as *u8)
+        return pos
     end
     // Integer part + up to 6 fractional digits (clean Lua decimal formatting)
     local ipart_f: u64 = rt.rt_f64_floor(abs_bits)
@@ -1613,14 +1768,41 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
     local ipart: u64 = 0
     local fpart: u64 = 0
     local is_flt: bool = false
+    local u64_ov: bool = false
     local any: bool = false
     while i < len and ptr[i] >= 48 and ptr[i] <= 57 do
         local d: u64 = (ptr[i] - 48) as u64
-        ipart = ipart * 10 + d
+        if not u64_ov then
+            if ipart > 1844674407370955161 or (ipart == 1844674407370955161 and d > 5) then
+                u64_ov = true
+                is_flt = true
+                if ipart <= 0x7FFFFFFFFFFFFFFF then
+                    fpart = rt.rt_i64_to_f64(ipart as i64)
+                else
+                    local half_u: u64 = (ipart >> 1) | (ipart & 1)
+                    fpart = rt.rt_f64_mul(rt.rt_i64_to_f64(half_u as i64), 0x4000000000000000)
+                end
+                fpart = rt.rt_f64_add(rt.rt_f64_mul(fpart, F64_TEN), rt.rt_i64_to_f64(d as i64))
+            else
+                ipart = ipart * 10 + d
+            end
+        else
+            fpart = rt.rt_f64_add(rt.rt_f64_mul(fpart, F64_TEN), rt.rt_i64_to_f64(d as i64))
+        end
         any = true
         i += 1
     end
-    fpart = rt.rt_i64_to_f64(ipart as i64)
+    if not u64_ov then
+        if (not neg and ipart > 0x7FFFFFFFFFFFFFFF) or (neg and ipart > 0x8000000000000000) then
+            is_flt = true
+        end
+        if ipart <= 0x7FFFFFFFFFFFFFFF then
+            fpart = rt.rt_i64_to_f64(ipart as i64)
+        else
+            local half_u: u64 = (ipart >> 1) | (ipart & 1)
+            fpart = rt.rt_f64_mul(rt.rt_i64_to_f64(half_u as i64), 0x4000000000000000)
+        end
+    end
     if i < len and ptr[i] == 46 then // '.'
         is_flt = true
         i += 1
@@ -1649,21 +1831,33 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
         local exp: i64 = 0
         local eany: bool = false
         while i < len and ptr[i] >= 48 and ptr[i] <= 57 do
-            exp = exp * 10 + ((ptr[i] - 48) as i64)
+            if exp < 1000000 then
+                exp = exp * 10 + ((ptr[i] - 48) as i64)
+            end
             eany = true
             i += 1
         end
         if not eany then
             return false
         end
-        local k: i64 = 0
-        while k < exp do
+        if exp > 350 then
             if eneg then
-                fpart = rt.rt_f64_div(fpart, F64_TEN)
+                fpart = 0
             else
-                fpart = rt.rt_f64_mul(fpart, F64_TEN)
+                if (fpart & (~F64_SIGN_MASK)) ~= 0 then
+                    fpart = F64_EXP_MASK
+                end
             end
-            k += 1
+        else
+            local k: i64 = 0
+            while k < exp do
+                if eneg then
+                    fpart = rt.rt_f64_div(fpart, F64_TEN)
+                else
+                    fpart = rt.rt_f64_mul(fpart, F64_TEN)
+                end
+                k += 1
+            end
         end
     end
     while i < len and is_space(ptr[i]) do

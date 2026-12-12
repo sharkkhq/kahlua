@@ -720,6 +720,11 @@ region text
                         invoke rt_f64_sub
                     else
                         r0 := trunc_f
+                        if r0 == 0 then
+                            if x <s 0 then
+                                movi @r0, 0x8000000000000000
+                            end
+                        end
                     end
                 end
             end
@@ -753,6 +758,11 @@ region text
                         invoke rt_f64_add
                     else
                         r0 := trunc_f
+                        if r0 == 0 then
+                            if x <s 0 then
+                                movi @r0, 0x8000000000000000
+                            end
+                        end
                     end
                 end
             end
