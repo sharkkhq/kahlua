@@ -7,7 +7,8 @@
 -- 1. setmetatable / getmetatable / __metatable protection / GC survival
 assert(getmetatable(nil) == nil)
 assert(getmetatable(42) == nil)
-assert(getmetatable("abc") == nil)
+assert(getmetatable(true) == nil)
+assert(getmetatable("abc").__index == string)
 assert(getmetatable({}) == nil)
 local ok_bad1 = pcall(setmetatable, 123, {})
 assert(not ok_bad1)

@@ -183,6 +183,7 @@ const RT_STR_G:            u32 = 87
 const RT_STR_SETMETATABLE: u32 = 88
 const RT_STR_GETMETATABLE: u32 = 89
 const RT_STR_MM_METATABLE: u32 = 90
+const RT_STR_MM_INDEX:     u32 = 91
 const RT_STR_MM_CALL:      u32 = 93
 const RT_STR_ERR_PROT_MT:  u32 = 114
 const RT_STR_XPCALL:       u32 = 118
@@ -535,6 +536,20 @@ export function kahlua_open_stdlib(vm: *core.VmState)
             local sv: core.KVal
             core.kval_set_table(&sv, s_tbl)
             core.ktable_set_str(vm, env, sk, &sv)
+        end
+        local str_mt: *core.KTable = core.ktable_new(vm, 0, 4)
+        if (str_mt as u64) ~= 0 then
+            core.gc_push_root(vm, (str_mt) as *core.GCHdr)
+            local ik: *core.KStr = core.kstr_new_rt(vm, RT_STR_MM_INDEX)
+            if (ik as u64) ~= 0 then
+                core.gc_push_root(vm, (ik) as *core.GCHdr)
+                local sv: core.KVal
+                core.kval_set_table(&sv, s_tbl)
+                core.ktable_set_str(vm, str_mt, ik, &sv)
+                core.gc_pop_roots(vm, 1)
+            end
+            core.vm_set_str_mt(vm, str_mt)
+            core.gc_pop_roots(vm, 1)
         end
         core.gc_pop_roots(vm, 1)
     end
@@ -4112,17 +4127,15 @@ end
 function nat_getmetatable(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local a0: *core.KVal = slot_ptr(vm, base)
-    if a0.tag == KVAL_TABLE then
-        local t: *core.KTable = a0.data as *core.KTable
-        if (t.metatable as u64) ~= 0 then
-            local prot: core.KVal
-            if core.ktable_get_rt(t.metatable, RT_STR_MM_METATABLE, &prot) then
-                core.kval_copy(a0, &prot)
-            else
-                core.kval_set_table(a0, t.metatable)
-            end
-            return 1
+    local mt: *core.KTable = core.vm_get_val_mt(vm, a0)
+    if (mt as u64) ~= 0 then
+        local prot: core.KVal
+        if core.ktable_get_rt(mt, RT_STR_MM_METATABLE, &prot) then
+            core.kval_copy(a0, &prot)
+        else
+            core.kval_set_table(a0, mt)
         end
+        return 1
     end
     core.kval_set_nil(a0)
     return 1

@@ -169,6 +169,7 @@ RT_STR_G = 87
 RT_STR_SETMETATABLE = 88
 RT_STR_GETMETATABLE = 89
 RT_STR_MM_METATABLE = 90
+RT_STR_MM_INDEX = 91
 RT_STR_MM_CALL = 93
 RT_STR_ERR_PROT_MT = 114
 RT_STR_XPCALL = 118
@@ -1474,7 +1475,7 @@ kahlua_open_stdlib:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u8[16], l4: u64, l5: u8[16], l7: u64, l8: u8[16], l10: u64, l11: u8[16], l13: u8[16], l14: u64, l15: u64, l16: u8[16], l17: u64, l18: u8[16], l19: u64, l20: u64, l21: u8[16], l22: u64, l23: u8[16], l24: u64, l25: u64, l26: u8[16], l27: u64, l28: u64, l29: u8[16], e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u8[16], l4: u64, l5: u8[16], l7: u64, l8: u8[16], l10: u64, l11: u8[16], l12: u64, l13: u64, l14: u8[16], l16: u8[16], l17: u64, l18: u64, l19: u8[16], l20: u64, l21: u8[16], l22: u64, l23: u64, l24: u8[16], l25: u64, l26: u8[16], l27: u64, l28: u64, l29: u8[16], l30: u64, l31: u64, l32: u8[16], e0: u64), align 16
             r_s0 := a0
             t0 := r_s0
             t0 += 80
@@ -2042,6 +2043,70 @@ kahlua_open_stdlib:
             end
             t0 := r_s0
             a0 := t0
+            t0 = 0
+            a1 := t0
+            t0 = 4
+            a2 := t0
+            invoke core.ktable_new
+            t0 := r0
+            mem64[stack + frame.l12] = t0
+            t0 = mem64[stack + frame.l12]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l12]
+            a1 := t0
+            invoke core.gc_push_root
+            t0 := r_s0
+            a0 := t0
+            t0 = 91
+            a1 := t0
+            invoke core.kstr_new_rt
+            t0 := r0
+            mem64[stack + frame.l13] = t0
+            t0 = mem64[stack + frame.l13]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l13]
+            a1 := t0
+            invoke core.gc_push_root
+            addr_stack @t0, frame.l14
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            invoke core.kval_set_table
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l12]
+            a1 := t0
+            t0 = mem64[stack + frame.l13]
+            a2 := t0
+            addr_stack @t0, frame.l14
+            a3 := t0
+            invoke core.ktable_set_str
+            t0 := r0
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l12]
+            a1 := t0
+            invoke core.vm_set_str_mt
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
             t0 = 1
             a1 := t0
             invoke core.gc_pop_roots
@@ -2276,11 +2341,11 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l14] = t0
-            t0 = mem64[stack + frame.l14]
+            mem64[stack + frame.l17] = t0
+            t0 = mem64[stack + frame.l17]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a0 := t0
             movi @t0, 9218868437227405312
             a1 := t0
@@ -2289,9 +2354,9 @@ kahlua_open_stdlib:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            t0 = mem64[stack + frame.l14]
+            t0 = mem64[stack + frame.l17]
             a2 := t0
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2302,11 +2367,11 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l14] = t0
-            t0 = mem64[stack + frame.l14]
+            mem64[stack + frame.l17] = t0
+            t0 = mem64[stack + frame.l17]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a0 := t0
             movi @t0, 4614256656552045848
             a1 := t0
@@ -2315,9 +2380,9 @@ kahlua_open_stdlib:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            t0 = mem64[stack + frame.l14]
+            t0 = mem64[stack + frame.l17]
             a2 := t0
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2328,11 +2393,11 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l14] = t0
-            t0 = mem64[stack + frame.l14]
+            mem64[stack + frame.l17] = t0
+            t0 = mem64[stack + frame.l17]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a0 := t0
             movi @t0, 9223372036854775807
             a1 := t0
@@ -2341,9 +2406,9 @@ kahlua_open_stdlib:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            t0 = mem64[stack + frame.l14]
+            t0 = mem64[stack + frame.l17]
             a2 := t0
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2354,11 +2419,11 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l14] = t0
-            t0 = mem64[stack + frame.l14]
+            mem64[stack + frame.l17] = t0
+            t0 = mem64[stack + frame.l17]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a0 := t0
             movi @t0, 9223372036854775808
             a1 := t0
@@ -2367,9 +2432,9 @@ kahlua_open_stdlib:
             a0 := t0
             t0 := r_s2
             a1 := t0
-            t0 = mem64[stack + frame.l14]
+            t0 = mem64[stack + frame.l17]
             a2 := t0
-            addr_stack @t0, frame.l13
+            addr_stack @t0, frame.l16
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2380,11 +2445,11 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l15] = t0
-            t0 = mem64[stack + frame.l15]
+            mem64[stack + frame.l18] = t0
+            t0 = mem64[stack + frame.l18]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l16
+            addr_stack @t0, frame.l19
             a0 := t0
             t0 := r_s2
             a1 := t0
@@ -2393,9 +2458,9 @@ kahlua_open_stdlib:
             a0 := t0
             t0 := r_s1
             a1 := t0
-            t0 = mem64[stack + frame.l15]
+            t0 = mem64[stack + frame.l18]
             a2 := t0
-            addr_stack @t0, frame.l16
+            addr_stack @t0, frame.l19
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2414,18 +2479,18 @@ kahlua_open_stdlib:
             a2 := t0
             invoke core.ktable_new
             t0 := r0
-            mem64[stack + frame.l17] = t0
-            t0 = mem64[stack + frame.l17]
+            mem64[stack + frame.l20] = t0
+            t0 = mem64[stack + frame.l20]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             invoke core.gc_push_root
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             t0 = 69
             a2 := t0
@@ -2434,7 +2499,7 @@ kahlua_open_stdlib:
             invoke reg_fn
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             t0 = 128
             a2 := t0
@@ -2443,7 +2508,7 @@ kahlua_open_stdlib:
             invoke reg_fn
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             t0 = 129
             a2 := t0
@@ -2452,7 +2517,7 @@ kahlua_open_stdlib:
             invoke reg_fn
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             t0 = 24
             a2 := t0
@@ -2461,14 +2526,14 @@ kahlua_open_stdlib:
             invoke reg_fn
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             t0 = 130
             a2 := t0
             t0 = 76
             a3 := t0
             invoke reg_fn
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
@@ -2477,7 +2542,7 @@ kahlua_open_stdlib:
             t0 = 91
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
@@ -2486,7 +2551,7 @@ kahlua_open_stdlib:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
@@ -2495,7 +2560,7 @@ kahlua_open_stdlib:
             t0 = 45
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 = mem64[stack + frame.e0]
@@ -2504,7 +2569,7 @@ kahlua_open_stdlib:
             t0 = 127
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
@@ -2513,7 +2578,7 @@ kahlua_open_stdlib:
             t0 = 194
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
@@ -2522,7 +2587,7 @@ kahlua_open_stdlib:
             t0 = 45
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 6
             t1 = mem64[stack + frame.e0]
@@ -2531,7 +2596,7 @@ kahlua_open_stdlib:
             t0 = 253
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 7
             t1 = mem64[stack + frame.e0]
@@ -2540,7 +2605,7 @@ kahlua_open_stdlib:
             t0 = 93
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
@@ -2549,7 +2614,7 @@ kahlua_open_stdlib:
             t0 = 91
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 9
             t1 = mem64[stack + frame.e0]
@@ -2558,7 +2623,7 @@ kahlua_open_stdlib:
             t0 = 128
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 10
             t1 = mem64[stack + frame.e0]
@@ -2567,7 +2632,7 @@ kahlua_open_stdlib:
             t0 = 45
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 11
             t1 = mem64[stack + frame.e0]
@@ -2576,7 +2641,7 @@ kahlua_open_stdlib:
             t0 = 191
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 12
             t1 = mem64[stack + frame.e0]
@@ -2585,7 +2650,7 @@ kahlua_open_stdlib:
             t0 = 93
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 13
             t1 = mem64[stack + frame.e0]
@@ -2596,7 +2661,7 @@ kahlua_open_stdlib:
             mem8[t1] = t0
             t0 := r_s0
             a0 := t0
-            addr_stack @t0, frame.l18
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
@@ -2606,13 +2671,13 @@ kahlua_open_stdlib:
             a2 := t0
             invoke core.kstr_new
             t0 := r0
-            mem64[stack + frame.l19] = t0
-            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l22] = t0
+            t0 = mem64[stack + frame.l22]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l19]
+            t0 = mem64[stack + frame.l22]
             a1 := t0
             invoke core.gc_push_root
             t0 := r_s0
@@ -2621,22 +2686,22 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l20] = t0
-            t0 = mem64[stack + frame.l20]
+            mem64[stack + frame.l23] = t0
+            t0 = mem64[stack + frame.l23]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l21
+            addr_stack @t0, frame.l24
             a0 := t0
-            t0 = mem64[stack + frame.l19]
+            t0 = mem64[stack + frame.l22]
             a1 := t0
             invoke core.kval_set_str
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l17]
-            a1 := t0
             t0 = mem64[stack + frame.l20]
+            a1 := t0
+            t0 = mem64[stack + frame.l23]
             a2 := t0
-            addr_stack @t0, frame.l21
+            addr_stack @t0, frame.l24
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2653,22 +2718,22 @@ kahlua_open_stdlib:
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
-            mem64[stack + frame.l22] = t0
-            t0 = mem64[stack + frame.l22]
+            mem64[stack + frame.l25] = t0
+            t0 = mem64[stack + frame.l25]
             t1 = 0
             if t0 ~= t1 then
-            addr_stack @t0, frame.l23
+            addr_stack @t0, frame.l26
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l20]
             a1 := t0
             invoke core.kval_set_table
             t0 := r_s0
             a0 := t0
             t0 := r_s1
             a1 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l25]
             a2 := t0
-            addr_stack @t0, frame.l23
+            addr_stack @t0, frame.l26
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -2684,64 +2749,6 @@ kahlua_open_stdlib:
             t0 = 0
             a1 := t0
             t0 = 4
-            a2 := t0
-            invoke core.ktable_new
-            t0 := r0
-            mem64[stack + frame.l24] = t0
-            t0 = mem64[stack + frame.l24]
-            t1 = 0
-            if t0 ~= t1 then
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l24]
-            a1 := t0
-            invoke core.gc_push_root
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l24]
-            a1 := t0
-            t0 = 120
-            a2 := t0
-            t0 = 53
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = 119
-            a1 := t0
-            invoke core.kstr_new_rt
-            t0 := r0
-            mem64[stack + frame.l25] = t0
-            t0 = mem64[stack + frame.l25]
-            t1 = 0
-            if t0 ~= t1 then
-            addr_stack @t0, frame.l26
-            a0 := t0
-            t0 = mem64[stack + frame.l24]
-            a1 := t0
-            invoke core.kval_set_table
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            t0 = mem64[stack + frame.l25]
-            a2 := t0
-            addr_stack @t0, frame.l26
-            a3 := t0
-            invoke core.ktable_set_str
-            t0 := r0
-            end
-            t0 := r_s0
-            a0 := t0
-            t0 = 1
-            a1 := t0
-            invoke core.gc_pop_roots
-            end
-            t0 := r_s0
-            a0 := t0
-            t0 = 0
-            a1 := t0
-            t0 = 16
             a2 := t0
             invoke core.ktable_new
             t0 := r0
@@ -2758,68 +2765,14 @@ kahlua_open_stdlib:
             a0 := t0
             t0 = mem64[stack + frame.l27]
             a1 := t0
-            t0 = 20
+            t0 = 120
             a2 := t0
-            t0 = 83
+            t0 = 53
             a3 := t0
             invoke reg_fn
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l27]
-            a1 := t0
-            t0 = 153
-            a2 := t0
-            t0 = 84
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l27]
-            a1 := t0
-            t0 = 154
-            a2 := t0
-            t0 = 85
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l27]
-            a1 := t0
-            t0 = 155
-            a2 := t0
-            t0 = 86
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l27]
-            a1 := t0
-            t0 = 156
-            a2 := t0
-            t0 = 87
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l27]
-            a1 := t0
-            t0 = 157
-            a2 := t0
-            t0 = 88
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = mem64[stack + frame.l27]
-            a1 := t0
-            t0 = 158
-            a2 := t0
-            t0 = 89
-            a3 := t0
-            invoke reg_fn
-            t0 := r_s0
-            a0 := t0
-            t0 = 152
+            t0 = 119
             a1 := t0
             invoke core.kstr_new_rt
             t0 := r0
@@ -2839,6 +2792,118 @@ kahlua_open_stdlib:
             t0 = mem64[stack + frame.l28]
             a2 := t0
             addr_stack @t0, frame.l29
+            a3 := t0
+            invoke core.ktable_set_str
+            t0 := r0
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 1
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 0
+            a1 := t0
+            t0 = 16
+            a2 := t0
+            invoke core.ktable_new
+            t0 := r0
+            mem64[stack + frame.l30] = t0
+            t0 = mem64[stack + frame.l30]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            invoke core.gc_push_root
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 20
+            a2 := t0
+            t0 = 83
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 153
+            a2 := t0
+            t0 = 84
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 154
+            a2 := t0
+            t0 = 85
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 155
+            a2 := t0
+            t0 = 86
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 156
+            a2 := t0
+            t0 = 87
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 157
+            a2 := t0
+            t0 = 88
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            t0 = 158
+            a2 := t0
+            t0 = 89
+            a3 := t0
+            invoke reg_fn
+            t0 := r_s0
+            a0 := t0
+            t0 = 152
+            a1 := t0
+            invoke core.kstr_new_rt
+            t0 := r0
+            mem64[stack + frame.l31] = t0
+            t0 = mem64[stack + frame.l31]
+            t1 = 0
+            if t0 ~= t1 then
+            addr_stack @t0, frame.l32
+            a0 := t0
+            t0 = mem64[stack + frame.l30]
+            a1 := t0
+            invoke core.kval_set_table
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = mem64[stack + frame.l31]
+            a2 := t0
+            addr_stack @t0, frame.l32
             a3 := t0
             invoke core.ktable_set_str
             t0 := r0
@@ -25122,42 +25187,37 @@ nat_getmetatable:
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u8[16]), align 16
-            r_s2 := a0
+            r_s1 := a0
             r_s3 := a1
             r_s4 := a2
             t0 := r_s4
             t1 = 1
             if t0 <u t1 then
-            t0 := r_s2
+            t0 := r_s1
             a0 := t0
             t0 = 53
             a1 := t0
             invoke set_err_rt
             goto .ret
             end
-            t0 := r_s2
+            t0 := r_s1
             a0 := t0
             t0 := r_s3
             a1 := t0
             invoke slot_ptr
             t0 := r0
             r_s0 := t0
-            t0 := r_s0
-            t0 = mem32[t0]
-            t1 = 5
-            if t0 == t1 then
-            t0 := r_s0
-            t0 += 8
-            t0 = mem64[t0]
-            r_s1 := t0
             t0 := r_s1
-            t0 += 56
-            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s0
+            a1 := t0
+            invoke core.vm_get_val_mt
+            t0 := r0
+            r_s2 := t0
+            t0 := r_s2
             t1 = 0
             if t0 ~= t1 then
-            t0 := r_s1
-            t0 += 56
-            t0 = mem64[t0]
+            t0 := r_s2
             a0 := t0
             t0 = 90
             a1 := t0
@@ -25174,16 +25234,13 @@ nat_getmetatable:
             else
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
-            t0 += 56
-            t0 = mem64[t0]
+            t0 := r_s2
             a1 := t0
             invoke core.kval_set_table
             end
             t0 = 1
             r0 := t0
             goto .ret
-            end
             end
             t0 := r_s0
             a0 := t0
@@ -39620,7 +39677,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=e6741f5842db46f8642e43f60222ca930d48eb3b9f6e45dd085e540b3cf69445
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=d98f9502f0f8c4595d705328b2235fb474ea8aae489c5b050bafff6e5f822cc0
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=62fb73546d61cf9abe1bf98a76638db6e8a1db54bf360f29f2e1720d30836b7f
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=8847df45c2a86fbf1f6cd0701fc9e9cfd0983c0dfcd798ca5301f283cd5a4777
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=d85156e4cd8cac5abc7a7bff0204a1cf6e869d1aedfbe19a599daa0ddd2f843a
 // @hydro-provenance-end

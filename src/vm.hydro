@@ -975,15 +975,15 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
 
     for chain in 0 ..< (MAX_TM_CHAIN as u64) do
         fn_val = slot(vm, call_slot)
-        if fn_val.tag ~= KVAL_TABLE then
+        if fn_val.tag ~= KVAL_TABLE and fn_val.tag ~= KVAL_HANDLE then
             break
         end
-        local ct: *core.KTable = fn_val.data as *core.KTable
-        if (ct.metatable as u64) == 0 then
+        local mt: *core.KTable = core.vm_get_val_mt(vm, fn_val)
+        if (mt as u64) == 0 then
             break
         end
         local mm: core.KVal
-        if not core.ktable_get_rt(ct.metatable, RT_STR_MM_CALL, &mm) then
+        if not core.ktable_get_rt(mt, RT_STR_MM_CALL, &mm) then
             break
         end
         if vm.fuel == 0 then
@@ -1073,11 +1073,11 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
             local msgh_ok: bool = false
             if msgh_v.tag == KVAL_CLOSURE or msgh_v.tag == KVAL_NATIVE or msgh_v.tag == KVAL_WRAP then
                 msgh_ok = true
-            elseif msgh_v.tag == KVAL_TABLE then
-                local mt_t: *core.KTable = msgh_v.data as *core.KTable
-                if (mt_t.metatable as u64) ~= 0 then
+            elseif msgh_v.tag == KVAL_TABLE or msgh_v.tag == KVAL_HANDLE then
+                local mt_t: *core.KTable = core.vm_get_val_mt(vm, msgh_v)
+                if (mt_t as u64) ~= 0 then
                     local mm_c: core.KVal
-                    if core.ktable_get_rt(mt_t.metatable, RT_STR_MM_CALL, &mm_c) then
+                    if core.ktable_get_rt(mt_t, RT_STR_MM_CALL, &mm_c) then
                         msgh_ok = true
                     end
                 end
@@ -1536,6 +1536,7 @@ function vm_get_table_tm(vm: *core.VmState, tbl_v: *core.KVal, key_v: *core.KVal
     core.kval_copy(&cur, tbl_v)
     core.kval_copy(&key, key_v)
     for depth in 0 ..< (MAX_TM_CHAIN as u64) do
+        local mt: *core.KTable = nil
         if cur.tag == KVAL_TABLE then
             local t: *core.KTable = cur.data as *core.KTable
             local res: core.KVal
@@ -1544,39 +1545,50 @@ function vm_get_table_tm(vm: *core.VmState, tbl_v: *core.KVal, key_v: *core.KVal
                 core.kval_copy(slot(vm, dst_slot), &res)
                 return 0
             end
-            if (t.metatable as u64) == 0 then
+            mt = t.metatable
+            if (mt as u64) == 0 then
                 core.kval_set_nil(slot(vm, dst_slot))
                 return 0
-            end
-            local mm: core.KVal
-            if not core.ktable_get_rt(t.metatable, RT_STR_MM_INDEX, &mm) then
-                core.kval_set_nil(slot(vm, dst_slot))
-                return 0
-            end
-            if mm.tag == KVAL_TABLE then
-                if vm.fuel == 0 then
-                    vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
-                    return -1
-                end
-                vm.fuel -= 1
-                core.kval_copy(&cur, &mm)
-            elseif mm.tag == KVAL_CLOSURE or mm.tag == KVAL_NATIVE then
-                local fn_res: core.KVal
-                local rc: i32 = vm_call_tm(vm, &mm, &cur, &key, nil, &fn_res)
-                if rc ~= 0 then
-                    return rc
-                end
-                core.kval_copy(slot(vm, dst_slot), &fn_res)
-                return 2
-            else
-                core.kval_copy(&cur, &mm)
             end
         else
+            mt = core.vm_get_val_mt(vm, &cur)
+            if (mt as u64) == 0 then
+                vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_INDEX)
+                if not vm_handle_error(vm) then
+                    return -1
+                end
+                return 1
+            end
+        end
+        local mm: core.KVal
+        if not core.ktable_get_rt(mt, RT_STR_MM_INDEX, &mm) then
+            if cur.tag == KVAL_TABLE then
+                core.kval_set_nil(slot(vm, dst_slot))
+                return 0
+            end
             vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_INDEX)
             if not vm_handle_error(vm) then
                 return -1
             end
             return 1
+        end
+        if mm.tag == KVAL_TABLE then
+            if vm.fuel == 0 then
+                vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+                return -1
+            end
+            vm.fuel -= 1
+            core.kval_copy(&cur, &mm)
+        elseif mm.tag == KVAL_CLOSURE or mm.tag == KVAL_NATIVE or mm.tag == KVAL_WRAP then
+            local fn_res: core.KVal
+            local rc: i32 = vm_call_tm(vm, &mm, &cur, &key, nil, &fn_res)
+            if rc ~= 0 then
+                return rc
+            end
+            core.kval_copy(slot(vm, dst_slot), &fn_res)
+            return 2
+        else
+            core.kval_copy(&cur, &mm)
         end
     end
     vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_TM_CHAIN)
@@ -1630,18 +1642,34 @@ function vm_set_table_tm(vm: *core.VmState, tbl_v: *core.KVal, key_v: *core.KVal
                     end
                     vm.fuel -= 1
                     core.kval_copy(&cur, &mm)
-                elseif mm.tag == KVAL_CLOSURE or mm.tag == KVAL_NATIVE then
+                elseif mm.tag == KVAL_CLOSURE or mm.tag == KVAL_NATIVE or mm.tag == KVAL_WRAP then
                     return vm_call_tm(vm, &mm, &cur, &key, &val, nil)
                 else
                     core.kval_copy(&cur, &mm)
                 end
             end
         else
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_INDEX)
-            if not vm_handle_error(vm) then
-                return -1
+            local mt: *core.KTable = core.vm_get_val_mt(vm, &cur)
+            local mm: core.KVal
+            if (mt as u64) == 0 or not core.ktable_get_rt(mt, RT_STR_MM_NEWINDEX, &mm) then
+                vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_INDEX)
+                if not vm_handle_error(vm) then
+                    return -1
+                end
+                return 1
             end
-            return 1
+            if mm.tag == KVAL_TABLE then
+                if vm.fuel == 0 then
+                    vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+                    return -1
+                end
+                vm.fuel -= 1
+                core.kval_copy(&cur, &mm)
+            elseif mm.tag == KVAL_CLOSURE or mm.tag == KVAL_NATIVE or mm.tag == KVAL_WRAP then
+                return vm_call_tm(vm, &mm, &cur, &key, &val, nil)
+            else
+                core.kval_copy(&cur, &mm)
+            end
         end
     end
     vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_TM_CHAIN)
@@ -1659,40 +1687,35 @@ export function vm_exec_self(vm: *core.VmState, fr: *core.CallFrame, instr: u32)
     local obj_ptr: *core.KVal = slot(vm, base + b)
     local obj: core.KVal
     core.kval_copy(&obj, obj_ptr)
-    if obj.tag ~= KVAL_TABLE then
-        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_INDEX)
-        if not vm_handle_error(vm) then
-            return -1
-        end
-        return 1
-    end
     core.kval_copy(slot(vm, base + a + 1), &obj)
     local p: *core.KProto = fr.closure.proto
     local kv: *core.KVal = ((p.consts as u64) + ((cc as u64) << 4)) as *core.KVal
-    local t: *core.KTable = obj.data as *core.KTable
-    local res: core.KVal
-    core.ktable_get_str(t, kv.data as *core.KStr, &res)
-    if res.tag ~= KVAL_NIL then
-        core.kval_copy(slot(vm, base + a), &res)
-        return 0
-    end
-    if (t.metatable as u64) == 0 then
-        core.kval_set_nil(slot(vm, base + a))
-        return 0
+    if obj.tag == KVAL_TABLE then
+        local t: *core.KTable = obj.data as *core.KTable
+        local res: core.KVal
+        core.ktable_get_str(t, kv.data as *core.KStr, &res)
+        if res.tag ~= KVAL_NIL then
+            core.kval_copy(slot(vm, base + a), &res)
+            return 0
+        end
+        if (t.metatable as u64) == 0 then
+            core.kval_set_nil(slot(vm, base + a))
+            return 0
+        end
     end
     return vm_get_table_tm(vm, &obj, kv, base + a)
 end
 
-function vm_get_bin_tm(lhs: *core.KVal, rhs: *core.KVal, mm_id: u32, out_mm: *core.KVal): bool
-    if (lhs as u64) ~= 0 and lhs.tag == KVAL_TABLE then
-        local t: *core.KTable = lhs.data as *core.KTable
-        if (t.metatable as u64) ~= 0 and core.ktable_get_rt(t.metatable, mm_id, out_mm) then
+function vm_get_bin_tm(vm: *core.VmState, lhs: *core.KVal, rhs: *core.KVal, mm_id: u32, out_mm: *core.KVal): bool
+    if (lhs as u64) ~= 0 then
+        local mt: *core.KTable = core.vm_get_val_mt(vm, lhs)
+        if (mt as u64) ~= 0 and core.ktable_get_rt(mt, mm_id, out_mm) then
             return true
         end
     end
-    if (rhs as u64) ~= 0 and rhs.tag == KVAL_TABLE then
-        local t: *core.KTable = rhs.data as *core.KTable
-        if (t.metatable as u64) ~= 0 and core.ktable_get_rt(t.metatable, mm_id, out_mm) then
+    if (rhs as u64) ~= 0 then
+        local mt: *core.KTable = core.vm_get_val_mt(vm, rhs)
+        if (mt as u64) ~= 0 and core.ktable_get_rt(mt, mm_id, out_mm) then
             return true
         end
     end
@@ -1701,15 +1724,15 @@ end
 
 function vm_try_tostring_tm(vm: *core.VmState, val_slot: u32, is_pcall: u32): i32
     local v: *core.KVal = slot(vm, val_slot)
-    if v.tag ~= KVAL_TABLE then
+    if v.tag ~= KVAL_TABLE and v.tag ~= KVAL_HANDLE then
         return 0
     end
-    local t: *core.KTable = v.data as *core.KTable
-    if (t.metatable as u64) == 0 then
+    local mt: *core.KTable = core.vm_get_val_mt(vm, v)
+    if (mt as u64) == 0 then
         return 0
     end
     local mm: core.KVal
-    if not core.ktable_get_rt(t.metatable, RT_STR_MM_TOSTRING, &mm) then
+    if not core.ktable_get_rt(mt, RT_STR_MM_TOSTRING, &mm) then
         return 0
     end
     local arg0: core.KVal
@@ -1964,11 +1987,11 @@ function vm_exec_table_sort_cmp(vm: *core.VmState, call_slot: u32, is_pcall: u32
     local comp_ok: bool = false
     if cmp_v.tag == KVAL_CLOSURE or cmp_v.tag == KVAL_NATIVE then
         comp_ok = true
-    elseif cmp_v.tag == KVAL_TABLE then
-        local ct: *core.KTable = cmp_v.data as *core.KTable
-        if (ct.metatable as u64) ~= 0 then
+    elseif cmp_v.tag == KVAL_TABLE or cmp_v.tag == KVAL_HANDLE then
+        local ct: *core.KTable = core.vm_get_val_mt(vm, cmp_v)
+        if (ct as u64) ~= 0 then
             local mm: core.KVal
-            if core.ktable_get_rt(ct.metatable, RT_STR_MM_CALL, &mm) then
+            if core.ktable_get_rt(ct, RT_STR_MM_CALL, &mm) then
                 comp_ok = true
             end
         end
@@ -2602,7 +2625,7 @@ function vm_exec_arith_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *cor
     elseif op == OP_POW then mm_id = RT_STR_MM_POW
     end
     local mm: core.KVal
-    if vm_get_bin_tm(&l, &r, mm_id, &mm) then
+    if vm_get_bin_tm(vm, &l, &r, mm_id, &mm) then
         local res: core.KVal
         local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
         if rc ~= 0 then return rc end
@@ -2635,7 +2658,7 @@ function vm_exec_bitwise_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *c
     elseif op == OP_SHR then mm_id = RT_STR_MM_SHR
     end
     local mm: core.KVal
-    if vm_get_bin_tm(&l, &r, mm_id, &mm) then
+    if vm_get_bin_tm(vm, &l, &r, mm_id, &mm) then
         local res: core.KVal
         local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
         if rc ~= 0 then return rc end
@@ -2659,7 +2682,7 @@ function vm_exec_unm_bnot_tm(vm: *core.VmState, op: u32, dst_slot: u32, val_v: *
             return 0
         end
         local mm: core.KVal
-        if vm_get_bin_tm(&v, nil, RT_STR_MM_UNM, &mm) then
+        if vm_get_bin_tm(vm, &v, nil, RT_STR_MM_UNM, &mm) then
             local res: core.KVal
             local rc: i32 = vm_call_tm(vm, &mm, &v, &v, nil, &res)
             if rc ~= 0 then return rc end
@@ -2676,7 +2699,7 @@ function vm_exec_unm_bnot_tm(vm: *core.VmState, op: u32, dst_slot: u32, val_v: *
         return 0
     end
     local mm: core.KVal
-    if vm_get_bin_tm(&v, nil, RT_STR_MM_BNOT, &mm) then
+    if vm_get_bin_tm(vm, &v, nil, RT_STR_MM_BNOT, &mm) then
         local res: core.KVal
         local rc: i32 = vm_call_tm(vm, &mm, &v, &v, nil, &res)
         if rc ~= 0 then return rc end
@@ -2710,6 +2733,18 @@ function vm_exec_len_tm(vm: *core.VmState, dst_slot: u32, val_v: *core.KVal): i3
         end
         core.kval_set_int(slot(vm, dst_slot), core.ktable_len(t))
         return 0
+    elseif v.tag == KVAL_HANDLE then
+        local mt: *core.KTable = core.vm_get_val_mt(vm, &v)
+        if (mt as u64) ~= 0 then
+            local mm: core.KVal
+            if core.ktable_get_rt(mt, RT_STR_MM_LEN, &mm) then
+                local res: core.KVal
+                local rc: i32 = vm_call_tm(vm, &mm, &v, &v, nil, &res)
+                if rc ~= 0 then return rc end
+                core.kval_copy(slot(vm, dst_slot), &res)
+                return 0
+            end
+        end
     end
     vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_LEN)
     if not vm_handle_error(vm) then return -1 end
@@ -2747,7 +2782,7 @@ function vm_exec_concat_tm(vm: *core.VmState, dst_slot: u32, lhs_v: *core.KVal, 
         return 0
     end
     local mm: core.KVal
-    if vm_get_bin_tm(&l, &r, RT_STR_MM_CONCAT, &mm) then
+    if vm_get_bin_tm(vm, &l, &r, RT_STR_MM_CONCAT, &mm) then
         local res: core.KVal
         local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
         if rc ~= 0 then return rc end
@@ -2768,9 +2803,9 @@ function vm_exec_cmp_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.
         local eq: bool = false
         if core.kval_eq(&l, &r) then
             eq = true
-        elseif l.tag == KVAL_TABLE and r.tag == KVAL_TABLE then
+        elseif (l.tag == KVAL_TABLE and r.tag == KVAL_TABLE) or (l.tag == KVAL_HANDLE and r.tag == KVAL_HANDLE) then
             local mm: core.KVal
-            if vm_get_bin_tm(&l, &r, RT_STR_MM_EQ, &mm) then
+            if vm_get_bin_tm(vm, &l, &r, RT_STR_MM_EQ, &mm) then
                 local res: core.KVal
                 local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
                 if rc ~= 0 then return rc end
@@ -2791,7 +2826,7 @@ function vm_exec_cmp_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.
             return 0
         end
         local mm: core.KVal
-        if vm_get_bin_tm(&l, &r, RT_STR_MM_LT, &mm) then
+        if vm_get_bin_tm(vm, &l, &r, RT_STR_MM_LT, &mm) then
             local res: core.KVal
             local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
             if rc ~= 0 then return rc end
@@ -2813,7 +2848,7 @@ function vm_exec_cmp_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.
         return 0
     end
     local mm: core.KVal
-    if vm_get_bin_tm(&l, &r, RT_STR_MM_LE, &mm) then
+    if vm_get_bin_tm(vm, &l, &r, RT_STR_MM_LE, &mm) then
         local res: core.KVal
         local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
         if rc ~= 0 then return rc end
@@ -2843,7 +2878,7 @@ function vm_exec_test_lti_tm(vm: *core.VmState, lhs_v: *core.KVal, imm: i64, cc:
         return 0
     end
     local mm: core.KVal
-    if vm_get_bin_tm(&l, &rv, RT_STR_MM_LT, &mm) then
+    if vm_get_bin_tm(vm, &l, &rv, RT_STR_MM_LT, &mm) then
         local res: core.KVal
         local rc: i32 = vm_call_tm(vm, &mm, &l, &rv, nil, &res)
         if rc ~= 0 then return rc end

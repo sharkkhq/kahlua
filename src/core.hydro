@@ -49,6 +49,13 @@ const ERR_RUNTIME: u32 = 2
 const ERR_FUEL:    u32 = 3
 const ERR_OOM:     u32 = 4
 
+// ---- VM Extension Slots (vm.small_bins[22..31], keeps sizeof(VmState) == 256) ----
+const VM_EXT_HOST_CTX:   u64 = 22
+const VM_EXT_STR_MT:     u64 = 23
+const VM_EXT_REGISTRY:   u64 = 24
+const VM_EXT_HANDLE_MTS: u64 = 25
+const VM_EXT_PKG_TBL:    u64 = 26
+
 // ---- RT String IDs ----
 const RT_STR_NIL:       u32 = 0
 const RT_STR_TRUE:      u32 = 1
@@ -757,6 +764,14 @@ export function gc_collect(vm: *VmState)
     end
     if (vm.running_coro as u64) ~= 0 then
         gc_mark_obj(vm, vm.running_coro as *GCHdr)
+    end
+    if (vm.small_bins as u64) ~= 0 then
+        for si in 23 ..< 27 do
+            local ext_obj: *GCHdr = vm.small_bins[si] as *GCHdr
+            if (ext_obj as u64) ~= 0 then
+                gc_mark_obj(vm, ext_obj)
+            end
+        end
     end
     local mark_top: u32 = vm.stack_top
     if (vm.frames as u64) ~= 0 then
@@ -2372,11 +2387,11 @@ export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
 
     if avail >= 4096 then
         vm.small_bins = base_addr as *u64
-        for bi in 0 ..< 22 do
+        for bi in 0 ..< 32 do
             vm.small_bins[bi] = 0
         end
-        base_addr += 176
-        avail -= 176
+        base_addr += 256
+        avail -= 256
     end
 
     local init_blk: *BlockHdr = base_addr as *BlockHdr
@@ -2596,6 +2611,103 @@ export function kahlua_vm_get_result(vm: *const VmState, idx: u32, out: *KVal): 
     end
     kval_set_nil(out)
     return false
+end
+
+// ---- VM Extension Slot Accessors (small_bins[22..26]) & Value Metatable Lookup ----
+
+export function kahlua_vm_set_host_ctx(vm: *VmState, ctx: *u8)
+    if (vm.small_bins as u64) ~= 0 then
+        vm.small_bins[VM_EXT_HOST_CTX] = ctx as u64
+    end
+end
+
+export function kahlua_vm_get_host_ctx(vm: *const VmState): *u8
+    if (vm.small_bins as u64) ~= 0 then
+        return vm.small_bins[VM_EXT_HOST_CTX] as *u8
+    end
+    return nil
+end
+
+export function vm_set_str_mt(vm: *VmState, mt: *KTable)
+    if (vm.small_bins as u64) ~= 0 then
+        vm.small_bins[VM_EXT_STR_MT] = mt as u64
+    end
+end
+
+export function vm_get_str_mt(vm: *const VmState): *KTable
+    if (vm.small_bins as u64) ~= 0 then
+        return vm.small_bins[VM_EXT_STR_MT] as *KTable
+    end
+    return nil
+end
+
+export function vm_set_pkg_tbl(vm: *VmState, pkg: *KTable)
+    if (vm.small_bins as u64) ~= 0 then
+        vm.small_bins[VM_EXT_PKG_TBL] = pkg as u64
+    end
+end
+
+export function vm_get_pkg_tbl(vm: *const VmState): *KTable
+    if (vm.small_bins as u64) ~= 0 then
+        return vm.small_bins[VM_EXT_PKG_TBL] as *KTable
+    end
+    return nil
+end
+
+export function kahlua_vm_set_handle_mt(vm: *VmState, aux: u32, mt: *KTable): i32
+    if (vm.small_bins as u64) == 0 then
+        return -1
+    end
+    local nr: u32 = 0
+    if (mt as u64) ~= 0 then
+        gc_push_root(vm, mt as *GCHdr)
+        nr += 1
+    end
+    local handle_mts: *KTable = vm.small_bins[VM_EXT_HANDLE_MTS] as *KTable
+    if (handle_mts as u64) == 0 then
+        handle_mts = ktable_new(vm, 16, 0)
+        if (handle_mts as u64) == 0 then
+            if nr > 0 then gc_pop_roots(vm, nr) end
+            return -1
+        end
+        vm.small_bins[VM_EXT_HANDLE_MTS] = handle_mts as u64
+    end
+    local mv: KVal
+    if (mt as u64) ~= 0 then
+        kval_set_table(&mv, mt)
+    else
+        kval_set_nil(&mv)
+    end
+    local rc: i32 = ktable_set_int(vm, handle_mts, aux as i64, &mv)
+    if nr > 0 then gc_pop_roots(vm, nr) end
+    return rc
+end
+
+export function kahlua_vm_get_handle_mt(vm: *const VmState, aux: u32): *KTable
+    if (vm.small_bins as u64) == 0 then
+        return nil
+    end
+    local handle_mts: *KTable = vm.small_bins[VM_EXT_HANDLE_MTS] as *KTable
+    if (handle_mts as u64) == 0 then
+        return nil
+    end
+    local mv: KVal
+    ktable_get_int(handle_mts, aux as i64, &mv)
+    if mv.tag == KVAL_TABLE then
+        return mv.data as *KTable
+    end
+    return nil
+end
+
+export function vm_get_val_mt(vm: *const VmState, v: *const KVal): *KTable
+    if v.tag == KVAL_TABLE then
+        return (v.data as *KTable).metatable
+    elseif v.tag == KVAL_STR then
+        return vm_get_str_mt(vm)
+    elseif v.tag == KVAL_HANDLE then
+        return kahlua_vm_get_handle_mt(vm, v.aux)
+    end
+    return nil
 end
 
 end
