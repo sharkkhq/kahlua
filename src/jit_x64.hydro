@@ -1,0 +1,661 @@
+// src/jit_x64.hydro — Kahlua Tier 1 Baseline x86_64 JIT Compiler (Strict W^X, OSR Deopt)
+// Compiles hot 32-bit Register VM KProtos directly to native x86_64 machine code using host W^X hooks.
+//
+// JIT Entry ABI (SysV AMD64):
+//   rdi = vm (*VmState)     -> pinned in r13
+//   rsi = base_ptr (u64)    -> pinned in rbx (&vm.stack[fr.base])
+//   rdx = fuel (u64)        -> pinned in r12
+//   rcx = fr (*CallFrame)   -> pinned in r14
+//   r8d = entry_pc (u32)    -> 0 = function entry, >0 = OSR entry at bytecode PC
+// Returns:
+//   rax = 0   -> clean OP_RETURN (single value placed at [rbx - 16], caller pops frame)
+//   rax = -1  -> fuel exhausted (ERR_FUEL)
+//   rax > 0   -> OSR deopt at bytecode PC (rax - 1); all registers are live in [rbx + r*16]
+//   rdx = remaining fuel (r12)
+
+import "kahlua/rt.asm" as rt
+import "kahlua/core.asm" as core
+import "kahlua/jit_rt.asm" as jrt
+
+const KVAL_NIL:     u32 = 0
+const KVAL_BOOL:    u32 = 1
+const KVAL_INT:     u32 = 2
+const KVAL_TABLE:   u32 = 5
+const KVAL_CLOSURE: u32 = 6
+
+const OP_NOP:          u32 = 0
+const OP_MOVE:         u32 = 1
+const OP_LOAD_BOOL:    u32 = 3
+const OP_LOAD_I:       u32 = 4
+const OP_LOAD_K:       u32 = 5
+const OP_GET_UPVAL:    u32 = 8
+const OP_GET_TABLE:    u32 = 15
+const OP_SET_TABLE:    u32 = 16
+const OP_ADD:          u32 = 21
+const OP_SUB:          u32 = 22
+const OP_MUL:          u32 = 23
+const OP_ADDI:         u32 = 28
+const OP_EQ:           u32 = 39
+const OP_NEQ:          u32 = 40
+const OP_LT:           u32 = 41
+const OP_LE:           u32 = 42
+const OP_JMP:          u32 = 43
+const OP_JMP_FALSE:    u32 = 44
+const OP_JMP_TRUE:     u32 = 45
+const OP_TEST_LTI:     u32 = 46
+const OP_CALL:         u32 = 48
+const OP_TAILCALL:     u32 = 49
+const OP_RETURN:       u32 = 50
+const OP_FOR_PREP:     u32 = 52
+const OP_FOR_LOOP:     u32 = 53
+const OP_FOR_LOOP_I1:  u32 = 57
+
+const PROTO_VARARG: u32 = 1
+
+const MAX_JIT_CODE_LEN: u32 = 512
+const MAX_JIT_FIXUPS:   u32 = 1024
+const JIT_BUF_CAP:      u64 = 32768
+
+struct JitFixup
+    pos:       u32
+    target_pc: u32
+end
+
+struct JitBuf
+    buf:     *u8
+    len:     u32
+    cap:     u32
+    oom:     u32
+    fix_len: u32
+    pad:     u32
+    fixups:  *JitFixup
+end
+
+region text
+
+function jb_u8(j: *JitBuf, b: u8)
+    if j.len + 1 > j.cap then j.oom = 1; return end
+    j.buf[j.len as u64] = b
+    j.len += 1
+end
+
+function jb_u32(j: *JitBuf, v: u32)
+    if j.len + 4 > j.cap then j.oom = 1; return end
+    local pu: *u32 = ((j.buf as u64) + (j.len as u64)) as *u32
+    pu[0] = v
+    j.len += 4
+end
+
+function jb_i32(j: *JitBuf, v: i32)
+    jb_u32(j, v as u32)
+end
+
+function jb_patch_rel32(j: *JitBuf, patch_pos: u32, target_off: u32)
+    local rel: i32 = (target_off as i32) - ((patch_pos + 4) as i32)
+    local pu: *u32 = ((j.buf as u64) + (patch_pos as u64)) as *u32
+    pu[0] = rel as u32
+end
+
+function jb_add_fixup(j: *JitBuf, patch_pos: u32, target_pc: u32)
+    if j.fix_len >= MAX_JIT_FIXUPS then j.oom = 1; return end
+    local fx: *JitFixup = ((j.fixups as u64) + (j.fix_len as u64) * 8) as *JitFixup
+    fx.pos = patch_pos
+    fx.target_pc = target_pc
+    j.fix_len += 1
+end
+
+// ---- Common x86_64 Instruction Helpers ----
+
+function emit_jmp_pc(j: *JitBuf, target_pc: u32)
+    jb_u8(j, 0xE9)
+    local pos: u32 = j.len
+    jb_u32(j, 0)
+    jb_add_fixup(j, pos, target_pc)
+end
+
+function emit_jcc_pc(j: *JitBuf, cc2: u8, target_pc: u32)
+    jb_u8(j, 0x0F); jb_u8(j, cc2)
+    local pos: u32 = j.len
+    jb_u32(j, 0)
+    jb_add_fixup(j, pos, target_pc)
+end
+
+function emit_jcc_placeholder(j: *JitBuf, cc2: u8): u32
+    jb_u8(j, 0x0F); jb_u8(j, cc2)
+    local pos: u32 = j.len
+    jb_u32(j, 0)
+    return pos
+end
+
+function emit_jmp_placeholder(j: *JitBuf): u32
+    jb_u8(j, 0xE9)
+    local pos: u32 = j.len
+    jb_u32(j, 0)
+    return pos
+end
+
+// Emit OSR deopt: mov eax, (pc + 1); jmp epilogue
+function emit_deopt(j: *JitBuf, pc: u32, epilogue_pc_sentinel: u32)
+    jb_u8(j, 0xB8); jb_u32(j, pc + 1)          // mov eax, pc+1
+    emit_jmp_pc(j, epilogue_pc_sentinel)
+end
+
+// Emit conditional deopt: jcc_op +6 (skip mov+jmp? no: jcc_inv -> over deopt!)
+// Wait: emit_jcc_deopt(j, cc_fail, pc, epilogue_sent): if condition `cc_fail` holds, jump to deopt stub!
+// For simplicity: emit inverted jcc over (mov eax, pc+1; jmp epilogue) = 10 bytes!
+function emit_guard_deopt(j: *JitBuf, cc_ok_short: u8, pc: u32, epilogue_sent: u32)
+    // j<ok> +10 (skip 5B mov eax + 5B jmp rel32)
+    jb_u8(j, cc_ok_short); jb_u8(j, 10)
+    jb_u8(j, 0xB8); jb_u32(j, pc + 1)
+    emit_jmp_pc(j, epilogue_sent)
+end
+
+// Emit fuel decrement & check: test r12, r12; jz fuel_out; dec r12
+function emit_fuel_check(j: *JitBuf, fuel_sent: u32)
+    // test r12, r12 (4D 85 E4)
+    jb_u8(j, 0x4D); jb_u8(j, 0x85); jb_u8(j, 0xE4)
+    // jz fuel_out
+    emit_jcc_pc(j, 0x84, fuel_sent)
+    // dec r12 (49 FF CC)
+    jb_u8(j, 0x49); jb_u8(j, 0xFF); jb_u8(j, 0xCC)
+end
+
+// mov rax, [rbx + disp32]
+function emit_ld_rax_rbx(j: *JitBuf, disp: i32)
+    jb_u8(j, 0x48); jb_u8(j, 0x8B); jb_u8(j, 0x83); jb_i32(j, disp)
+end
+
+// mov rcx, [rbx + disp32]
+function emit_ld_rcx_rbx(j: *JitBuf, disp: i32)
+    jb_u8(j, 0x48); jb_u8(j, 0x8B); jb_u8(j, 0x8B); jb_i32(j, disp)
+end
+
+// mov [rbx + disp32], rax
+function emit_st_rbx_rax(j: *JitBuf, disp: i32)
+    jb_u8(j, 0x48); jb_u8(j, 0x89); jb_u8(j, 0x83); jb_i32(j, disp)
+end
+
+// mov [rbx + disp32], rcx
+function emit_st_rbx_rcx(j: *JitBuf, disp: i32)
+    jb_u8(j, 0x48); jb_u8(j, 0x89); jb_u8(j, 0x8B); jb_i32(j, disp)
+end
+
+// mov qword [rbx + disp32], imm32 (sign-extended)
+function emit_st_rbx_imm(j: *JitBuf, disp: i32, imm: i32)
+    jb_u8(j, 0x48); jb_u8(j, 0xC7); jb_u8(j, 0x83); jb_i32(j, disp); jb_i32(j, imm)
+end
+
+// cmp dword [rbx + disp32], imm8
+function emit_cmp_tag_rbx(j: *JitBuf, disp: i32, tag: u8)
+    jb_u8(j, 0x83); jb_u8(j, 0xBB); jb_i32(j, disp); jb_u8(j, tag)
+end
+
+// ---- Main Proto JIT Compiler ----
+
+export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
+    if vm.jit_alloc_fn == 0 or vm.jit_seal_fn == 0 then
+        return nil
+    end
+    if p.code_len == 0 or p.code_len > MAX_JIT_CODE_LEN then
+        return nil
+    end
+    // Allocate scratch RW buffer from host W^X allocator
+    local rw_buf: *u8 = jrt.jit_host_alloc(vm.jit_alloc_fn, JIT_BUF_CAP)
+    if (rw_buf as u64) == 0 then
+        return nil
+    end
+
+    local pc_off_raw: *u8 = core.heap_alloc_raw(vm, ((p.code_len + 4) as u64) * 4)
+    local fix_raw: *u8 = core.heap_alloc_raw(vm, (MAX_JIT_FIXUPS as u64) * 8)
+    if (pc_off_raw as u64) == 0 or (fix_raw as u64) == 0 then
+        if (pc_off_raw as u64) ~= 0 then core.heap_free_raw(vm, pc_off_raw) end
+        if (fix_raw as u64) ~= 0 then core.heap_free_raw(vm, fix_raw) end
+        return nil
+    end
+
+    local pc_off: *u32 = pc_off_raw as *u32
+    local jb: JitBuf
+    jb.buf = rw_buf
+    jb.len = 0
+    jb.cap = (JIT_BUF_CAP - ((p.code_len + 4) as u64) * 4 - 64) as u32
+    jb.oom = 0
+    jb.fix_len = 0
+    jb.fixups = fix_raw as *JitFixup
+
+    // Sentinel target indices in pc_off:
+    //   p.code_len     -> epilogue
+    //   p.code_len + 1 -> fuel_out
+    local epi_sent: u32 = p.code_len
+    local fuel_sent: u32 = p.code_len + 1
+
+    // Check if proto is eligible for native self-recursion & leaf-frame upval elision
+    local can_self_rec: bool = ((p.flags & PROTO_VARARG) == 0)
+    local is_leaf: bool = (p.proto_len == 0)
+
+    // ==== PROLOGUE ====
+    // push rbp; mov rbp, rsp; push rbx; push r12; push r13; push r14; push r15; sub rsp, 24
+    // Stack alignment: 8(ret) + 48(6 pushes) + 24 = 80 (16-byte aligned!)
+    // [rbp - 48] = native_depth (u64, starts 0)
+    // [rbp - 56] = stack_limit_ptr (u64)
+    // [rbp - 64] = self_closure (u64)
+    jb_u8(&jb, 0x55)                                    // push rbp
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0xE5) // mov rbp, rsp
+    jb_u8(&jb, 0x53)                                    // push rbx
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x54)                  // push r12
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x55)                  // push r13
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x56)                  // push r14
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x57)                  // push r15
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xEC); jb_u8(&jb, 24) // sub rsp, 24
+
+    // r13 = rdi (vm), rbx = rsi (base_ptr), r12 = rdx (fuel), r14 = rcx (fr)
+    jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xFD) // mov r13, rdi
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0xF3) // mov rbx, rsi
+    jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xD4) // mov r12, rdx
+    jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xCE) // mov r14, rcx
+
+    // [rbp - 48] = 0 (native_depth)
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0xC7); jb_u8(&jb, 0x45); jb_u8(&jb, 0xD0); jb_u32(&jb, 0)
+    // rax = [r14 + 0] (self_closure); [rbp - 64] = rax
+    jb_u8(&jb, 0x49); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x06) // mov rax, [r14]
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC0) // mov [rbp-64], rax
+    // r15 = [rax + 16] (proto); r15 = [r15 + 24] (consts)
+    jb_u8(&jb, 0x4C); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x78); jb_u8(&jb, 16) // mov r15, [rax+16]
+    jb_u8(&jb, 0x4D); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x7F); jb_u8(&jb, 24) // mov r15, [r15+24]
+    // Compute stack_limit_ptr = vm.stack + (vm.stack_cap - p.max_stack - 16) * 16 -> [rbp - 56]
+    // mov eax, [r13 + 192] (vm.stack_cap)
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x85); jb_u32(&jb, 192)
+    // sub rax, (p.max_stack + 16)
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x2D); jb_u32(&jb, p.max_stack + 16)
+    // shl rax, 4
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE0); jb_u8(&jb, 4)
+    // add rax, [r13 + 56] (vm.stack)
+    jb_u8(&jb, 0x49); jb_u8(&jb, 0x03); jb_u8(&jb, 0x45); jb_u8(&jb, 56)
+    // mov [rbp - 56], rax
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC8)
+
+    // OSR dispatch: if r8d != 0, jump to jit_start + pc_table[r8d]
+    // test r8d, r8d (45 85 C0); jz +25 (skip OSR dispatch)
+    jb_u8(&jb, 0x45); jb_u8(&jb, 0x85); jb_u8(&jb, 0xC0)
+    local skip_osr_pos: u32 = emit_jcc_placeholder(&jb, 0x84) // jz pc0
+    // lea rcx, [rip + pc_table_rel] (48 8D 0D <rel32>)
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x0D)
+    local osr_tbl_patch: u32 = jb.len
+    jb_u32(&jb, 0)
+    // mov eax, [rcx + r8*4] (42 8B 04 81)
+    jb_u8(&jb, 0x42); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x04); jb_u8(&jb, 0x81)
+    // lea r9, [rip + jit_start_rel] (4C 8D 0D <rel32>)
+    jb_u8(&jb, 0x4C); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x0D)
+    local osr_base_patch: u32 = jb.len
+    jb_u32(&jb, 0)
+    jb_patch_rel32(&jb, osr_base_patch, 0)
+    // add rax, r9 (4C 01 C8); jmp rax (FF E0)
+    jb_u8(&jb, 0x4C); jb_u8(&jb, 0x01); jb_u8(&jb, 0xC8)
+    jb_u8(&jb, 0xFF); jb_u8(&jb, 0xE0)
+    jb_patch_rel32(&jb, skip_osr_pos, jb.len)
+
+    // ==== BYTECODE TRANSLATION LOOP ====
+    local pc0_off: u32 = jb.len
+    for pci in 0 ..< (p.code_len as u64) do
+        local pc: u32 = pci as u32
+        pc_off[pci] = jb.len
+        local instr: u32 = p.code[pci]
+        local op: u32 = instr & 0xFF
+        local a: u32 = (instr >> 8) & 0xFF
+        local b: u32 = (instr >> 16) & 0xFF
+        local cc: u32 = (instr >> 24) & 0xFF
+        local bx: u32 = (instr >> 16) & 0xFFFF
+        local sbx: i32 = (((bx as i32) << 16) >> 16)
+        local da: i32 = (a * 16) as i32
+        local db: i32 = (b * 16) as i32
+        local dc: i32 = (cc * 16) as i32
+
+        if op == OP_NOP then
+            // nothing
+        elseif op == OP_MOVE then
+            emit_ld_rax_rbx(&jb, db)
+            emit_ld_rcx_rbx(&jb, db + 8)
+            emit_st_rbx_rax(&jb, da)
+            emit_st_rbx_rcx(&jb, da + 8)
+        elseif op == OP_LOAD_I then
+            emit_st_rbx_imm(&jb, da, KVAL_INT as i32)
+            emit_st_rbx_imm(&jb, da + 8, sbx)
+        elseif op == OP_LOAD_BOOL then
+            local bv: i32 = 0
+            if b ~= 0 then bv = 1 end
+            // dword tag=1, dword aux=bv -> qword (1 | (bv<<32))? Just two 32-bit stores!
+            jb_u8(&jb, 0xC7); jb_u8(&jb, 0x83); jb_i32(&jb, da); jb_u32(&jb, KVAL_BOOL)
+            jb_u8(&jb, 0xC7); jb_u8(&jb, 0x83); jb_i32(&jb, da + 4); jb_i32(&jb, bv)
+            emit_st_rbx_imm(&jb, da + 8, 0)
+            if cc ~= 0 then
+                emit_jmp_pc(&jb, pc + 2)
+            end
+        elseif op == OP_LOAD_K then
+            local kd: i32 = (bx * 16) as i32
+            // mov rax, [r15 + kd]; mov rcx, [r15 + kd + 8]
+            jb_u8(&jb, 0x49); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x87); jb_i32(&jb, kd)
+            jb_u8(&jb, 0x49); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x8F); jb_i32(&jb, kd + 8)
+            emit_st_rbx_rax(&jb, da)
+            emit_st_rbx_rcx(&jb, da + 8)
+        elseif op == OP_GET_UPVAL then
+            // rax = [rbp - 64] (cl); rax = [rax + 24] (cl.upvals); rax = [rax + bx*8] (uv)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC0)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x40); jb_u8(&jb, 24)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x80); jb_i32(&jb, (bx * 8) as i32)
+            // rcx = [rax + 16] (uv.stack_idx)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x48); jb_u8(&jb, 16)
+            // test rcx, rcx; jz .closed
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x85); jb_u8(&jb, 0xC9)
+            local j_closed: u32 = emit_jcc_placeholder(&jb, 0x84)
+            // open: dec rcx; shl rcx, 4; add rcx, [r13 + 56]
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0xC9)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE1); jb_u8(&jb, 4)
+            jb_u8(&jb, 0x49); jb_u8(&jb, 0x03); jb_u8(&jb, 0x4D); jb_u8(&jb, 56)
+            local j_copy: u32 = emit_jmp_placeholder(&jb)
+            // closed: lea rcx, [rax + 32]
+            jb_patch_rel32(&jb, j_closed, jb.len)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x48); jb_u8(&jb, 32)
+            // copy [rcx] -> [rbx + da]
+            jb_patch_rel32(&jb, j_copy, jb.len)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x01)          // mov rax, [rcx]
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x51); jb_u8(&jb, 8) // mov rdx, [rcx+8]
+            emit_st_rbx_rax(&jb, da)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x93); jb_i32(&jb, da + 8) // mov [rbx+da+8], rdx
+        elseif op == OP_ADD or op == OP_SUB or op == OP_MUL then
+            emit_cmp_tag_rbx(&jb, db, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent) // je ok
+            emit_cmp_tag_rbx(&jb, dc, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, db + 8)
+            emit_ld_rcx_rbx(&jb, dc + 8)
+            if op == OP_ADD then
+                jb_u8(&jb, 0x48); jb_u8(&jb, 0x01); jb_u8(&jb, 0xC8) // add rax, rcx
+            elseif op == OP_SUB then
+                jb_u8(&jb, 0x48); jb_u8(&jb, 0x29); jb_u8(&jb, 0xC8) // sub rax, rcx
+            else
+                jb_u8(&jb, 0x48); jb_u8(&jb, 0x0F); jb_u8(&jb, 0xAF); jb_u8(&jb, 0xC1) // imul rax, rcx
+            end
+            emit_st_rbx_imm(&jb, da, KVAL_INT as i32)
+            emit_st_rbx_rax(&jb, da + 8)
+        elseif op == OP_ADDI then
+            emit_cmp_tag_rbx(&jb, db, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, db + 8)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xC0); jb_u8(&jb, cc as u8) // add rax, sext8(cc)
+            emit_st_rbx_imm(&jb, da, KVAL_INT as i32)
+            emit_st_rbx_rax(&jb, da + 8)
+        elseif op == OP_EQ or op == OP_NEQ or op == OP_LT or op == OP_LE then
+            emit_cmp_tag_rbx(&jb, db, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_cmp_tag_rbx(&jb, dc, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, db + 8)
+            emit_ld_rcx_rbx(&jb, dc + 8)
+            // xor edx, edx BEFORE cmp (xor clobbers ZF!)
+            jb_u8(&jb, 0x31); jb_u8(&jb, 0xD2)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x39); jb_u8(&jb, 0xC8) // cmp rax, rcx
+            jb_u8(&jb, 0x0F)
+            if op == OP_EQ then jb_u8(&jb, 0x94)      // sete
+            elseif op == OP_NEQ then jb_u8(&jb, 0x95) // setne
+            elseif op == OP_LT then jb_u8(&jb, 0x9C)  // setl
+            else jb_u8(&jb, 0x9E) end                 // setle
+            jb_u8(&jb, 0xC2)                          // dl
+            jb_u8(&jb, 0xC7); jb_u8(&jb, 0x83); jb_i32(&jb, da); jb_u32(&jb, KVAL_BOOL)
+            jb_u8(&jb, 0x89); jb_u8(&jb, 0x93); jb_i32(&jb, da + 4) // mov [rbx+da+4], edx
+            emit_st_rbx_imm(&jb, da + 8, 0)
+        elseif op == OP_TEST_LTI then
+            emit_cmp_tag_rbx(&jb, da, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            // cmp qword [rbx + da + 8], sext8(b)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xBB); jb_i32(&jb, da + 8); jb_u8(&jb, b as u8)
+            if cc ~= 0 then
+                // if < then skip next instr (pc + 2)
+                emit_jcc_pc(&jb, 0x8C, pc + 2) // jl
+            else
+                // if >= then skip next instr (pc + 2)
+                emit_jcc_pc(&jb, 0x8D, pc + 2) // jge
+            end
+        elseif op == OP_JMP then
+            local sj: i32 = ((instr as i32) >> 8)
+            if sj < 0 then
+                emit_fuel_check(&jb, fuel_sent)
+            end
+            emit_jmp_pc(&jb, ((pc as i32) + 1 + sj) as u32)
+        elseif op == OP_JMP_FALSE or op == OP_JMP_TRUE then
+            local tgt: u32 = ((pc as i32) + 1 + sbx) as u32
+            // Check truthy(R(a)): falsy iff tag==0 or (tag==1 && aux==0)
+            // mov eax, [rbx + da]
+            jb_u8(&jb, 0x8B); jb_u8(&jb, 0x83); jb_i32(&jb, da)
+            // test eax, eax (85 C0)
+            jb_u8(&jb, 0x85); jb_u8(&jb, 0xC0)
+            if op == OP_JMP_FALSE then
+                local j_f1: u32 = emit_jcc_placeholder(&jb, 0x84) // jz is_false
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0xF8); jb_u8(&jb, 1) // cmp eax, 1
+                local j_true: u32 = emit_jcc_placeholder(&jb, 0x85) // jne is_true
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0xBB); jb_i32(&jb, da + 4); jb_u8(&jb, 0) // cmp dword [rbx+da+4], 0
+                local j_true2: u32 = emit_jcc_placeholder(&jb, 0x85) // jne is_true
+                jb_patch_rel32(&jb, j_f1, jb.len)
+                if sbx < 0 then emit_fuel_check(&jb, fuel_sent) end
+                emit_jmp_pc(&jb, tgt)
+                jb_patch_rel32(&jb, j_true, jb.len)
+                jb_patch_rel32(&jb, j_true2, jb.len)
+            else
+                local j_f1: u32 = emit_jcc_placeholder(&jb, 0x84) // jz is_false
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0xF8); jb_u8(&jb, 1) // cmp eax, 1
+                local j_t1: u32 = emit_jcc_placeholder(&jb, 0x85) // jne is_true
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0xBB); jb_i32(&jb, da + 4); jb_u8(&jb, 0)
+                local j_f2: u32 = emit_jcc_placeholder(&jb, 0x84) // je is_false
+                jb_patch_rel32(&jb, j_t1, jb.len)
+                if sbx < 0 then emit_fuel_check(&jb, fuel_sent) end
+                emit_jmp_pc(&jb, tgt)
+                jb_patch_rel32(&jb, j_f1, jb.len)
+                jb_patch_rel32(&jb, j_f2, jb.len)
+            end
+        elseif op == OP_FOR_PREP then
+            // Fast int FOR_PREP: check init/lim/step all KVAL_INT and step == 1 (or >0); else deopt!
+            emit_cmp_tag_rbx(&jb, da, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_cmp_tag_rbx(&jb, da + 16, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_cmp_tag_rbx(&jb, da + 32, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            // Check step > 0 (for negative/zero step, deopt to interpreter!)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xBB); jb_i32(&jb, da + 40); jb_u8(&jb, 0)
+            emit_guard_deopt(&jb, 0x7F, pc, epi_sent) // jg ok
+            emit_ld_rax_rbx(&jb, da + 8)   // iv
+            emit_ld_rcx_rbx(&jb, da + 24)  // lv
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x39); jb_u8(&jb, 0xC8) // cmp rax, rcx
+            emit_jcc_pc(&jb, 0x8F, ((pc as i32) + 1 + sbx) as u32) // jg skip_loop
+            emit_st_rbx_imm(&jb, da + 48, KVAL_INT as i32)
+            emit_st_rbx_rax(&jb, da + 56)
+        elseif op == OP_FOR_LOOP or op == OP_FOR_LOOP_I1 then
+            emit_fuel_check(&jb, fuel_sent)
+            if not is_leaf then
+                // Guard vm.open_upvals == 0: cmp qword [r13 + 88], 0
+                jb_u8(&jb, 0x49); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7D); jb_u8(&jb, 88); jb_u8(&jb, 0)
+                emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            end
+            emit_cmp_tag_rbx(&jb, da, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            // Guard step == 1 (fast path for 99% of loops; deopt otherwise)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xBB); jb_i32(&jb, da + 40); jb_u8(&jb, 1)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, da + 8)   // iv
+            emit_ld_rcx_rbx(&jb, da + 24)  // lv
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x39); jb_u8(&jb, 0xC8) // cmp rax, rcx
+            local j_end: u32 = emit_jcc_placeholder(&jb, 0x8D) // jge done
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0xC0) // inc rax
+            emit_st_rbx_rax(&jb, da + 8)
+            emit_st_rbx_imm(&jb, da + 48, KVAL_INT as i32)
+            emit_st_rbx_rax(&jb, da + 56)
+            emit_jmp_pc(&jb, ((pc as i32) + 1 + sbx) as u32)
+            jb_patch_rel32(&jb, j_end, jb.len)
+        elseif op == OP_GET_TABLE then
+            // Fast 1-based integer array lookup
+            emit_cmp_tag_rbx(&jb, db, KVAL_TABLE as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_cmp_tag_rbx(&jb, dc, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, dc + 8)   // key
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0xC8) // dec rax (0-based)
+            emit_ld_rcx_rbx(&jb, db + 8)   // tbl: *KTable
+            // mov edx, [rcx + 32] (tbl.arr_cap); cmp rax, rdx; jae deopt
+            jb_u8(&jb, 0x8B); jb_u8(&jb, 0x51); jb_u8(&jb, 32)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x39); jb_u8(&jb, 0xD0)
+            emit_guard_deopt(&jb, 0x72, pc, epi_sent) // jb ok
+            // shl rax, 4; add rax, [rcx + 16] (tbl.arr)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE0); jb_u8(&jb, 4)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x03); jb_u8(&jb, 0x41); jb_u8(&jb, 16)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x08)          // mov rcx, [rax]
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x50); jb_u8(&jb, 8) // mov rdx, [rax+8]
+            emit_st_rbx_rcx(&jb, da)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x93); jb_i32(&jb, da + 8)
+        elseif op == OP_SET_TABLE then
+            emit_cmp_tag_rbx(&jb, da, KVAL_TABLE as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_cmp_tag_rbx(&jb, db, KVAL_INT as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, db + 8)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0xC8)
+            emit_ld_rcx_rbx(&jb, da + 8)
+            jb_u8(&jb, 0x8B); jb_u8(&jb, 0x51); jb_u8(&jb, 32)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x39); jb_u8(&jb, 0xD0)
+            emit_guard_deopt(&jb, 0x72, pc, epi_sent)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE0); jb_u8(&jb, 4)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x03); jb_u8(&jb, 0x41); jb_u8(&jb, 16)
+            emit_ld_rcx_rbx(&jb, dc)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x93); jb_i32(&jb, dc + 8) // mov rdx, [rbx+dc+8]
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x08)          // mov [rax], rcx
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x50); jb_u8(&jb, 8) // mov [rax+8], rdx
+        elseif op == OP_CALL and can_self_rec and b == (p.num_params + 1) and cc == 2 then
+            // Direct native self-recursion! Check R(a) == self_closure & stack_limit & fuel
+            emit_fuel_check(&jb, fuel_sent)
+            emit_cmp_tag_rbx(&jb, da, KVAL_CLOSURE as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, da + 8)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x3B); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC0) // cmp rax, [rbp-64]
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            // lea rax, [rbx + (a + 1)*16]; cmp rax, [rbp - 56]; jae deopt
+            local shift_b: i32 = ((a + 1) * 16) as i32
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x83); jb_i32(&jb, shift_b)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x3B); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC8)
+            emit_guard_deopt(&jb, 0x72, pc, epi_sent) // jb ok
+            // Enter native self-call: inc [rbp-48]; add rbx, shift_b; call pc0; sub rbx, shift_b; dec [rbp-48]
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0x45); jb_u8(&jb, 0xD0) // inc qword [rbp-48]
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x81); jb_u8(&jb, 0xC3); jb_i32(&jb, shift_b) // add rbx, shift_b
+            jb_u8(&jb, 0xE8) // call rel32 -> pc0_off
+            local cpos: u32 = jb.len
+            jb_u32(&jb, 0)
+            jb_patch_rel32(&jb, cpos, pc0_off)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x81); jb_u8(&jb, 0xEB); jb_i32(&jb, shift_b) // sub rbx, shift_b
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0x4D); jb_u8(&jb, 0xD0) // dec qword [rbp-48]
+        elseif op == OP_TAILCALL and can_self_rec and b == (p.num_params + 1) then
+            // Direct native self-tailcall! O(1) stack & frames!
+            emit_fuel_check(&jb, fuel_sent)
+            if not is_leaf then
+                jb_u8(&jb, 0x49); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7D); jb_u8(&jb, 88); jb_u8(&jb, 0)
+                emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            end
+            emit_cmp_tag_rbx(&jb, da, KVAL_CLOSURE as u8)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, da + 8)
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x3B); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC0)
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            // Copy p.num_params args from R(a+1+i) -> R(i), then jmp pc0_off!
+            for pi in 0 ..< (p.num_params as u64) do
+                local sd: i32 = ((a + 1 + (pi as u32)) * 16) as i32
+                local dd: i32 = ((pi as u32) * 16) as i32
+                emit_ld_rax_rbx(&jb, sd)
+                emit_ld_rcx_rbx(&jb, sd + 8)
+                emit_st_rbx_rax(&jb, dd)
+                emit_st_rbx_rcx(&jb, dd + 8)
+            end
+            jb_u8(&jb, 0xE9)
+            local tpos: u32 = jb.len
+            jb_u32(&jb, 0)
+            jb_patch_rel32(&jb, tpos, pc0_off)
+        elseif op == OP_RETURN and b == 2 then
+            // Single return value R(a) -> [rbx - 16] (func_slot)!
+            // If native_depth > 0: just copy & ret!
+            // If native_depth == 0: check is_pcall==0, ret_want==1, open_upvals==0; else deopt!
+            jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7D); jb_u8(&jb, 0xD0); jb_u8(&jb, 0) // cmp [rbp-48], 0
+            local j_outer: u32 = emit_jcc_placeholder(&jb, 0x84) // je outer_ret
+            // Inner native self-call return: copy R(a) -> [rbx - 16], ret!
+            emit_ld_rax_rbx(&jb, da)
+            emit_ld_rcx_rbx(&jb, da + 8)
+            emit_st_rbx_rax(&jb, -16)
+            emit_st_rbx_rcx(&jb, -8)
+            jb_u8(&jb, 0xC3) // ret
+            // Outer return:
+            jb_patch_rel32(&jb, j_outer, jb.len)
+            if not is_leaf then
+                jb_u8(&jb, 0x49); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7D); jb_u8(&jb, 88); jb_u8(&jb, 0)
+                emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            end
+            jb_u8(&jb, 0x41); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7E); jb_u8(&jb, 32); jb_u8(&jb, 0) // fr.is_pcall==0
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            jb_u8(&jb, 0x41); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7E); jb_u8(&jb, 28); jb_u8(&jb, 1) // fr.ret_want==1
+            emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+            emit_ld_rax_rbx(&jb, da)
+            emit_ld_rcx_rbx(&jb, da + 8)
+            emit_st_rbx_rax(&jb, -16)
+            emit_st_rbx_rcx(&jb, -8)
+            jb_u8(&jb, 0x31); jb_u8(&jb, 0xC0) // xor eax, eax (status = 0: clean return!)
+            emit_jmp_pc(&jb, epi_sent)
+        else
+            // Unsupported/cold opcode -> clean OSR deopt back to interpreter!
+            emit_deopt(&jb, pc, epi_sent)
+        end
+    end
+
+    // ==== FUEL EXHAUSTED STUB ====
+    pc_off[fuel_sent as u64] = jb.len
+    // mov rax, -1 (48 C7 C0 FF FF FF FF); xor r12d, r12d
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0xC7); jb_u8(&jb, 0xC0); jb_u32(&jb, 0xFFFFFFFF)
+    jb_u8(&jb, 0x45); jb_u8(&jb, 0x31); jb_u8(&jb, 0xE4) // xor r12d, r12d
+
+    // ==== EPILOGUE ====
+    pc_off[epi_sent as u64] = jb.len
+    // mov rdx, r12 (4C 89 E2)
+    jb_u8(&jb, 0x4C); jb_u8(&jb, 0x89); jb_u8(&jb, 0xE2)
+    // lea rsp, [rbp - 40] (48 8D 65 D8) -- cleanly unwinds any nested native_depth!
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x65); jb_u8(&jb, 0xD8)
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x5F) // pop r15
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x5E) // pop r14
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x5D) // pop r13
+    jb_u8(&jb, 0x41); jb_u8(&jb, 0x5C) // pop r12
+    jb_u8(&jb, 0x5B)                   // pop rbx
+    jb_u8(&jb, 0x5D)                   // pop rbp
+    jb_u8(&jb, 0xC3)                   // ret
+
+    // Patch all branch fixups
+    for fi in 0 ..< (jb.fix_len as u64) do
+        local fx: *JitFixup = ((jb.fixups as u64) + fi * 8) as *JitFixup
+        local tpc: u32 = fx.target_pc
+        if tpc <= fuel_sent then
+            jb_patch_rel32(&jb, fx.pos, pc_off[tpc as u64])
+        end
+    end
+
+    // Append 4-byte-aligned OSR PC offset table
+    while (jb.len & 3) ~= 0 do jb_u8(&jb, 0x90) end
+    jb_patch_rel32(&jb, osr_tbl_patch, jb.len)
+    for pci in 0 ..< (p.code_len as u64) do
+        jb_u32(&jb, pc_off[pci])
+    end
+
+    core.heap_free_raw(vm, pc_off_raw)
+    core.heap_free_raw(vm, fix_raw)
+
+    if jb.oom ~= 0 then
+        return nil
+    end
+
+    // Seal RW buffer -> RX via host W^X hook!
+    local rx_ptr: *u8 = jrt.jit_host_seal(vm.jit_seal_fn, rw_buf, JIT_BUF_CAP)
+    if (rx_ptr as u64) ~= 0 then
+        p.jit_code = rx_ptr
+    end
+    return rx_ptr
+end
+
+end

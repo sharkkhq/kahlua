@@ -13,8 +13,48 @@ SRC_CAP    = 262144     // 256 KiB max script on stdin
 OUT_CAP    = 65536      // 64 KiB stdout buffer
 EVAL_FUEL  = 50000000   // 50M instructions
 
+SYS_MMAP     = 9
+SYS_MPROTECT = 10
+PROT_RW      = 3        // PROT_READ | PROT_WRITE
+PROT_RX      = 5        // PROT_READ | PROT_EXEC
+MAP_PRIV_AN  = 0x22     // MAP_PRIVATE | MAP_ANONYMOUS
+
 ehdr:
     emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+
+// Linux strict-W^X JIT host hooks (x86_64):
+//   linux_jit_alloc(rdi=size) -> rax=rw_ptr (or 0)
+align 16
+linux_jit_alloc:
+    mov rsi, rdi            // len = size
+    xor edi, edi            // addr = NULL
+    mov edx, PROT_RW        // prot = RW
+    mov r10d, MAP_PRIV_AN   // flags = MAP_PRIVATE | MAP_ANONYMOUS
+    mov r8, -1              // fd = -1
+    xor r9d, r9d            // off = 0
+    mov eax, SYS_MMAP
+    syscall
+    cmp rax, -4096
+    jb .ok
+    xor eax, eax
+.ok:
+    ret
+
+//   linux_jit_seal(rdi=ptr, rsi=size) -> rax=rx_ptr (or 0)
+align 16
+linux_jit_seal:
+    push rdi
+    mov edx, PROT_RX        // prot = RX (strict W^X!)
+    mov eax, SYS_MPROTECT
+    syscall
+    pop rdi
+    test rax, rax
+    jz .seal_ok
+    xor eax, eax
+    ret
+.seal_ok:
+    mov rax, rdi
+    ret
 
 align 16
 _start:
@@ -49,6 +89,13 @@ _start:
             a0 = 99
             invoke linux.exit
         end
+
+        // Enable opt-in Tier 1 W^X Baseline JIT (strict RW -> RX via mprotect)
+        addr @a0, cli_vm
+        addr @a1, linux_jit_alloc
+        addr @a2, linux_jit_seal
+        a3 = 0
+        invoke kahlua.kahlua_set_jit_hooks
 
         // Evaluate script
         addr @a0, cli_vm

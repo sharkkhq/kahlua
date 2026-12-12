@@ -130,10 +130,11 @@ export struct KProto
     num_params: u32
     flags:      u32
     max_stack:  u32
-    pad_p:      u32
+    hot_count:  u32
+    jit_code:   *u8
     gray_next:  *GCHdr
 end
-const assert(sizeof(KProto) == 96)
+const assert(sizeof(KProto) == 104)
 
 export struct KClosure
     gc:        GCHdr

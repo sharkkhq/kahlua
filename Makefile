@@ -15,7 +15,7 @@ $(BUILD_DIR):
 
 # Recompile Hydro (.hydro) sources to portable dual-arch Sapphire assembly (.asm)
 # Hydro `export struct/function` emits typed `// hydro:` interop headers automatically.
-hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/vm.asm
+hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/jit_x64.asm kahlua/vm.asm
 
 kahlua/core.asm: src/core.hydro kahlua/rt.asm
 	$(HYDRO) compile -t portable $< -o $@
@@ -24,6 +24,9 @@ kahlua/std.asm: src/std.hydro kahlua/core.asm
 	$(HYDRO) compile -t portable $< -o $@
 
 kahlua/comp.asm: src/comp.hydro kahlua/core.asm
+	$(HYDRO) compile -t portable $< -o $@
+
+kahlua/jit_x64.asm: src/jit_x64.hydro kahlua/core.asm kahlua/jit_rt.asm
 	$(HYDRO) compile -t portable $< -o $@
 
 kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm
@@ -61,7 +64,7 @@ bench: | $(BUILD_DIR)
 	./$(BUILD_DIR)/kahlua_bench_comp
 
 # Standalone cross-runtime benchmarks (Kahlua vs PUC Lua vs LuaJIT vs Luau)
-$(BUILD_DIR)/kahlua_bench_cli: bench/cli_bench.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
+$(BUILD_DIR)/kahlua_bench_cli: bench/cli_bench.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_x64.asm kahlua/jit_rt.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target sysv_x64 -o $@ bench/cli_bench.asm
 	@chmod +x $@
 

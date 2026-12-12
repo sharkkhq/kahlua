@@ -5,6 +5,8 @@ import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
 import "kahlua/comp.asm" as comp
+import "kahlua/jit_rt.asm" as jit_rt
+import "kahlua/jit_x64.asm" as jit_x64
 import "kahlua/vm.asm" as vm
 import "kahlua/vm_loop.asm" as vm_loop
 
@@ -31,6 +33,8 @@ end
 region text
     emit vm_loop.text
     emit vm.text
+    emit jit_x64.text
+    emit jit_rt.text
     emit comp.text
     emit std.text
     emit core.text

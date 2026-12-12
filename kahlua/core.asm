@@ -143,10 +143,11 @@ struct KProto, layout=c
     num_params: u32
     flags: u32
     max_stack: u32
-    pad_p: u32
+    hot_count: u32
+    jit_code: u64 // hydro: *u8
     gray_next: u64 // hydro: *GCHdr
 end
-assert KProto.SIZE == 96
+assert KProto.SIZE == 104
 assert KProto.gc == 0
 assert KProto.code == 16
 assert KProto.consts == 24
@@ -161,8 +162,9 @@ assert KProto.upval_len == 68
 assert KProto.num_params == 72
 assert KProto.flags == 76
 assert KProto.max_stack == 80
-assert KProto.pad_p == 84
-assert KProto.gray_next == 88
+assert KProto.hot_count == 84
+assert KProto.jit_code == 88
+assert KProto.gray_next == 96
 
 struct KClosure, layout=c
     gc: GCHdr
@@ -2096,7 +2098,7 @@ gc_mark_obj:
             t0 := r_s0
             mem64[stack + frame.l5] = t0
             t0 = mem64[stack + frame.l5]
-            t0 += 88
+            t0 += 96
             mem64[stack + frame.e0] = t0
             t0 := r_s1
             t0 += 184
@@ -2442,12 +2444,12 @@ gc_drain_gray:
             t0 += 184
             mem64[stack + frame.e0] = t0
             t0 := r_s3
-            t0 += 88
+            t0 += 96
             t0 = mem64[t0]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             t0 := r_s3
-            t0 += 88
+            t0 += 96
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
@@ -8457,7 +8459,7 @@ kproto_new:
             a0 := t0
             t0 = 3
             a1 := t0
-            t0 = 96
+            t0 = 104
             a2 := t0
             invoke gc_alloc_obj
             t0 := r0
@@ -8903,6 +8905,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=52a60c3836543ec871b888ab0ac01e0de7e78a89c9e49b7cfe6521fef33e4a3e
+// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=004994a3a5248c13501d39175fac7f5cb16a8d08d4b7d0eadcb4acf345702aea
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=ca135764985b554d9cf9054fb7902cb78444e2bf449e34059cc86b45f654a833
 // @hydro-provenance-end

@@ -4,6 +4,8 @@
 
 import "kahlua/core.asm" as core
 import "kahlua/vm.asm" as vm
+import "kahlua/jit_rt.asm" as jrt
+import "kahlua/jit_x64.asm" as jit
 
 // ABI offset assertions (verified statically against core.asm)
 assert core.VmState.stack == 56
@@ -15,6 +17,7 @@ assert core.VmState.frame_count == 140
 assert core.VmState.last_nret == 148
 assert core.VmState.stack_cap == 192
 assert core.VmState.frame_cap == 196
+assert core.VmState.jit_alloc_fn == 208
 assert core.CallFrame.SIZE == 48
 assert core.CallFrame.closure == 0
 assert core.CallFrame.pc == 16
@@ -27,9 +30,12 @@ assert core.KClosure.proto == 16
 assert core.KClosure.upvals == 24
 assert core.KProto.code == 16
 assert core.KProto.consts == 24
+assert core.KProto.proto_len == 64
 assert core.KProto.num_params == 72
 assert core.KProto.flags == 76
 assert core.KProto.max_stack == 80
+assert core.KProto.hot_count == 84
+assert core.KProto.jit_code == 88
 assert core.KUpval.stack_idx == 16
 assert core.KUpval.closed == 32
 assert core.KTable.arr == 16
@@ -64,7 +70,7 @@ vm_run_fast:
         let s_vm @ abi.s0, s_pc @ abi.s1, s_base @ abi.s2, s_fr @ abi.s3, s_fuel @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
-        let r0 @ abi.ret0
+        let r0 @ abi.ret0, r1 @ abi.ret1
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stop_fc: u64, code_base: u64, consts: u64), align 16
             s_vm := a0
@@ -776,6 +782,27 @@ vm_run_fast:
                 a5 >>>= 16
                 a5 <<= 2
                 s_pc += a5
+                // Tier 1 JIT OSR trigger: if host registered W^X hooks, compile & enter loop body!
+                t0 = mem64[s_vm + 208]      // vm.jit_alloc_fn
+                if t0 ~= 0 then
+                    a4 = mem64[s_fr + 0]    // cl
+                    a4 = mem64[a4 + 16]     // p
+                    a1 = mem64[a4 + 88]     // p.jit_code
+                    if a1 == 0 then
+                        mem64[s_vm + 120] = s_fuel
+                        a0 := s_vm
+                        a1 := a4
+                        invoke jit.jit_compile_proto
+                        a1 := r0
+                    end
+                    if a1 ~= 0 then
+                        t1 = mem64[stack + frame.code_base]
+                        a5 := s_pc
+                        a5 -= t1
+                        a5 >>= 2            // entry_pc = loop body PC
+                        goto .enter_jit
+                    end
+                end
                 goto .dispatch
             end
             if a4 >s 0 then
@@ -915,9 +942,71 @@ vm_run_fast:
             mem64[stack + frame.code_base] = s_pc
             t0 = mem64[a5 + 24]             // cp.consts
             mem64[stack + frame.consts] = t0
+
+            // Tier 1 JIT function-entry trigger (opt-in via vm.jit_alloc_fn)
+            t0 = mem64[s_vm + 208]
+            if t0 ~= 0 then
+                a1 = mem64[a5 + 88]         // cp.jit_code
+                if a1 ~= 0 then
+                    a5 = 0                  // entry_pc = 0
+                    goto .enter_jit
+                end
+                t1 = mem32[a5 + 84]         // cp.hot_count
+                t1 += 1
+                mem32[a5 + 84] = t1
+                if t1 == 4 then
+                    mem64[s_vm + 120] = s_fuel
+                    a0 := s_vm
+                    a1 := a5
+                    invoke jit.jit_compile_proto
+                    a1 := r0
+                    if a1 ~= 0 then
+                        a5 = 0
+                        goto .enter_jit
+                    end
+                end
+            end
             goto .dispatch
 
-        // ---- OP_TAILCALL (non-vararg Lua closure & no open_upvals fast path!) ----
+        // ---- Tier 1 JIT Invocation & OSR Deopt Handoff (a1=jit_code, a5=entry_pc) ----
+        .enter_jit:
+            a0 := a1                        // fn_ptr = jit_code
+            a1 := s_vm                      // vm
+            a2 := s_base                    // base_ptr
+            a3 := s_fuel                    // fuel
+            a4 := s_fr                      // fr
+            // a5 = entry_pc already set
+            invoke jrt.jit_invoke
+            s_fuel := r1
+            if r0 == 0 then
+                // Clean single-value OP_RETURN from JIT: value is at [s_base - 16] (func_slot)
+                a2 = mem32[s_fr + 24]       // fslot
+                a2 += 1
+                mem32[s_vm + 148] = a2      // vm.last_nret = fslot + 1
+                t1 = mem32[s_vm + 140]      // vm.frame_count
+                t1 -= 1
+                mem32[s_vm + 140] = t1
+                if t1 >u 0 then
+                    s_fr -= 48
+                    a3 = mem32[s_fr + 20]   // caller.base
+                    a4 = mem32[s_fr + 36]   // caller.num_locals
+                    a4 += a3
+                    if a4 >u a2 then
+                        a2 := a4
+                    end
+                end
+                mem32[s_vm + 136] = a2      // vm.stack_top
+                goto .reload_frame
+            end
+            if r0 <s 0 then
+                goto .fuel_zero
+            end
+            // OSR deopt at bytecode PC (r0 - 1)
+            r0 -= 1
+            mem32[s_fr + 16] = r0           // fr.pc = deopt_pc
+            goto .reload_frame
+
+        // ---- OP_TAILCALL (non-vararg Lua closure fast path!) ----
         .op_tailcall:
             if s_fuel == 0 then
                 goto .fuel_zero
@@ -925,7 +1014,13 @@ vm_run_fast:
             s_fuel -= 1
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
-                goto .slow
+                // If current frame's proto has no child protos (proto_len == 0), it cannot have open upvals in its own frame!
+                t1 = mem64[s_fr + 0]        // cur cl
+                t1 = mem64[t1 + 16]         // cur p
+                t1 = mem32[t1 + 64]         // cur p.proto_len
+                if t1 ~= 0 then
+                    goto .slow
+                end
             end
             a2 := a0
             a2 >>= 16
@@ -997,6 +1092,30 @@ vm_run_fast:
             mem64[stack + frame.code_base] = s_pc
             t0 = mem64[a5 + 24]
             mem64[stack + frame.consts] = t0
+
+            // Tier 1 JIT trigger on hot tailcalls (e.g. tail-recursive loops!)
+            t0 = mem64[s_vm + 208]
+            if t0 ~= 0 then
+                a1 = mem64[a5 + 88]         // cp.jit_code
+                if a1 ~= 0 then
+                    a5 = 0
+                    goto .enter_jit
+                end
+                t1 = mem32[a5 + 84]         // cp.hot_count
+                t1 += 1
+                mem32[a5 + 84] = t1
+                if t1 == 4 then
+                    mem64[s_vm + 120] = s_fuel
+                    a0 := s_vm
+                    a1 := a5
+                    invoke jit.jit_compile_proto
+                    a1 := r0
+                    if a1 ~= 0 then
+                        a5 = 0
+                        goto .enter_jit
+                    end
+                end
+            end
             goto .dispatch
 
         // ---- OP_RETURN (single return, non-pcall, no open_upvals fast path!) ----
