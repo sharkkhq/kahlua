@@ -869,6 +869,12 @@ function jit_emit_get_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_u8(jb, 0x48); jb_u8(jb, 0xBA); jb_u64(jb, kstr_u64)          // movabs rdx, kstr_u64
     jb_u8(jb, 0x48); jb_u8(jb, 0x39); jb_u8(jb, 0x50); jb_u8(jb, 0x08) // cmp [rax + 8], rdx
     emit_guard_deopt(jb, 0x74, pc, epi_sent)
+    // If ent.val.tag == KVAL_NIL and tbl.metatable ~= 0 -> deopt (__index)
+    jb_u8(jb, 0x83); jb_u8(jb, 0x78); jb_u8(jb, 0x10); jb_u8(jb, 0x00) // cmp dword [rax + 16], 0
+    local j_mt_ok: u32 = emit_jcc_placeholder(jb, 0x85)             // jne .mt_ok
+    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 0x38); jb_u8(jb, 0x00) // cmp qword [rcx + 56], 0
+    emit_guard_deopt(jb, 0x74, pc, epi_sent)
+    jb_patch_rel32(jb, j_mt_ok, jb.len)
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x48); jb_u8(jb, 0x10) // mov rcx, [rax + 16]
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x50); jb_u8(jb, 0x18) // mov rdx, [rax + 24]
     emit_st_rbx_rcx(jb, da)
@@ -908,10 +914,13 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_u8(jb, 0x48); jb_u8(jb, 0xBE); jb_u64(jb, kstr_u64)          // movabs rsi, kstr_u64
     jb_u8(jb, 0x48); jb_u8(jb, 0x39); jb_u8(jb, 0x70); jb_u8(jb, 0x08) // cmp [rax + 8], rsi
     emit_guard_deopt(jb, 0x74, pc, epi_sent)
-    // If dword [rax + 16] == 0 -> inc dword [rcx + 44]
+    // If dword [rax + 16] == 0 -> check tbl.metatable == 0, then inc dword [rcx + 44]
     jb_u8(jb, 0x83); jb_u8(jb, 0x78); jb_u8(jb, 0x10); jb_u8(jb, 0x00)
-    jb_u8(jb, 0x75); jb_u8(jb, 0x03)                                // jne +3
+    local j_live_ok: u32 = emit_jcc_placeholder(jb, 0x85)           // jne .live_ok
+    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 0x38); jb_u8(jb, 0x00) // cmp qword [rcx + 56], 0
+    emit_guard_deopt(jb, 0x74, pc, epi_sent)
     jb_u8(jb, 0xFF); jb_u8(jb, 0x41); jb_u8(jb, 0x2C)               // inc dword [rcx + 44]
+    jb_patch_rel32(jb, j_live_ok, jb.len)
     // Copy R(C) -> [rax + 16..31]
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0xB3); jb_i32(jb, dc)
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0xBB); jb_i32(jb, dc + 8)
@@ -922,6 +931,9 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     // .check_nil:
     jb_patch_rel32(jb, j_not_str, jb.len)
     jb_u8(jb, 0x83); jb_u8(jb, 0x38); jb_u8(jb, 0x00)               // cmp dword [rax], KVAL_NIL
+    emit_guard_deopt(jb, 0x74, pc, epi_sent)
+    // Empty slot: if tbl.metatable ~= 0 -> deopt (__newindex)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 0x38); jb_u8(jb, 0x00) // cmp qword [rcx + 56], 0
     emit_guard_deopt(jb, 0x74, pc, epi_sent)
     // max_load = hcap - (hcap >> 2) in edx
     jb_u8(jb, 0x89); jb_u8(jb, 0xD6)                                // mov esi, edx
@@ -1444,6 +1456,12 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 // shl rax, 4; add rax, [rcx + 16] (tbl.arr)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE0); jb_u8(&jb, 4)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x03); jb_u8(&jb, 0x41); jb_u8(&jb, 16)
+                // If slot.tag == KVAL_NIL and tbl.metatable ~= 0 -> deopt (__index)
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0x38); jb_u8(&jb, 0x00)          // cmp dword [rax], 0
+                local j_mt_ok: u32 = emit_jcc_placeholder(&jb, 0x85)          // jne .mt_ok
+                jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0x79); jb_u8(&jb, 0x38); jb_u8(&jb, 0x00) // cmp qword [rcx + 56], 0
+                emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+                jb_patch_rel32(&jb, j_mt_ok, jb.len)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x08)          // mov rcx, [rax]
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x50); jb_u8(&jb, 8) // mov rdx, [rax+8]
                 emit_st_rbx_rcx(&jb, da)
@@ -1465,6 +1483,12 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_guard_deopt(&jb, 0x72, pc, epi_sent)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE0); jb_u8(&jb, 4)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x03); jb_u8(&jb, 0x41); jb_u8(&jb, 16)
+                // If slot.tag == KVAL_NIL and tbl.metatable ~= 0 -> deopt (__newindex)
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0x38); jb_u8(&jb, 0x00)          // cmp dword [rax], 0
+                local j_mt_ok: u32 = emit_jcc_placeholder(&jb, 0x85)          // jne .mt_ok
+                jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0x79); jb_u8(&jb, 0x38); jb_u8(&jb, 0x00) // cmp qword [rcx + 56], 0
+                emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+                jb_patch_rel32(&jb, j_mt_ok, jb.len)
                 emit_ld_rcx_rbx(&jb, dc)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x93); jb_i32(&jb, dc + 8) // mov rdx, [rbx+dc+8]
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x08)          // mov [rax], rcx

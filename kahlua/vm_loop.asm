@@ -153,6 +153,7 @@ vm_run_fast:
             when 50 goto .op_return         // OP_RETURN
             when 17 goto .op_get_field      // OP_GET_FIELD
             when 18 goto .op_set_field      // OP_SET_FIELD
+            when 20 goto .op_self           // OP_SELF
             when 28 goto .op_addi           // OP_ADDI
             when 8  goto .op_get_upval      // OP_GET_UPVAL
             when 46 goto .op_test_lti       // OP_TEST_LTI
@@ -376,6 +377,14 @@ vm_run_fast:
                     a1 += 1
                 end
             end
+            t0 = mem32[a4 + 16]             // ent.val.tag
+            if t0 == KVAL_NIL then
+                t1 = mem64[s_vm + 80]       // env: *KTable
+                t1 = mem64[t1 + 56]         // env.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
+            end
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -416,6 +425,13 @@ vm_run_fast:
             t1 = mem64[a5 + 16]             // tbl.arr
             a4 <<= 4
             a4 += t1                        // &tbl.arr[key - 1]
+            t0 = mem32[a4 + 0]              // slot tag
+            if t0 == KVAL_NIL then
+                t1 = mem64[a5 + 56]         // tbl.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
+            end
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -457,6 +473,13 @@ vm_run_fast:
             t1 = mem64[a5 + 16]             // tbl.arr
             a4 <<= 4
             a4 += t1                        // &tbl.arr[key - 1]
+            t0 = mem32[a4 + 0]              // existing slot tag
+            if t0 == KVAL_NIL then
+                t1 = mem64[a5 + 56]         // tbl.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
+            end
             a3 := a0
             a3 >>= 24
             a3 <<= 4
@@ -569,6 +592,19 @@ vm_run_fast:
                     a1 += 1
                 end
             end
+            t0 = mem32[a4 + 16]             // ent.val.tag
+            if t0 == KVAL_NIL then
+                a1 := a0
+                a1 >>= 16
+                a1 &= 0xFF
+                a1 <<= 4
+                a1 += s_base                // &R(B) = tbl_v
+                t1 = mem64[a1 + 8]          // tbl: *KTable
+                t1 = mem64[t1 + 56]         // tbl.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
+            end
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -621,7 +657,12 @@ vm_run_fast:
             a4 += a1                        // ent = &tbl.entries[idx]
             t1 = mem32[a4 + 0]              // etag = ent.key.tag
             if t1 == KVAL_NIL then
-                // Empty slot: check load factor (hused < hcap - (hcap >> 2))
+                // Empty slot: if tbl has metatable, slow path must check __newindex
+                t1 = mem64[a3 + 56]         // tbl.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
+                // Check load factor (hused < hcap - (hcap >> 2))
                 a1 := t0
                 a1 >>= 2
                 t0 -= a1                    // max_load = hcap - (hcap >> 2)
@@ -650,6 +691,10 @@ vm_run_fast:
                 end
                 t0 = mem32[a4 + 16]         // ent.val.tag
                 if t0 == KVAL_NIL then
+                    t1 = mem64[a3 + 56]     // tbl.metatable
+                    if t1 ~= 0 then
+                        goto .slow
+                    end
                     a1 = mem32[a3 + 44]
                     a1 += 1
                     mem32[a3 + 44] = a1     // tbl.hash_live += 1
@@ -661,6 +706,30 @@ vm_run_fast:
                 goto .dispatch
             end
             goto .slow
+
+        // ---- OP_SELF: R(A+1) = R(B); R(A) = R(B)[K(C)] ----
+        .op_self:
+            // Sync fr.pc and vm.fuel in case __index invokes a Lua function or raises an error
+            t1 = mem64[stack + frame.code_base]
+            a2 := s_pc
+            a2 -= t1
+            a2 >>= 2
+            mem32[s_fr + 16] = a2
+            mem64[s_vm + 120] = s_fuel
+            a2 := a0                        // arg2 = instr
+            a1 := s_fr                      // arg1 = fr
+            a0 := s_vm                      // arg0 = vm
+            invoke vm.vm_exec_self
+            s_fuel = mem64[s_vm + 120]
+            if r0 == 0 then
+                // Resolved inline (direct table or __index table chain, no frame/stack change!)
+                goto .dispatch
+            end
+            if r0 <s 0 then
+                goto .done
+            end
+            // r0 == 1 (pcall-unwound) or r0 == 2 (__index function ran -> stack/frames may have moved)
+            goto .reload_frame
 
         // ---- OP_ADD / OP_SUB / OP_MUL (KVAL_INT fast path!) ----
         .op_add:
