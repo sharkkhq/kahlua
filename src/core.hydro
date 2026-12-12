@@ -637,12 +637,7 @@ export function gc_collect(vm: *VmState)
     if (vm.comp_proto_root as u64) ~= 0 then
         gc_mark_obj(vm, vm.comp_proto_root as *GCHdr)
     end
-    if (vm.stack as u64) ~= 0 then
-        for i in 0 ..< (vm.stack_top as u64) do
-            local sv: *KVal = ((vm.stack as u64) + i * 16) as *KVal
-            gc_mark_val(vm, sv)
-        end
-    end
+    local mark_top: u32 = vm.stack_top
     if (vm.frames as u64) ~= 0 then
         for i in 0 ..< (vm.frame_count as u64) do
             local fr: *CallFrame = ((vm.frames as u64) + i * 48) as *CallFrame
@@ -652,6 +647,19 @@ export function gc_collect(vm: *VmState)
             if (fr.vararg_tab as u64) ~= 0 then
                 gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
             end
+            local fr_end: u32 = fr.base + fr.num_locals
+            if fr_end > mark_top then
+                mark_top = fr_end
+            end
+        end
+    end
+    if mark_top > vm.stack_cap then
+        mark_top = vm.stack_cap
+    end
+    if (vm.stack as u64) ~= 0 then
+        for i in 0 ..< (mark_top as u64) do
+            local sv: *KVal = ((vm.stack as u64) + i * 16) as *KVal
+            gc_mark_val(vm, sv)
         end
     end
     local uv: *KUpval = vm.open_upvals

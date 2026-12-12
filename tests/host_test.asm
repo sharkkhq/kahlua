@@ -452,7 +452,7 @@ _start:
     mov r9,  te_10_e - te_10
     call run_test_ok
 
-    // 11. Host native registration & dispatch (kahlua_register_native + kahlua_set_host_dispatch)
+    // 11. Host native registration & dispatch (kahlua_register_native + kahlua_set_host_dispatch + Issue #5)
     lea rdi, [rip + test_vm]
     lea rsi, [rip + test_heap]
     mov rdx, HEAP_BYTES
@@ -464,6 +464,21 @@ _start:
     lea rsi, [rip + host_fn_name]
     mov rdx, 8
     mov rcx, 101
+    call kahlua.kahlua_register_native
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + host_add2_name]
+    mov rdx, 9
+    mov rcx, 102
+    call kahlua.kahlua_register_native
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + host_sum6_name]
+    mov rdx, 9
+    mov rcx, 103
+    call kahlua.kahlua_register_native
+    lea rdi, [rip + test_vm]
+    lea rsi, [rip + host_gc_name]
+    mov rdx, 7
+    mov rcx, 104
     call kahlua.kahlua_register_native
     lea rdi, [rip + test_vm]
     lea rsi, [rip + tc_11]
@@ -528,23 +543,108 @@ _start:
     mov rdi, 1
     call linux.exit
 
-// Host native callback for Test 11: host_add(vm=rdi, native_id=rsi, nargs=rdx) -> 1 (writes int 1337 to vm.stack[base])
-// Note: vm.stack is at offset 56, and nargs=0 means result slot is vm.stack[vm.stack_top] (or base = vm.stack_top - nargs)
+// Host native callback for Test 11:
+//   ABI: rdi = vm, rsi = native_id, rdx = nargs
+//   base = vm.stack_top - nargs; args at vm.stack[base..base+nargs-1]; result at vm.stack[base]
 host_fn_dispatch:
-    // rdi = vm, rsi = native_id (101), rdx = nargs
-    cmp esi, 101
-    jne .hfd_err
     mov rax, [rdi + 56]        // vm.stack
     mov ecx, [rdi + 136]       // vm.stack_top
     sub ecx, edx               // base = stack_top - nargs
-    shl rcx, 4                 // * 16
+    shl rcx, 4                 // byte offset of vm.stack[base]
+    cmp esi, 101
+    je .hfd_101
+    cmp esi, 102
+    je .hfd_102
+    cmp esi, 103
+    je .hfd_103
+    cmp esi, 104
+    je .hfd_104
+.hfd_err:
+    mov rax, -1
+    ret
+.hfd_101:
+    // host_val() -> 1337
     mov dword [rax + rcx], 2   // KVAL_INT
     mov dword [rax + rcx + 4], 0
     mov qword [rax + rcx + 8], 1337
     mov rax, 1
     ret
-.hfd_err:
-    mov rax, -1
+.hfd_102:
+    // host_add2(a, b) -> a * 100 + b
+    cmp edx, 2
+    jb .hfd_err
+    cmp dword [rax + rcx], 2
+    jne .hfd_err
+    cmp dword [rax + rcx + 16], 2
+    jne .hfd_err
+    mov r8, [rax + rcx + 8]
+    imul r8, 100
+    add r8, [rax + rcx + 24]
+    mov dword [rax + rcx], 2
+    mov dword [rax + rcx + 4], 0
+    mov [rax + rcx + 8], r8
+    mov rax, 1
+    ret
+.hfd_103:
+    // host_sum6(a0..a5) -> a0 + 2*a1 + 4*a2 + 8*a3 + 16*a4 + 32*a5
+    cmp edx, 6
+    jb .hfd_err
+    xor r8, r8
+    mov r9, 1
+    xor r10, r10
+.hfd_103_loop:
+    cmp r10, 6
+    jae .hfd_103_done
+    mov r11, r10
+    shl r11, 4
+    add r11, rcx
+    cmp dword [rax + r11], 2
+    jne .hfd_err
+    mov r11, [rax + r11 + 8]
+    imul r11, r9
+    add r8, r11
+    shl r9, 1
+    inc r10
+    jmp .hfd_103_loop
+.hfd_103_done:
+    mov dword [rax + rcx], 2
+    mov dword [rax + rcx + 4], 0
+    mov [rax + rcx + 8], r8
+    mov rax, 1
+    ret
+.hfd_104:
+    // host_gc(x) -> allocates 2500 ext strings to trigger GC during host call, returns x + 1
+    cmp edx, 1
+    jb .hfd_err
+    cmp dword [rax + rcx], 2
+    jne .hfd_err
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 8                 // 16-byte stack alignment
+    mov rbx, rdi               // vm
+    mov r12, rcx               // base byte offset
+    mov r13, [rax + rcx + 8]   // x
+    mov r14, 2500
+.hfd_104_loop:
+    mov rdi, rbx
+    lea rsi, [rip + ext_ro_val]
+    mov rdx, ext_ro_val_e - ext_ro_val
+    call kahlua.kahlua_new_ext_str
+    dec r14
+    jnz .hfd_104_loop
+    mov rax, [rbx + 56]        // reload vm.stack
+    inc r13
+    mov dword [rax + r12], 2
+    mov dword [rax + r12 + 4], 0
+    mov [rax + r12 + 8], r13
+    add rsp, 8
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    mov rax, 1
     ret
 
 // ---- Emitted Code & Rodata ----
@@ -698,13 +798,16 @@ tc_10_e:
 te_10: byte "2\t1\t10\t20\t6\t6\tok\t255\ttrue\t123\n"
 te_10_e:
 
-// Test 11: Host native registration & dispatch
-host_fn_name: byte "host_val"
-tn_11: byte "11. Host native registration & dispatch (kahlua_register_native)"
+// Test 11: Host native registration & dispatch (incl. multi-arg inside functions with loops & GC during host call)
+host_fn_name:   byte "host_val"
+host_add2_name: byte "host_add2"
+host_sum6_name: byte "host_sum6"
+host_gc_name:   byte "host_gc"
+tn_11: byte "11. Host native registration & dispatch (multi-arg, loops, pcall, GC roots)"
 tn_11_e:
-tc_11: byte "print(host_val())"
+tc_11: byte "local function f()\n  local a, b, c, d = 11, 22, 33, 44\n  local r = host_add2(7, 42)\n  for i = 1, 2 do r = r + i end\n  return r + a + b + c + d\nend\nlocal function g()\n  local pad = 1\n  local s = host_sum6(-1, -1, -1, 1, -1, -1)\n  for i = 1, 3 do pad = pad + i end\n  return s + pad\nend\nlocal function h()\n  local t1 = { v = 100 }\n  local t2 = { v = 200 }\n  local t3 = { v = 300 }\n  local res = host_gc(99)\n  for i = 1, 2 do res = res + i end\n  return res + t1.v + t2.v + t3.v\nend\nlocal ok, pv = pcall(host_add2, 3, 9)\nprint(host_val(), f(), g(), h(), ok, pv)"
 tc_11_e:
-te_11: byte "1337\n"
+te_11: byte "1337\t855\t-40\t703\ttrue\t309\n"
 te_11_e:
 
 align 4096

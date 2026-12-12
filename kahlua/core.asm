@@ -2895,7 +2895,7 @@ gc_collect:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, e0: u64, e1: u64), align 16
             r_s1 := a0
             t0 := r_s1
             t0 += 48
@@ -2943,131 +2943,164 @@ gc_collect:
             invoke gc_mark_obj
             end
             t0 := r_s1
-            t0 += 56
+            t0 += 136
+            t0 = mem32[t0]
+            mem64[stack + frame.l1] = t0
+            t0 := r_s1
+            t0 += 64
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
-            mem64[stack + frame.l1] = t0
+            mem64[stack + frame.l2] = t0
             t0 := r_s1
-            t0 += 136
+            t0 += 140
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
             .L41:
-            t0 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
                 goto .L43
             end
             t0 := r_s1
-            t0 += 56
+            t0 += 64
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.l1]
-            t1 = 16
-            t0 *= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
-            t0 += t1
-            mem64[stack + frame.l2] = t0
-            t0 := r_s1
-            a0 := t0
             t0 = mem64[stack + frame.l2]
-            a1 := t0
-            invoke gc_mark_val
-            .L42:
-            t0 = mem64[stack + frame.l1]
-            t0 += 1
-            mem64[stack + frame.l1] = t0
-            goto .L41
-            .L43:
-            end
-            t0 := r_s1
-            t0 += 64
-            t0 = mem64[t0]
-            t1 = 0
-            if t0 ~= t1 then
-            t0 = 0
-            mem64[stack + frame.l3] = t0
-            t0 := r_s1
-            t0 += 140
-            t0 = mem32[t0]
-            mem64[stack + frame.e0] = t0
-            .L44:
-            t0 = mem64[stack + frame.l3]
-            t1 = mem64[stack + frame.e0]
-            if t0 >=u t1 then
-                goto .L46
-            end
-            t0 := r_s1
-            t0 += 64
-            t0 = mem64[t0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.l3]
             t1 = 48
             t0 *= t1
             t1 := t0
             t0 = mem64[stack + frame.e1]
             t0 += t1
+            mem64[stack + frame.l3] = t0
+            t0 = mem64[stack + frame.l3]
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s1
+            a0 := t0
+            t0 = mem64[stack + frame.l3]
+            t0 = mem64[t0]
+            a1 := t0
+            invoke gc_mark_obj
+            end
+            t0 = mem64[stack + frame.l3]
+            t0 += 8
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s1
+            a0 := t0
+            t0 = mem64[stack + frame.l3]
+            t0 += 8
+            t0 = mem64[t0]
+            a1 := t0
+            invoke gc_mark_obj
+            end
+            t0 = mem64[stack + frame.l3]
+            t0 += 20
+            t0 = mem32[t0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.l3]
+            t0 += 36
+            t0 = mem32[t0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
             mem64[stack + frame.l4] = t0
             t0 = mem64[stack + frame.l4]
-            t0 = mem64[t0]
-            t1 = 0
-            if t0 ~= t1 then
-            t0 := r_s1
-            a0 := t0
+            t1 = mem64[stack + frame.l1]
+            if t0 >u t1 then
             t0 = mem64[stack + frame.l4]
-            t0 = mem64[t0]
-            a1 := t0
-            invoke gc_mark_obj
+            mem64[stack + frame.l1] = t0
             end
-            t0 = mem64[stack + frame.l4]
-            t0 += 8
-            t0 = mem64[t0]
-            t1 = 0
-            if t0 ~= t1 then
-            t0 := r_s1
-            a0 := t0
-            t0 = mem64[stack + frame.l4]
-            t0 += 8
-            t0 = mem64[t0]
-            a1 := t0
-            invoke gc_mark_obj
-            end
-            .L45:
-            t0 = mem64[stack + frame.l3]
+            .L42:
+            t0 = mem64[stack + frame.l2]
             t0 += 1
-            mem64[stack + frame.l3] = t0
+            mem64[stack + frame.l2] = t0
+            goto .L41
+            .L43:
+            end
+            t0 = mem64[stack + frame.l1]
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t0 += 192
+            t0 = mem32[t0]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t0 >u t1 then
+            t0 := r_s1
+            t0 += 192
+            t0 = mem32[t0]
+            mem64[stack + frame.l1] = t0
+            end
+            t0 := r_s1
+            t0 += 56
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 = 0
+            mem64[stack + frame.l5] = t0
+            t0 = mem64[stack + frame.l1]
+            mem64[stack + frame.e0] = t0
+            .L44:
+            t0 = mem64[stack + frame.l5]
+            t1 = mem64[stack + frame.e0]
+            if t0 >=u t1 then
+                goto .L46
+            end
+            t0 := r_s1
+            t0 += 56
+            t0 = mem64[t0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.l5]
+            t1 = 16
+            t0 *= t1
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            mem64[stack + frame.l6] = t0
+            t0 := r_s1
+            a0 := t0
+            t0 = mem64[stack + frame.l6]
+            a1 := t0
+            invoke gc_mark_val
+            .L45:
+            t0 = mem64[stack + frame.l5]
+            t0 += 1
+            mem64[stack + frame.l5] = t0
             goto .L44
             .L46:
             end
             t0 := r_s1
             t0 += 88
             t0 = mem64[t0]
-            mem64[stack + frame.l5] = t0
+            mem64[stack + frame.l7] = t0
             .L47:
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             t1 = 0
             if t0 == t1 then
                 goto .L48
             end
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             a1 := t0
             invoke gc_mark_obj
-            t0 = mem64[stack + frame.l5]
+            t0 = mem64[stack + frame.l7]
             t0 += 24
             t0 = mem64[t0]
-            mem64[stack + frame.l5] = t0
+            mem64[stack + frame.l7] = t0
             goto .L47
             .L48:
             t0 := r_s1
             t0 += 152
-            mem64[stack + frame.l6] = t0
+            mem64[stack + frame.l8] = t0
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l6]
+            t0 = mem64[stack + frame.l8]
             a1 := t0
             invoke gc_mark_val
             t0 := r_s1
@@ -3076,13 +3109,13 @@ gc_collect:
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
-            mem64[stack + frame.l7] = t0
+            mem64[stack + frame.l9] = t0
             t0 := r_s1
             t0 += 144
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
             .L49:
-            t0 = mem64[stack + frame.l7]
+            t0 = mem64[stack + frame.l9]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
                 goto .L51
@@ -3091,21 +3124,21 @@ gc_collect:
             t0 += 72
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.l7]
+            t0 = mem64[stack + frame.l9]
             t0 <<= 3
             t1 = mem64[stack + frame.e1]
             t0 += t1
             t0 = mem64[t0]
-            mem64[stack + frame.l8] = t0
+            mem64[stack + frame.l10] = t0
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l8]
+            t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke gc_mark_obj
             .L50:
-            t0 = mem64[stack + frame.l7]
+            t0 = mem64[stack + frame.l9]
             t0 += 1
-            mem64[stack + frame.l7] = t0
+            mem64[stack + frame.l9] = t0
             goto .L49
             .L51:
             end
@@ -3120,14 +3153,14 @@ gc_collect:
             t0 := r_s1
             t0 += 24
             t0 = mem64[t0]
-            mem64[stack + frame.l9] = t0
+            mem64[stack + frame.l11] = t0
             .L52:
-            t0 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l11]
             t1 = 0
             if t0 == t1 then
                 goto .L53
             end
-            t0 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l11]
             t0 += 9
             t0 = mem8[t0]
             t1 = 0
@@ -3139,7 +3172,7 @@ gc_collect:
             if t0 == 0 then
                 goto .L54
             end
-            t0 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l11]
             t0 += 8
             t0 = mem8[t0]
             t1 = 2
@@ -3150,9 +3183,9 @@ gc_collect:
             end
             .L54:
             if t0 ~= 0 then
-            t0 = mem64[stack + frame.l9]
-            mem64[stack + frame.l10] = t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l11]
+            mem64[stack + frame.l12] = t0
+            t0 = mem64[stack + frame.l12]
             t0 += 24
             t0 = mem64[t0]
             t1 = 0
@@ -3164,11 +3197,11 @@ gc_collect:
             if t0 == 0 then
                 goto .L55
             end
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             t0 += 40
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             t0 += 44
             t0 = mem32[t0]
             t1 := t0
@@ -3182,7 +3215,7 @@ gc_collect:
             if t0 ~= 0 then
             t0 = 0
             r_s2 := t0
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             t0 += 36
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
@@ -3192,7 +3225,7 @@ gc_collect:
             if t0 >=u t1 then
                 goto .L58
             end
-            t0 = mem64[stack + frame.l10]
+            t0 = mem64[stack + frame.l12]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
@@ -3207,8 +3240,8 @@ gc_collect:
             r_s0 := t0
             t0 := r_s3
             t0 += 16
-            mem64[stack + frame.l14] = t0
-            t0 = mem64[stack + frame.l14]
+            mem64[stack + frame.l16] = t0
+            t0 = mem64[stack + frame.l16]
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
@@ -3305,87 +3338,87 @@ gc_collect:
             .L58:
             end
             end
-            t0 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l11]
             t0 = mem64[t0]
-            mem64[stack + frame.l9] = t0
+            mem64[stack + frame.l11] = t0
             goto .L52
             .L53:
             end
             t0 = 0
-            mem64[stack + frame.l16] = t0
+            mem64[stack + frame.l18] = t0
             t0 := r_s1
             t0 += 24
             t0 = mem64[t0]
-            mem64[stack + frame.l17] = t0
+            mem64[stack + frame.l19] = t0
             .L63:
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l19]
             t1 = 0
             if t0 == t1 then
                 goto .L64
             end
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l19]
             t0 = mem64[t0]
-            mem64[stack + frame.l18] = t0
-            t0 = mem64[stack + frame.l17]
+            mem64[stack + frame.l20] = t0
+            t0 = mem64[stack + frame.l19]
             t0 += 9
             t0 = mem8[t0]
             t1 = 0
             if t0 ~= t1 then
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l19]
             t0 += 9
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-            t0 = mem64[stack + frame.l17]
-            mem64[stack + frame.l16] = t0
+            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l18] = t0
             else
-            t0 = mem64[stack + frame.l16]
+            t0 = mem64[stack + frame.l18]
             t1 = 0
             if t0 == t1 then
             t0 := r_s1
             t0 += 24
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l18]
+            t0 = mem64[stack + frame.l20]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             else
-            t0 = mem64[stack + frame.l16]
-            mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l18]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l20]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             end
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l19]
             t0 += 8
             t0 = mem8[t0]
-            mem64[stack + frame.l19] = t0
-            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l21] = t0
+            t0 = mem64[stack + frame.l21]
             t1 = 2
             if t0 == t1 then
-            t0 = mem64[stack + frame.l17]
-            mem64[stack + frame.l20] = t0
+            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l22] = t0
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l20]
+            t0 = mem64[stack + frame.l22]
             t0 += 16
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l20]
+            t0 = mem64[stack + frame.l22]
             t0 += 24
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
             else
-            t0 = mem64[stack + frame.l19]
+            t0 = mem64[stack + frame.l21]
             t1 = 4
             if t0 == t1 then
-            t0 = mem64[stack + frame.l17]
-            mem64[stack + frame.l21] = t0
-            t0 = mem64[stack + frame.l21]
+            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l23] = t0
+            t0 = mem64[stack + frame.l23]
             t0 += 24
             t0 = mem64[t0]
             t1 = 0
@@ -3397,11 +3430,11 @@ gc_collect:
             if t0 == 0 then
                 goto .L65
             end
-            t0 = mem64[stack + frame.l21]
+            t0 = mem64[stack + frame.l23]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l21]
+            t0 = mem64[stack + frame.l23]
             t0 += 40
             t1 := t0
             t0 = mem64[stack + frame.e0]
@@ -3414,19 +3447,19 @@ gc_collect:
             if t0 ~= 0 then
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l21]
+            t0 = mem64[stack + frame.l23]
             t0 += 24
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
             end
             else
-            t0 = mem64[stack + frame.l19]
+            t0 = mem64[stack + frame.l21]
             t1 = 3
             if t0 == t1 then
-            t0 = mem64[stack + frame.l17]
-            mem64[stack + frame.l22] = t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l24] = t0
+            t0 = mem64[stack + frame.l24]
             t0 += 88
             t0 = mem64[t0]
             t1 = 0
@@ -3438,7 +3471,7 @@ gc_collect:
             if t0 == 0 then
                 goto .L67
             end
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 104
             t0 = mem32[t0]
             t1 = 0
@@ -3466,11 +3499,11 @@ gc_collect:
             t0 += 224
             t0 = mem64[t0]
             a0 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 88
             t0 = mem64[t0]
             a1 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 104
             t0 = mem32[t0]
             a2 := t0
@@ -3479,28 +3512,28 @@ gc_collect:
             end
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 16
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 24
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 32
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l22]
+            t0 = mem64[stack + frame.l24]
             t0 += 40
             t0 = mem64[t0]
             a1 := t0
@@ -3510,12 +3543,12 @@ gc_collect:
             end
             t0 := r_s1
             a0 := t0
-            t0 = mem64[stack + frame.l17]
+            t0 = mem64[stack + frame.l19]
             a1 := t0
             invoke heap_free_raw
             end
-            t0 = mem64[stack + frame.l18]
-            mem64[stack + frame.l17] = t0
+            t0 = mem64[stack + frame.l20]
+            mem64[stack + frame.l19] = t0
             goto .L63
             .L64:
             t0 := r_s1
@@ -3524,46 +3557,46 @@ gc_collect:
             t1 = 3
             t0 *= t1
             t0 >>= 2
-            mem64[stack + frame.l23] = t0
+            mem64[stack + frame.l25] = t0
             t0 := r_s1
             t0 += 8
             t0 = mem64[t0]
             t0 >>= 2
-            mem64[stack + frame.l24] = t0
-            t0 = mem64[stack + frame.l24]
+            mem64[stack + frame.l26] = t0
+            t0 = mem64[stack + frame.l26]
             movi @t1, 262144
             if t0 >u t1 then
             movi @t0, 262144
-            mem64[stack + frame.l24] = t0
+            mem64[stack + frame.l26] = t0
             end
-            t0 = mem64[stack + frame.l24]
+            t0 = mem64[stack + frame.l26]
             t1 = 16384
             if t0 <u t1 then
             t0 = 16384
-            mem64[stack + frame.l24] = t0
+            mem64[stack + frame.l26] = t0
             end
             t0 := r_s1
             t0 += 32
             t0 = mem64[t0]
             t1 = 2
             t0 *= t1
-            mem64[stack + frame.l25] = t0
-            t0 = mem64[stack + frame.l25]
-            t1 = mem64[stack + frame.l24]
+            mem64[stack + frame.l27] = t0
+            t0 = mem64[stack + frame.l27]
+            t1 = mem64[stack + frame.l26]
             if t0 <u t1 then
-            t0 = mem64[stack + frame.l24]
-            mem64[stack + frame.l25] = t0
+            t0 = mem64[stack + frame.l26]
+            mem64[stack + frame.l27] = t0
             end
-            t0 = mem64[stack + frame.l25]
-            t1 = mem64[stack + frame.l23]
+            t0 = mem64[stack + frame.l27]
+            t1 = mem64[stack + frame.l25]
             if t0 >u t1 then
-            t0 = mem64[stack + frame.l23]
-            mem64[stack + frame.l25] = t0
+            t0 = mem64[stack + frame.l25]
+            mem64[stack + frame.l27] = t0
             end
             t0 := r_s1
             t0 += 40
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l25]
+            t0 = mem64[stack + frame.l27]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             t0 := r_s1
@@ -11351,6 +11384,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=f640ebc44ee2ae8472b89731e6a152e2eb658c79c25a6399297a790aa7ebf561
+// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=a1fb0d119895358decd0fd8f24bd8a139f89709a6073f12b6893fef3aac38576
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=ec0e03745a4317a8d20f5a1549629775db9af663483caad40b0a676ddde608da
 // @hydro-provenance-end

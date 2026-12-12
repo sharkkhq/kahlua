@@ -423,6 +423,12 @@ contract nat_math_fmod
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
+contract call_host_native
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
 // hydro: function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32): i64
 contract kahlua_call_native
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -12954,6 +12960,78 @@ nat_math_fmod:
     end
 
 align 4
+call_host_native:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l7: u64, e0: u64), align 16
+            r_s0 := a0
+            mem64[stack + frame.l1] = a1
+            r_s3 := a2
+            r_s4 := a3
+            t0 := r_s0
+            t0 += 136
+            t0 = mem32[t0]
+            mem64[stack + frame.l4] = t0
+            t0 := r_s0
+            t0 += 136
+            mem64[stack + frame.e0] = t0
+            t0 := r_s3
+            t1 := r_s4
+            t0 += t1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 := r_s0
+            t0 += 128
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s0
+            a1 := t0
+            t0 = mem64[stack + frame.l1]
+            a2 := t0
+            t0 := r_s4
+            a3 := t0
+            invoke rt.rt_host_call
+            t0 := r0
+            r_s1 := t0
+            t0 = mem64[stack + frame.l4]
+            r_s2 := t0
+            t0 := r_s1
+            t1 = 0
+            if t0 >s t1 then
+            t0 := r_s3
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.l7] = t0
+            t0 = mem64[stack + frame.l7]
+            t1 := r_s2
+            if t0 >u t1 then
+            t0 = mem64[stack + frame.l7]
+            r_s2 := t0
+            end
+            end
+            t0 := r_s0
+            t0 += 136
+            mem64[stack + frame.e0] = t0
+            t0 := r_s2
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 := r_s1
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
 kahlua_call_native:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -12963,8 +13041,8 @@ kahlua_call_native:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
             r_s0 := a0
             r_s3 := a1
-            r_s2 := a2
-            r_s1 := a3
+            r_s1 := a2
+            r_s2 := a3
             t0 := r_s3
             t1 = 100
             if t0 >=u t1 then
@@ -12987,16 +13065,14 @@ kahlua_call_native:
             .L204:
             if t0 ~= 0 then
             t0 := r_s0
-            t0 += 128
-            t0 = mem64[t0]
             a0 := t0
-            t0 := r_s0
-            a1 := t0
             t0 := r_s3
-            a2 := t0
+            a1 := t0
             t0 := r_s1
+            a2 := t0
+            t0 := r_s2
             a3 := t0
-            invoke rt.rt_host_call
+            invoke call_host_native
             goto .ret
             end
             t0 := r_s3
@@ -13049,243 +13125,243 @@ kahlua_call_native:
             .L205:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_print
             goto .L248
             .L206:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_tostring
             goto .L248
             .L207:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_tonumber
             goto .L248
             .L208:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_type
             goto .L248
             .L209:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_pairs
             goto .L248
             .L210:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_ipairs
             goto .L248
             .L211:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_ipairs_iter
             goto .L248
             .L212:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_next
             goto .L248
             .L213:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_select
             goto .L248
             .L214:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_error
             goto .L248
             .L215:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_assert
             goto .L248
             .L216:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_rawget
             goto .L248
             .L217:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_rawset
             goto .L248
             .L218:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_rawequal
             goto .L248
             .L219:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_rawlen
             goto .L248
             .L220:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_create
             goto .L248
             .L221:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_insert
             goto .L248
             .L222:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_remove
             goto .L248
             .L223:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_concat
             goto .L248
             .L224:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_pack
             goto .L248
             .L225:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_unpack
             goto .L248
             .L226:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_move
             goto .L248
             .L227:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_table_sort
             goto .L248
             .L228:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_len
             goto .L248
             .L229:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_sub
             goto .L248
             .L230:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_find
             goto .L248
             .L231:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             t0 = 0
             a3 := t0
@@ -13294,9 +13370,9 @@ kahlua_call_native:
             .L232:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             t0 = 1
             a3 := t0
@@ -13305,63 +13381,63 @@ kahlua_call_native:
             .L233:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_byte
             goto .L248
             .L234:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_char
             goto .L248
             .L235:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_rep
             goto .L248
             .L236:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_reverse
             goto .L248
             .L237:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_string_format
             goto .L248
             .L238:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_math_abs
             goto .L248
             .L239:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             t0 = 0
             a3 := t0
@@ -13370,9 +13446,9 @@ kahlua_call_native:
             .L240:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             t0 = 1
             a3 := t0
@@ -13381,9 +13457,9 @@ kahlua_call_native:
             .L241:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             t0 = 0
             a3 := t0
@@ -13392,9 +13468,9 @@ kahlua_call_native:
             .L242:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             t0 = 1
             a3 := t0
@@ -13403,45 +13479,45 @@ kahlua_call_native:
             .L243:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_math_type
             goto .L248
             .L244:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_math_tointeger
             goto .L248
             .L245:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_math_ult
             goto .L248
             .L246:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_math_sqrt
             goto .L248
             .L247:
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
-            a1 := t0
             t0 := r_s1
+            a1 := t0
+            t0 := r_s2
             a2 := t0
             invoke nat_math_fmod
             goto .L248
@@ -13452,16 +13528,14 @@ kahlua_call_native:
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
-            t0 += 128
-            t0 = mem64[t0]
             a0 := t0
-            t0 := r_s0
-            a1 := t0
             t0 := r_s3
-            a2 := t0
+            a1 := t0
             t0 := r_s1
+            a2 := t0
+            t0 := r_s2
             a3 := t0
-            invoke rt.rt_host_call
+            invoke call_host_native
             goto .ret
             end
             t0 := r_s0
@@ -13479,7 +13553,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=d39686450a7e1877da6dcee91780b91fa740ea431a8dd3136c87a943e950c323
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=2dee0314160b42bfa161d6bb5bf48a6dde30dc8dd162fd44fc7b376e3500fd5a
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=ec0e03745a4317a8d20f5a1549629775db9af663483caad40b0a676ddde608da
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=0dd59ff8771785c1cec96783ffb50c6e9014fe7e5d1c607ba3e875fb19fc3884
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=9df881da0c9d315cad7a027caaf02041177d1ad0104846bec50df5595f276291
 // @hydro-provenance-end
