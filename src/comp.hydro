@@ -322,6 +322,8 @@ struct Compiler
     str_len:         u32
     str_cap:         u32
     chunk_source:    *core.KStr
+    prev_line:       u32
+    pad_prev:        u32
 end
 
 const MAX_LOCAL_SLOT:  u32 = 65535
@@ -447,7 +449,8 @@ function emit_raw(c: *Compiler, word: u32): u32
     end
     local pc: u32 = p.code_len
     p.code[pc as u64] = word
-    local ln: u32 = c.cur.line
+    local ln: u32 = c.prev_line
+    if ln == 0 then ln = c.cur.line end
     if ln == 0 then ln = c.line end
     p.lineinfo[pc as u64] = ln
     p.code_len = pc + 1
@@ -1016,6 +1019,7 @@ function lex_next(c: *Compiler, out: *Tok)
 end
 
 function advance(c: *Compiler)
+    c.prev_line = c.cur.line
     c.cur.kind = c.nxt.kind
     c.cur.start = c.nxt.start
     c.cur.len = c.nxt.len

@@ -351,8 +351,10 @@ struct Compiler, layout=c
     str_len: u32
     str_cap: u32
     chunk_source: u64 // hydro: *core.KStr
+    prev_line: u32
+    pad_prev: u32
 end
-assert Compiler.SIZE == 288
+assert Compiler.SIZE == 296
 assert Compiler.vm == 0
 assert Compiler.src == 8
 assert Compiler.src_len == 16
@@ -394,6 +396,8 @@ assert Compiler.str_buf == 264
 assert Compiler.str_len == 272
 assert Compiler.str_cap == 276
 assert Compiler.chunk_source == 280
+assert Compiler.prev_line == 288
+assert Compiler.pad_prev == 292
 
 MAX_LOCAL_SLOT = 65535
 MAX_UPVAL_IDX = 65535
@@ -1728,10 +1732,18 @@ emit_raw:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             t0 := r_s1
+            t0 += 288
+            t0 = mem32[t0]
+            mem64[stack + frame.l8] = t0
+            t0 = mem64[stack + frame.l8]
+            t1 = 0
+            if t0 == t1 then
+            t0 := r_s1
             t0 += 40
             t0 += 12
             t0 = mem32[t0]
             mem64[stack + frame.l8] = t0
+            end
             t0 = mem64[stack + frame.l8]
             t1 = 0
             if t0 == t1 then
@@ -7509,6 +7521,15 @@ advance:
         let r_s0 @ abi.s0
         frame save abi.lr, abi.s0, locals(e0: u64), align 16
             r_s0 := a0
+            t0 := r_s0
+            t0 += 288
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t0 += 40
+            t0 += 12
+            t0 = mem32[t0]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
             t0 := r_s0
             t0 += 40
             mem64[stack + frame.e0] = t0
@@ -23071,7 +23092,7 @@ kahlua_compile_named:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u8[288], l6: u64, l7: u64, l8: u64, l9: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u8[296], l6: u64, l7: u64, l8: u64, l9: u64, e0: u64), align 16
             r_s0 := a0
             mem64[stack + frame.l1] = a1
             mem64[stack + frame.l2] = a2
@@ -23081,7 +23102,7 @@ kahlua_compile_named:
             a0 := t0
             t0 = 0
             a1 := t0
-            t0 = 288
+            t0 = 296
             a2 := t0
             invoke rt.rt_memset
             t0 := r0
@@ -23486,7 +23507,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a6ac70fb06891ca3c25e63b2405d7ccc4dcc90a32c8c9c1e103bd96d30f2a6a8 target=portable
-// @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=54b63678bb64886c85f74ba4ce3b723ec03347ee38da255daadf82d818fff7f2
+// @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=ddf4666c7f5ca4a7d040d75c7801bd0c9e5036ed7a35753787aeaba77a9a53cf
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=aecdd2c7c17f0614267b18f59bb31de4457437399cadb32a3a49f2f54ee46596
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=b4953b82bf93f009e3c6093b23d9d9a6b0138300745cb27b5ca021704c3d03b1
 // @hydro-provenance-end

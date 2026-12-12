@@ -34,6 +34,7 @@ assert core.CallFrame.func_slot == 24
 assert core.CallFrame.ret_want == 28
 assert core.CallFrame.is_pcall == 32
 assert core.CallFrame.num_locals == 36
+assert core.CallFrame.msgh_slot == 40
 assert core.KClosure.proto == 16
 assert core.KClosure.upvals == 24
 assert core.KProto.code == 16
@@ -69,6 +70,7 @@ KVAL_NATIVE  = 7
 NATIVE_PRINT      = 1
 NATIVE_TOSTRING   = 2
 NATIVE_PCALL      = 10
+NATIVE_XPCALL     = 52
 NATIVE_TABLE_SORT = 27
 
 contract vm_run_fast
@@ -1330,6 +1332,9 @@ vm_run_fast:
                 if t0 == NATIVE_PCALL then
                     goto .slow
                 end
+                if t0 == NATIVE_XPCALL then
+                    goto .slow
+                end
                 if t0 == NATIVE_PRINT then
                     goto .slow
                 end
@@ -1476,6 +1481,7 @@ vm_run_fast:
             t1 = 0
             mem32[s_fr + 32] = t1            // fr.is_pcall = 0
             mem32[s_fr + 36] = t0           // fr.num_locals = cms
+            mem32[s_fr + 40] = t1            // fr.msgh_slot = 0
 
             // vm.frame_count += 1; vm.stack_top = cbase + cms
             t1 = mem32[s_vm + 140]
@@ -1805,6 +1811,11 @@ vm_run_fast:
             goto .reload_frame
 
         .fuel_zero:
+            t1 = mem64[stack + frame.code_base]
+            t0 := s_pc
+            t0 -= t1
+            t0 >>= 2
+            mem32[s_fr + 16] = t0
             t0 = 0
             mem64[s_vm + 120] = t0
             a0 := s_vm
