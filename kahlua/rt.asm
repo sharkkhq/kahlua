@@ -184,7 +184,7 @@ contract rt_call_u64_u64
     stack_net 0
 end
 
-RT_STR_COUNT = 148
+RT_STR_COUNT = 171
 
 region rodata
     align 8
@@ -336,6 +336,29 @@ region rodata
     rs_145: byte "variable-length format", 0
     rs_146: byte "malformed pattern", 0
     rs_147: byte "invalid UTF-8 code", 0
+    rs_148: byte "load", 0
+    rs_149: byte "collectgarbage", 0
+    rs_150: byte "collect", 0
+    rs_151: byte "count", 0
+    rs_152: byte "coroutine", 0
+    rs_153: byte "resume", 0
+    rs_154: byte "yield", 0
+    rs_155: byte "status", 0
+    rs_156: byte "wrap", 0
+    rs_157: byte "isyieldable", 0
+    rs_158: byte "running", 0
+    rs_159: byte "thread", 0
+    rs_160: byte "suspended", 0
+    rs_161: byte "normal", 0
+    rs_162: byte "dead", 0
+    rs_163: byte "cannot resume dead coroutine", 0
+    rs_164: byte "cannot resume non-suspended coroutine", 0
+    rs_165: byte "attempt to yield from outside a coroutine", 0
+    rs_166: byte "attempt to yield across a C-call boundary", 0
+    rs_167: byte "binary chunks are not supported", 0
+    rs_168: byte "cannot resume running coroutine", 0
+    rs_169: byte "coroutine depth exceeded", 0
+    rs_170: byte "=load", 0
 
     align 8
     rs_offs:
@@ -376,6 +399,12 @@ region rodata
         dword rs_136 - rs_0, rs_137 - rs_0, rs_138 - rs_0, rs_139 - rs_0
         dword rs_140 - rs_0, rs_141 - rs_0, rs_142 - rs_0, rs_143 - rs_0
         dword rs_144 - rs_0, rs_145 - rs_0, rs_146 - rs_0, rs_147 - rs_0
+        dword rs_148 - rs_0, rs_149 - rs_0, rs_150 - rs_0, rs_151 - rs_0
+        dword rs_152 - rs_0, rs_153 - rs_0, rs_154 - rs_0, rs_155 - rs_0
+        dword rs_156 - rs_0, rs_157 - rs_0, rs_158 - rs_0, rs_159 - rs_0
+        dword rs_160 - rs_0, rs_161 - rs_0, rs_162 - rs_0, rs_163 - rs_0
+        dword rs_164 - rs_0, rs_165 - rs_0, rs_166 - rs_0, rs_167 - rs_0
+        dword rs_168 - rs_0, rs_169 - rs_0, rs_170 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -396,7 +425,10 @@ region rodata
         byte 9, 8, 23, 8, 5, 6, 4, 4
         byte 9, 5, 6, 11, 6, 10, 3, 3
         byte 3, 4, 4, 4, 3, 3, 3, 3
-        byte 4, 22, 17, 18
+        byte 4, 22, 17, 18, 4, 14, 7, 5
+        byte 9, 6, 5, 6, 4, 11, 7, 6
+        byte 9, 6, 4, 28, 37, 41, 41, 31
+        byte 31, 24, 5
 end
 
 region text

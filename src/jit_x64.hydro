@@ -1293,21 +1293,9 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC0)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x40); jb_u8(&jb, 24)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x80); jb_i32(&jb, (bx * 8) as i32)
-                // rcx = [rax + 16] (uv.stack_idx)
+                // rcx = [rax + 16] (uv.v: *KVal)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x48); jb_u8(&jb, 16)
-                // test rcx, rcx; jz .closed
-                jb_u8(&jb, 0x48); jb_u8(&jb, 0x85); jb_u8(&jb, 0xC9)
-                local j_closed: u32 = emit_jcc_placeholder(&jb, 0x84)
-                // open: dec rcx; shl rcx, 4; add rcx, [r13 + 56]
-                jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0xC9)
-                jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE1); jb_u8(&jb, 4)
-                jb_u8(&jb, 0x49); jb_u8(&jb, 0x03); jb_u8(&jb, 0x4D); jb_u8(&jb, 56)
-                local j_copy: u32 = emit_jmp_placeholder(&jb)
-                // closed: lea rcx, [rax + 32]
-                jb_patch_rel32(&jb, j_closed, jb.len)
-                jb_u8(&jb, 0x48); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x48); jb_u8(&jb, 32)
                 // copy [rcx] -> [rbx + da]
-                jb_patch_rel32(&jb, j_copy, jb.len)
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x01)          // mov rax, [rcx]
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x51); jb_u8(&jb, 8) // mov rdx, [rcx+8]
                 emit_st_rbx_rax(&jb, da)

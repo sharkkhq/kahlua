@@ -37,6 +37,7 @@ assert core.CallFrame.num_locals == 36
 assert core.CallFrame.msgh_slot == 40
 assert core.KClosure.proto == 16
 assert core.KClosure.upvals == 24
+assert core.KClosure.env == 48
 assert core.KProto.code == 16
 assert core.KProto.consts == 24
 assert core.KProto.proto_len == 64
@@ -45,7 +46,7 @@ assert core.KProto.flags == 76
 assert core.KProto.max_stack == 80
 assert core.KProto.hot_count == 84
 assert core.KProto.jit_code == 88
-assert core.KUpval.stack_idx == 16
+assert core.KUpval.v == 16
 assert core.KUpval.next_open == 24
 assert core.KUpval.closed == 32
 assert core.KTable.arr == 16
@@ -71,8 +72,13 @@ NATIVE_PRINT      = 1
 NATIVE_TOSTRING   = 2
 NATIVE_PCALL      = 10
 NATIVE_XPCALL     = 52
-NATIVE_TABLE_SORT = 27
+NATIVE_TABLE_SORT  = 27
 NATIVE_STRING_GSUB = 80
+NATIVE_LOAD        = 81
+NATIVE_CORO_CREATE = 83
+NATIVE_CORO_RESUME = 84
+NATIVE_CORO_YIELD  = 85
+NATIVE_CORO_WRAP   = 87
 
 contract vm_run_fast
     inputs    abi.arg0, abi.arg1
@@ -288,16 +294,7 @@ vm_run_fast:
             a2 <<= 3
             a2 += t0
             a3 = mem64[a2]                  // uv: *KUpval
-            t0 = mem64[a3 + 16]             // uv.stack_idx
-            if t0 ~= 0 then
-                t0 -= 1
-                t0 <<= 4
-                t1 = mem64[s_vm + 56]       // vm.stack
-                t0 += t1
-            else
-                t0 := a3
-                t0 += 32                    // &uv.closed
-            end
+            t0 = mem64[a3 + 16]             // uv.v: *KVal
             a4 = mem64[t0 + 0]
             a5 = mem64[t0 + 8]
             mem64[a1 + 0] = a4
@@ -316,23 +313,20 @@ vm_run_fast:
             end
             a1 := a0
             a1 >>= 16                       // Bx
-            a2 = mem32[s_fr + 20]           // fr.base
-            a1 += a2
-            a1 += 1                         // lvl64 = fr.base + Bx + 1
-            a4 = mem64[a3 + 16]             // sidx = uv.stack_idx
+            a1 <<= 4
+            a1 += s_base                    // lvl_ptr = &R(Bx)
+            a4 = mem64[a3 + 16]             // uv.v: *KVal
             if a4 <u a1 then
                 goto .dispatch
             end
-            a4 -= 1
-            a4 <<= 4
-            t1 = mem64[s_vm + 56]           // vm.stack
-            a4 += t1                        // &vm.stack[stack_idx - 1]
             t0 = mem64[a4 + 0]
             t1 = mem64[a4 + 8]
             mem64[a3 + 32] = t0             // uv.closed[0..7]
             mem64[a3 + 40] = t1             // uv.closed[8..15]
+            t1 := a3
+            t1 += 32                        // &uv.closed
+            mem64[a3 + 16] = t1             // uv.v = &uv.closed
             t1 = 0
-            mem64[a3 + 16] = t1             // uv.stack_idx = 0
             mem64[s_vm + 88] = t1           // vm.open_upvals = nil
             goto .dispatch
 
@@ -348,7 +342,11 @@ vm_run_fast:
                 goto .slow
             end
             a2 = mem64[a1 + 8]              // kstr: *KStr
-            a3 = mem64[s_vm + 80]           // env: *KTable
+            a3 = mem64[s_fr + 0]            // cl: *KClosure
+            a3 = mem64[a3 + 48]             // cl.env: *KTable
+            if a3 == 0 then
+                a3 = mem64[s_vm + 80]       // fallback vm.env
+            end
             t0 = mem32[a3 + 36]             // env.hash_cap
             if t0 == 0 then
                 goto .slow
@@ -392,11 +390,7 @@ vm_run_fast:
             end
             t0 = mem32[a4 + 16]             // ent.val.tag
             if t0 == KVAL_NIL then
-                t1 = mem64[s_vm + 80]       // env: *KTable
-                t1 = mem64[t1 + 56]         // env.metatable
-                if t1 ~= 0 then
-                    goto .slow
-                end
+                goto .slow
             end
             a1 := a0
             a1 >>= 8
@@ -1357,6 +1351,21 @@ vm_run_fast:
                 if t0 == NATIVE_STRING_GSUB then
                     goto .slow
                 end
+                if t0 == NATIVE_LOAD then
+                    goto .slow
+                end
+                if t0 == NATIVE_CORO_CREATE then
+                    goto .slow
+                end
+                if t0 == NATIVE_CORO_RESUME then
+                    goto .slow
+                end
+                if t0 == NATIVE_CORO_YIELD then
+                    goto .slow
+                end
+                if t0 == NATIVE_CORO_WRAP then
+                    goto .slow
+                end
                 if s_fuel == 0 then
                     goto .fuel_zero
                 end
@@ -1427,7 +1436,7 @@ vm_run_fast:
             if t1 ~= 0 then
                 goto .slow
             end
-            // Check stack headroom: cbase + cms + 8 <= vm.stack_cap
+            // Check stack headroom: cbase + cms + 16 <= vm.stack_cap
             t1 = mem32[s_fr + 20]           // caller fr.base
             t1 += a1                        // call_slot = caller.base + A
             a3 := t1
@@ -1435,7 +1444,7 @@ vm_run_fast:
             t0 = mem32[a5 + 80]             // cms = cp.max_stack
             a1 := a3
             a1 += t0
-            a1 += 8
+            a1 += 16
             t1 = mem32[s_vm + 192]          // vm.stack_cap
             if a1 >u t1 then
                 goto .slow
@@ -1638,7 +1647,7 @@ vm_run_fast:
             t0 = mem32[a5 + 80]             // cms
             t1 = mem32[s_fr + 20]           // base
             t1 += t0
-            t1 += 8
+            t1 += 16
             a1 = mem32[s_vm + 192]          // stack_cap
             if t1 >u a1 then
                 goto .slow

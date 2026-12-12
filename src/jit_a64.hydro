@@ -1444,14 +1444,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                     emit_add_x_rr(&jb, 9, 9, 10)
                     emit_ldr_x(&jb, 9, 9, 0)
                 end
-                emit_ldr_x(&jb, 10, 9, 16) // uv.stack_idx
-                local j_closed: u32 = emit_cbz_placeholder(&jb, true, 10)
-                emit_sub_x_u32(&jb, 10, 10, 1)
-                emit_add_x_lsl(&jb, 10, 27, 10, 4)
-                local j_copy: u32 = emit_b_placeholder(&jb)
-                jb_patch_b19(&jb, j_closed, jb.len)
-                emit_add_x_u32(&jb, 10, 9, 32)
-                jb_patch_b26(&jb, j_copy, jb.len)
+                emit_ldr_x(&jb, 10, 9, 16) // uv.v: *KVal
                 emit_ldr_x(&jb, 9, 10, 0)
                 emit_ldr_x(&jb, 11, 10, 8)
                 emit_str_x(&jb, 9, 20, da)

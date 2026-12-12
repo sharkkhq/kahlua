@@ -12,6 +12,8 @@ const KVAL_TABLE:   u32 = 5
 const KVAL_CLOSURE: u32 = 6
 const KVAL_NATIVE:  u32 = 7
 const KVAL_HANDLE:  u32 = 8
+const KVAL_THREAD:  u32 = 9
+const KVAL_WRAP:    u32 = 10
 const KVAL_TOMB:    u32 = 0xFFFFFFFF
 
 // ---- GC Object Kinds ----
@@ -20,6 +22,13 @@ const GC_TABLE:   u8 = 2
 const GC_PROTO:   u8 = 3
 const GC_CLOSURE: u8 = 4
 const GC_UPVAL:   u8 = 5
+const GC_THREAD:  u8 = 6
+
+// ---- Coroutine Status ----
+const CORO_SUSPENDED: u8 = 0
+const CORO_RUNNING:   u8 = 1
+const CORO_NORMAL:    u8 = 2
+const CORO_DEAD:      u8 = 3
 
 const STR_FLAG_EXT: u16 = 1
 
@@ -51,6 +60,7 @@ const RT_STR_ERR_OOM:   u32 = 50
 const RT_STR_ERR_STACK: u32 = 51
 const RT_STR_INF:       u32 = 56
 const RT_STR_NAN:       u32 = 57
+const RT_STR_THREAD:    u32 = 159
 
 // ---- IEEE-754 Constants ----
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -112,7 +122,7 @@ const assert(sizeof(KTable) == 64)
 
 export struct KUpval
     gc:        GCHdr
-    stack_idx: u64
+    v:         *KVal
     next_open: *KUpval
     closed:    KVal
     gray_next: *GCHdr
@@ -151,8 +161,9 @@ export struct KClosure
     upvals:    *u64
     gray_next: *GCHdr
     inline_uv: u64
+    env:       *KTable
 end
-const assert(sizeof(KClosure) == 48)
+const assert(sizeof(KClosure) == 56)
 
 export struct CallFrame
     closure:    *KClosure
@@ -167,6 +178,29 @@ export struct CallFrame
     pad_cf:     u32
 end
 const assert(sizeof(CallFrame) == 48)
+
+export struct KCoro
+    gc:          GCHdr
+    stack:       *KVal
+    frames:      *CallFrame
+    open_upvals: *KUpval
+    caller:      *KCoro
+    gray_next:   *GCHdr
+    stack_top:   u32
+    stack_cap:   u32
+    frame_count: u32
+    frame_cap:   u32
+    last_nret:   u32
+    c_nny:       u32
+    yield_base:  u32
+    yield_nret:  u32
+    status:      u8
+    started:     u8
+    yield_pcall: u8
+    is_main:     u8
+    yield_rwant: u32
+end
+const assert(sizeof(KCoro) == 96)
 
 export struct VmState
     heap_base:        *u8
@@ -204,8 +238,9 @@ export struct VmState
     jit_free_fn:      u64
     small_bins:       *u64
     msgh_depth:       u32
-    pad7_hi:          u32
-    pad8:             u64
+    c_nny:            u16
+    coro_depth:       u16
+    running_coro:     *KCoro
 end
 const assert(sizeof(VmState) == 256)
 
@@ -265,6 +300,18 @@ export function kval_set_native(dst: *KVal, id: u32)
     dst.tag = KVAL_NATIVE
     dst.aux = id
     dst.data = 0
+end
+
+export function kval_set_thread(dst: *KVal, co: *KCoro)
+    dst.tag = KVAL_THREAD
+    dst.aux = 0
+    dst.data = co as u64
+end
+
+export function kval_set_wrap(dst: *KVal, co: *KCoro)
+    dst.tag = KVAL_WRAP
+    dst.aux = 0
+    dst.data = co as u64
 end
 
 export function kval_truthy(v: *KVal): bool
@@ -509,7 +556,7 @@ end
 function gc_push_val_root(vm: *VmState, v: *KVal): u32
     if (v as u64) ~= 0 then
         local tag: u32 = v.tag
-        if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE then
+        if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE or tag == KVAL_THREAD or tag == KVAL_WRAP then
             gc_push_root(vm, v.data as *GCHdr)
             return 1
         end
@@ -552,6 +599,10 @@ function gc_mark_obj(vm: *VmState, obj: *GCHdr)
         local uv: *KUpval = obj as *KUpval
         uv.gray_next = vm.gc_gray
         vm.gc_gray = obj
+    elseif k == GC_THREAD then
+        local co: *KCoro = obj as *KCoro
+        co.gray_next = vm.gc_gray
+        vm.gc_gray = obj
     end
 end
 
@@ -560,7 +611,7 @@ function gc_mark_val(vm: *VmState, v: *KVal)
         return
     end
     local tag: u32 = v.tag
-    if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE then
+    if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE or tag == KVAL_THREAD or tag == KVAL_WRAP then
         gc_mark_obj(vm, v.data as *GCHdr)
     end
 end
@@ -597,6 +648,9 @@ function gc_drain_gray(vm: *VmState)
             local cl: *KClosure = obj as *KClosure
             vm.gc_gray = cl.gray_next
             cl.gray_next = nil
+            if (cl.env as u64) ~= 0 then
+                gc_mark_obj(vm, cl.env as *GCHdr)
+            end
             if (cl.proto as u64) ~= 0 then
                 gc_mark_obj(vm, cl.proto as *GCHdr)
                 if (cl.upvals as u64) ~= 0 then
@@ -633,8 +687,54 @@ function gc_drain_gray(vm: *VmState)
             local uv: *KUpval = obj as *KUpval
             vm.gc_gray = uv.gray_next
             uv.gray_next = nil
-            local cv: *KVal = ((uv as u64) + 32) as *KVal
-            gc_mark_val(vm, cv)
+            if (uv.v as u64) ~= 0 then
+                gc_mark_val(vm, uv.v)
+            end
+        elseif k == GC_THREAD then
+            local co: *KCoro = obj as *KCoro
+            vm.gc_gray = co.gray_next
+            co.gray_next = nil
+            if (co.caller as u64) ~= 0 then
+                gc_mark_obj(vm, co.caller as *GCHdr)
+            end
+            if (co as u64) ~= (vm.running_coro as u64) then
+                local c_mark_top: u32 = co.stack_top
+                if (co.frames as u64) ~= 0 then
+                    for i in 0 ..< (co.frame_count as u64) do
+                        local fr: *CallFrame = ((co.frames as u64) + i * 48) as *CallFrame
+                        if (fr.closure as u64) ~= 0 then
+                            gc_mark_obj(vm, fr.closure as *GCHdr)
+                        end
+                        if (fr.vararg_tab as u64) ~= 0 then
+                            gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
+                        end
+                        local fr_end: u32 = fr.base + fr.num_locals
+                        if fr_end > c_mark_top then
+                            c_mark_top = fr_end
+                        end
+                    end
+                end
+                if co.status == CORO_SUSPENDED and co.started ~= 0 then
+                    local y_end: u32 = co.yield_base + 1 + co.yield_nret
+                    if y_end > c_mark_top then
+                        c_mark_top = y_end
+                    end
+                end
+                if c_mark_top > co.stack_cap then
+                    c_mark_top = co.stack_cap
+                end
+                if (co.stack as u64) ~= 0 then
+                    for i in 0 ..< (c_mark_top as u64) do
+                        local sv: *KVal = ((co.stack as u64) + i * 16) as *KVal
+                        gc_mark_val(vm, sv)
+                    end
+                end
+                local cuv: *KUpval = co.open_upvals
+                while (cuv as u64) ~= 0 do
+                    gc_mark_obj(vm, cuv as *GCHdr)
+                    cuv = cuv.next_open
+                end
+            end
         else
             vm.gc_gray = nil
         end
@@ -654,6 +754,9 @@ export function gc_collect(vm: *VmState)
     end
     if (vm.comp_proto_root as u64) ~= 0 then
         gc_mark_obj(vm, vm.comp_proto_root as *GCHdr)
+    end
+    if (vm.running_coro as u64) ~= 0 then
+        gc_mark_obj(vm, vm.running_coro as *GCHdr)
     end
     local mark_top: u32 = vm.stack_top
     if (vm.frames as u64) ~= 0 then
@@ -707,7 +810,7 @@ export function gc_collect(vm: *VmState)
                         local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
                         local ek: *KVal = (ent as u64) as *KVal
                         local ev: *KVal = ((ent as u64) + 16) as *KVal
-                        if ev.tag == KVAL_NIL and (ek.tag == KVAL_STR or ek.tag == KVAL_TABLE or ek.tag == KVAL_CLOSURE) then
+                        if ev.tag == KVAL_NIL and (ek.tag == KVAL_STR or ek.tag == KVAL_TABLE or ek.tag == KVAL_CLOSURE or ek.tag == KVAL_THREAD or ek.tag == KVAL_WRAP) then
                             local kobj: *GCHdr = ek.data as *GCHdr
                             if (kobj as u64) == 0 or kobj.marked == 0 then
                                 ek.tag = KVAL_TOMB
@@ -757,6 +860,25 @@ export function gc_collect(vm: *VmState)
                 heap_free_raw(vm, p.consts as *u8)
                 heap_free_raw(vm, p.protos as *u8)
                 heap_free_raw(vm, p.upval_info as *u8)
+            elseif k == GC_THREAD then
+                local co: *KCoro = cur as *KCoro
+                if co.is_main == 0 then
+                    local cuv: *KUpval = co.open_upvals
+                    while (cuv as u64) ~= 0 do
+                        local cnxt: *KUpval = cuv.next_open
+                        if (cuv.v as u64) ~= 0 and (cuv.v as u64) ~= ((cuv as u64) + 32) then
+                            kval_copy(&cuv.closed, cuv.v)
+                            cuv.v = &cuv.closed
+                        end
+                        cuv.next_open = nil
+                        cuv = cnxt
+                    end
+                    co.open_upvals = nil
+                    heap_free_raw(vm, co.stack as *u8)
+                    heap_free_raw(vm, co.frames as *u8)
+                    co.stack = nil
+                    co.frames = nil
+                end
             end
             heap_free_raw(vm, cur as *u8)
         end
@@ -1940,8 +2062,10 @@ export function kval_tostring(vm: *VmState, v: *KVal): *KStr
         return kstr_new(vm, &buf[0] as *const u8, n)
     elseif tag == KVAL_TABLE then
         return kstr_new_rt(vm, RT_STR_TABLE)
-    elseif tag == KVAL_CLOSURE or tag == KVAL_NATIVE then
+    elseif tag == KVAL_CLOSURE or tag == KVAL_NATIVE or tag == KVAL_WRAP then
         return kstr_new_rt(vm, RT_STR_FUNCTION)
+    elseif tag == KVAL_THREAD then
+        return kstr_new_rt(vm, RT_STR_THREAD)
     else
         return kstr_new_rt(vm, RT_STR_USERDATA)
     end
@@ -2193,6 +2317,7 @@ export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     cl.upvals = nil
     cl.gray_next = nil
     cl.inline_uv = 0
+    cl.env = vm.env
     if proto.upval_len == 1 then
         cl.upvals = ((cl as u64) + 40) as *u64
     elseif proto.upval_len > 1 then
@@ -2211,19 +2336,24 @@ export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     return cl
 end
 
-export function kupval_new(vm: *VmState, stack_idx: u64): *KUpval
+export function kupval_new(vm: *VmState, slot_ptr: *KVal): *KUpval
     local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_UPVAL, sizeof(KUpval) as u64, 0)
     if (h as u64) == 0 then
         return nil
     end
     local uv: *KUpval = h as *KUpval
-    uv.stack_idx = stack_idx
+    uv.v = slot_ptr
     uv.next_open = nil
     uv.closed.tag = 0
     uv.closed.aux = 0
     uv.closed.data = 0
     uv.gray_next = nil
     return uv
+end
+
+export function kcoro_new(vm: *VmState): *KCoro
+    local h: *GCHdr = gc_alloc_obj(vm, GC_THREAD, sizeof(KCoro) as u64)
+    return h as *KCoro
 end
 
 // ---- VM Core Initialization ----
@@ -2306,7 +2436,7 @@ export function vm_ensure_stack(vm: *VmState, need: u32): bool
         return false
     end
     local nc: u32 = vm.stack_cap * 2
-    if nc < STACK_CAP then nc = STACK_CAP end
+    if nc < 64 then nc = 64 end
     while nc < need do nc = nc * 2 end
     if nc > MAX_STACK_CAP then nc = MAX_STACK_CAP end
     local nb: *u8 = heap_alloc_raw(vm, (nc as u64) * 16)
@@ -2320,11 +2450,27 @@ export function vm_ensure_stack(vm: *VmState, need: u32): bool
         end
         return false
     end
-    if (vm.stack as u64) ~= 0 and vm.stack_top > 0 then
-        rt.rt_memcpy(nb, vm.stack as *const u8, (vm.stack_top as u64) * 16)
+    local old_stack: *KVal = vm.stack
+    local old_cap: u32 = vm.stack_cap
+    if (old_stack as u64) ~= 0 and old_cap > 0 then
+        rt.rt_memcpy(nb, old_stack as *const u8, (old_cap as u64) * 16)
     end
-    if (vm.stack as u64) ~= 0 then
-        heap_free_raw(vm, vm.stack as *u8)
+    if nc > old_cap then
+        rt.rt_memset(((nb as u64) + (old_cap as u64) * 16) as *u8, 0, ((nc - old_cap) as u64) * 16)
+    end
+    if (old_stack as u64) ~= 0 then
+        local old_lo: u64 = old_stack as u64
+        local old_hi: u64 = old_lo + (old_cap as u64) * 16
+        local new_lo: u64 = nb as u64
+        local cuv: *KUpval = vm.open_upvals
+        while (cuv as u64) ~= 0 do
+            local vp: u64 = cuv.v as u64
+            if vp >= old_lo and vp < old_hi then
+                cuv.v = (new_lo + (vp - old_lo)) as *KVal
+            end
+            cuv = cuv.next_open
+        end
+        heap_free_raw(vm, old_stack as *u8)
     end
     vm.stack = nb as *KVal
     vm.stack_cap = nc
@@ -2397,7 +2543,7 @@ export function ktable_set_cstr(vm: *VmState, t: *KTable, key_ptr: *const u8, ke
     vcopy.data = val.data
     gc_push_root(vm, t as *GCHdr)
     local nr: u32 = 1
-    if (vcopy.tag == KVAL_STR or vcopy.tag == KVAL_TABLE or vcopy.tag == KVAL_CLOSURE) and vcopy.data ~= 0 then
+    if (vcopy.tag == KVAL_STR or vcopy.tag == KVAL_TABLE or vcopy.tag == KVAL_CLOSURE or vcopy.tag == KVAL_THREAD or vcopy.tag == KVAL_WRAP) and vcopy.data ~= 0 then
         gc_push_root(vm, vcopy.data as *GCHdr)
         nr += 1
     end

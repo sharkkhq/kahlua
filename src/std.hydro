@@ -13,6 +13,13 @@ const KVAL_TABLE:   u32 = 5
 const KVAL_CLOSURE: u32 = 6
 const KVAL_NATIVE:  u32 = 7
 const KVAL_HANDLE:  u32 = 8
+const KVAL_THREAD:  u32 = 9
+const KVAL_WRAP:    u32 = 10
+
+const CORO_SUSPENDED: u8 = 0
+const CORO_RUNNING:   u8 = 1
+const CORO_NORMAL:    u8 = 2
+const CORO_DEAD:      u8 = 3
 
 // ---- Native IDs ----
 const NATIVE_PRINT:        u32 = 1
@@ -97,6 +104,15 @@ const NATIVE_STRING_MATCH:       u32 = 77
 const NATIVE_STRING_GMATCH:      u32 = 78
 const NATIVE_STRING_GMATCH_ITER: u32 = 79
 const NATIVE_STRING_GSUB:        u32 = 80
+const NATIVE_LOAD:               u32 = 81
+const NATIVE_COLLECTGARBAGE:     u32 = 82
+const NATIVE_CORO_CREATE:        u32 = 83
+const NATIVE_CORO_RESUME:        u32 = 84
+const NATIVE_CORO_YIELD:         u32 = 85
+const NATIVE_CORO_STATUS:        u32 = 86
+const NATIVE_CORO_WRAP:          u32 = 87
+const NATIVE_CORO_ISYIELDABLE:   u32 = 88
+const NATIVE_CORO_RUNNING:       u32 = 89
 
 // ---- RT String IDs ----
 const RT_STR_NIL:        u32 = 0
@@ -197,7 +213,22 @@ const RT_STR_DEG:          u32 = 143
 const RT_STR_MODF:         u32 = 144
 const RT_STR_ERR_VARFMT:   u32 = 145
 const RT_STR_ERR_PATTERN:  u32 = 146
-const RT_STR_ERR_UTF8:     u32 = 147
+const RT_STR_ERR_UTF8:       u32 = 147
+const RT_STR_LOAD:           u32 = 148
+const RT_STR_COLLECTGARBAGE: u32 = 149
+const RT_STR_COLLECT:        u32 = 150
+const RT_STR_COUNT:          u32 = 151
+const RT_STR_COROUTINE:      u32 = 152
+const RT_STR_RESUME:         u32 = 153
+const RT_STR_YIELD:          u32 = 154
+const RT_STR_STATUS:         u32 = 155
+const RT_STR_WRAP:           u32 = 156
+const RT_STR_ISYIELDABLE:    u32 = 157
+const RT_STR_RUNNING:        u32 = 158
+const RT_STR_THREAD:         u32 = 159
+const RT_STR_SUSPENDED:      u32 = 160
+const RT_STR_NORMAL:         u32 = 161
+const RT_STR_DEAD:           u32 = 162
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
 const F64_POS_INF:   u64 = 0x7FF0000000000000
@@ -453,6 +484,8 @@ export function kahlua_open_stdlib(vm: *core.VmState)
     reg_fn(vm, env, RT_STR_RAWLEN,       NATIVE_RAWLEN)
     reg_fn(vm, env, RT_STR_SETMETATABLE, NATIVE_SETMETATABLE)
     reg_fn(vm, env, RT_STR_GETMETATABLE, NATIVE_GETMETATABLE)
+    reg_fn(vm, env, RT_STR_LOAD,           NATIVE_LOAD)
+    reg_fn(vm, env, RT_STR_COLLECTGARBAGE, NATIVE_COLLECTGARBAGE)
 
     // table library
     local t_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
@@ -619,6 +652,26 @@ export function kahlua_open_stdlib(vm: *core.VmState)
         end
         core.gc_pop_roots(vm, 1)
     end
+
+    // coroutine library
+    local c_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
+    if (c_tbl as u64) ~= 0 then
+        core.gc_push_root(vm, (c_tbl) as *core.GCHdr)
+        reg_fn(vm, c_tbl, RT_STR_CREATE,      NATIVE_CORO_CREATE)
+        reg_fn(vm, c_tbl, RT_STR_RESUME,      NATIVE_CORO_RESUME)
+        reg_fn(vm, c_tbl, RT_STR_YIELD,       NATIVE_CORO_YIELD)
+        reg_fn(vm, c_tbl, RT_STR_STATUS,      NATIVE_CORO_STATUS)
+        reg_fn(vm, c_tbl, RT_STR_WRAP,        NATIVE_CORO_WRAP)
+        reg_fn(vm, c_tbl, RT_STR_ISYIELDABLE, NATIVE_CORO_ISYIELDABLE)
+        reg_fn(vm, c_tbl, RT_STR_RUNNING,     NATIVE_CORO_RUNNING)
+        local ck: *core.KStr = core.kstr_new_rt(vm, RT_STR_COROUTINE)
+        if (ck as u64) ~= 0 then
+            local cv: core.KVal
+            core.kval_set_table(&cv, c_tbl)
+            core.ktable_set_str(vm, env, ck, &cv)
+        end
+        core.gc_pop_roots(vm, 1)
+    end
 end
 
 // ---- Native Implementations ----
@@ -701,8 +754,10 @@ function nat_type(vm: *core.VmState, base: u32, nargs: u32): i64
         sid = RT_STR_STRING
     elseif tag == KVAL_TABLE then
         sid = RT_STR_TABLE
-    elseif tag == KVAL_CLOSURE or tag == KVAL_NATIVE then
+    elseif tag == KVAL_CLOSURE or tag == KVAL_NATIVE or tag == KVAL_WRAP then
         sid = RT_STR_FUNCTION
+    elseif tag == KVAL_THREAD then
+        sid = RT_STR_THREAD
     elseif tag == KVAL_HANDLE then
         sid = RT_STR_USERDATA
     end
@@ -5774,6 +5829,103 @@ function call_host_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32)
     return rv
 end
 
+// ---- collectgarbage & coroutine query natives ----
+
+function nat_collectgarbage(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs == 0 or slot_ptr(vm, base).tag == KVAL_NIL then
+        core.gc_collect(vm)
+        return 0
+    end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_STR then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local s: *core.KStr = a0.data as *core.KStr
+    local col_len: u64 = rt.rt_str_len(RT_STR_COLLECT)
+    if (s.len as u64) == col_len and rt.rt_memcmp(s.ptr, rt.rt_str_ptr(RT_STR_COLLECT), col_len) == 0 then
+        core.gc_collect(vm)
+        return 0
+    end
+    local cnt_len: u64 = rt.rt_str_len(RT_STR_COUNT)
+    if (s.len as u64) == cnt_len and rt.rt_memcmp(s.ptr, rt.rt_str_ptr(RT_STR_COUNT), cnt_len) == 0 then
+        local kib: u64 = rt.rt_f64_div(rt.rt_i64_to_f64(vm.gc_used as i64), 0x4090000000000000)
+        core.kval_set_float(slot_ptr(vm, base), kib)
+        return 1
+    end
+    return set_err_rt(vm, RT_STR_ERR_BADARG)
+end
+
+function nat_coro_status(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_THREAD then
+        return set_err_rt(vm, RT_STR_ERR_BADARG)
+    end
+    local co: *core.KCoro = a0.data as *core.KCoro
+    local sid: u32 = RT_STR_DEAD
+    if co.status == CORO_SUSPENDED then
+        sid = RT_STR_SUSPENDED
+    elseif co.status == CORO_RUNNING then
+        sid = RT_STR_RUNNING
+    elseif co.status == CORO_NORMAL then
+        sid = RT_STR_NORMAL
+    end
+    local s: *core.KStr = core.kstr_new_rt(vm, sid)
+    if (s as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    core.kval_set_str(slot_ptr(vm, base), s)
+    return 1
+end
+
+function nat_coro_isyieldable(vm: *core.VmState, base: u32, nargs: u32): i64
+    local ok: u32 = 0
+    if nargs >= 1 and slot_ptr(vm, base).tag ~= KVAL_NIL then
+        local a0: *core.KVal = slot_ptr(vm, base)
+        if a0.tag ~= KVAL_THREAD then
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+        end
+        local co: *core.KCoro = a0.data as *core.KCoro
+        if (co as u64) == (vm.running_coro as u64) then
+            if co.is_main == 0 and vm.c_nny == 0 then
+                ok = 1
+            end
+        else
+            if co.is_main == 0 and co.c_nny == 0 then
+                ok = 1
+            end
+        end
+    else
+        if (vm.running_coro as u64) ~= 0 and vm.running_coro.is_main == 0 and vm.c_nny == 0 then
+            ok = 1
+        end
+    end
+    core.kval_set_bool(slot_ptr(vm, base), ok)
+    return 1
+end
+
+function nat_coro_running(vm: *core.VmState, base: u32, nargs: u32): i64
+    if not core.vm_ensure_stack(vm, base + 2) then
+        return -1
+    end
+    if (vm.running_coro as u64) == 0 then
+        local mc: *core.KCoro = core.kcoro_new(vm)
+        if (mc as u64) == 0 then
+            vm.err_kind = ERR_OOM
+            return -1
+        end
+        mc.is_main = 1
+        mc.status = CORO_RUNNING
+        vm.running_coro = mc
+    end
+    core.kval_set_thread(slot_ptr(vm, base), vm.running_coro)
+    core.kval_set_bool(slot_ptr(vm, base + 1), vm.running_coro.is_main as u32)
+    return 2
+end
+
 // ---- Central Native Dispatcher ----
 
 export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32): i64
@@ -5855,6 +6007,10 @@ export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, na
         when NATIVE_STRING_GMATCH       then return nat_string_gmatch(vm, base, nargs)
         when NATIVE_STRING_GMATCH_ITER  then return nat_string_gmatch_iter(vm, base, nargs)
         when NATIVE_STRING_GSUB         then return nat_string_gsub(vm, base, nargs)
+        when NATIVE_COLLECTGARBAGE      then return nat_collectgarbage(vm, base, nargs)
+        when NATIVE_CORO_STATUS         then return nat_coro_status(vm, base, nargs)
+        when NATIVE_CORO_ISYIELDABLE    then return nat_coro_isyieldable(vm, base, nargs)
+        when NATIVE_CORO_RUNNING        then return nat_coro_running(vm, base, nargs)
         else
             if vm.host_dispatch_fn ~= 0 then
                 return call_host_native(vm, nat_id, base, nargs)
