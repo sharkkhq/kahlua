@@ -33,6 +33,7 @@ const PROTO_NAMED_VARARG: u32 = 2
 const NATIVE_PRINT:            u32 = 1
 const NATIVE_TOSTRING:         u32 = 2
 const NATIVE_PCALL:            u32 = 10
+const NATIVE_TABLE_SORT:       u32 = 27
 
 // ---- RT String IDs ----
 const RT_STR_N:                u32 = 35
@@ -74,6 +75,7 @@ const RT_STR_MM_LT:            u32 = 112
 const RT_STR_MM_LE:            u32 = 113
 const RT_STR_ERR_TM_CHAIN:     u32 = 115
 const RT_STR_ERR_TOSTRING_RET: u32 = 116
+const RT_STR_ERR_SORT_ORDER:   u32 = 117
 const MAX_TM_CHAIN:            u32 = 200
 
 // ---- Register VM Bytecode Opcodes (must match src/comp.hydro!) ----
@@ -457,6 +459,8 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
                     return true
                 end
             end
+        elseif nat_id == NATIVE_TABLE_SORT and nargs >= 2 and slot(vm, call_slot + 2).tag ~= KVAL_NIL then
+            return vm_exec_table_sort_cmp(vm, call_slot, is_pcall, pcall_slot, ret_want)
         end
 
         // Regular native call
@@ -1078,6 +1082,359 @@ function vm_try_tostring_tm(vm: *core.VmState, val_slot: u32, is_pcall: u32): i3
     end
     core.kval_copy(slot(vm, val_slot), &res)
     return 0
+end
+
+// ---- table.sort(t, comp) with Lua/callable comparator ----
+
+function vm_sort_call_cmp(vm: *core.VmState, comp_slot: u32, a: *core.KVal, b: *core.KVal, is_pcall: u32): i32
+    if vm.fuel == 0 then
+        vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+        return -1
+    end
+    vm.fuel -= 1
+
+    local fn_v: core.KVal
+    local la: core.KVal
+    local lb: core.KVal
+    core.kval_copy(&fn_v, slot(vm, comp_slot))
+    core.kval_copy(&la, a)
+    core.kval_copy(&lb, b)
+
+    if is_pcall == 0 then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &fn_v, &la, &lb, nil, &res)
+        if rc < 0 then
+            return -1
+        elseif rc == 1 then
+            return -3
+        end
+        if core.kval_truthy(&res) then
+            return 1
+        end
+        return 0
+    end
+
+    local saved_fc: u32 = vm.frame_count
+    local saved_top: u32 = vm.stack_top
+    local tm_slot: u32 = saved_top
+    if vm.frame_count > 0 then
+        local tfr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
+        local te: u32 = tfr.base + tfr.num_locals
+        if te > tm_slot then tm_slot = te end
+    end
+    if comp_slot + 1 > tm_slot then
+        tm_slot = comp_slot + 1
+    end
+    if not vm_ensure_stack(vm, tm_slot + 10) then
+        if vm.err_kind == ERR_OOM then return -1 end
+        return -2
+    end
+    core.kval_copy(slot(vm, tm_slot + 1), &fn_v)
+    core.kval_copy(slot(vm, tm_slot + 2), &la)
+    core.kval_copy(slot(vm, tm_slot + 3), &lb)
+    vm.stack_top = tm_slot + 4
+    if not vm_do_call(vm, tm_slot + 1, 2, 2, 1, tm_slot) then
+        return -1
+    end
+    if vm.frame_count > saved_fc then
+        local rc: i32 = vm_run(vm, saved_fc)
+        if rc ~= 0 then
+            return -1
+        end
+    end
+    local ok_v: *core.KVal = slot(vm, tm_slot)
+    if ok_v.tag == KVAL_BOOL and ok_v.aux == 0 then
+        core.kval_copy(&vm.err_val, slot(vm, tm_slot + 1))
+        vm.err_kind = ERR_RUNTIME
+        vm.stack_top = saved_top
+        return -2
+    end
+    local truthy: bool = core.kval_truthy(slot(vm, tm_slot + 1))
+    vm.stack_top = saved_top
+    if truthy then
+        return 1
+    end
+    return 0
+end
+
+function vm_sort_swap(vm: *core.VmState, tbl: *core.KTable, i: i64, j: i64): bool
+    if i == j then
+        return true
+    end
+    local vi: core.KVal
+    local vj: core.KVal
+    core.ktable_get_int(tbl, i, &vi)
+    core.ktable_get_int(tbl, j, &vj)
+    if core.ktable_set_int(vm, tbl, i, &vj) < 0 then
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return false
+    end
+    if core.ktable_set_int(vm, tbl, j, &vi) < 0 then
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return false
+    end
+    return true
+end
+
+function vm_sort_cmp_idx(vm: *core.VmState, tbl: *core.KTable, comp_slot: u32, i: i64, j: i64, is_pcall: u32): i32
+    local va: core.KVal
+    local vb: core.KVal
+    core.ktable_get_int(tbl, i, &va)
+    core.ktable_get_int(tbl, j, &vb)
+    return vm_sort_call_cmp(vm, comp_slot, &va, &vb, is_pcall)
+end
+
+function vm_sort_finish_err(vm: *core.VmState, err_rc: i32, is_pcall: u32, pcall_slot: u32, ret_want: u32): bool
+    if err_rc == -1 then
+        return false
+    elseif err_rc == -3 then
+        return true
+    end
+    // err_rc == -2: caught for this pcall
+    core.kval_set_bool(slot(vm, pcall_slot), 0)
+    core.kval_copy(slot(vm, pcall_slot + 1), &vm.err_val)
+    adjust_results(vm, pcall_slot, 2, ret_want)
+    vm.err_kind = ERR_OK
+    return true
+end
+
+function vm_sort_raise_rt(vm: *core.VmState, rt_id: u32, is_pcall: u32, pcall_slot: u32, ret_want: u32): bool
+    vm_set_err_rt(vm, ERR_RUNTIME, rt_id)
+    if is_pcall ~= 0 then
+        core.kval_set_bool(slot(vm, pcall_slot), 0)
+        core.kval_copy(slot(vm, pcall_slot + 1), &vm.err_val)
+        adjust_results(vm, pcall_slot, 2, ret_want)
+        vm.err_kind = ERR_OK
+        return true
+    end
+    return vm_handle_error(vm)
+end
+
+function vm_sort_heapsort(vm: *core.VmState, tbl: *core.KTable, comp_slot: u32, lo: i64, hi: i64, is_pcall: u32): i32
+    local m: i64 = hi - lo + 1
+    if m <= 1 then
+        return 0
+    end
+    // Build max-heap on [lo .. hi]
+    local start: i64 = (m >> 1) - 1
+    while start >= 0 do
+        local root: i64 = start
+        while true do
+            local child: i64 = (root << 1) + 1
+            if child >= m then
+                break
+            end
+            local best: i64 = root
+            local c1: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, lo + best, lo + child, is_pcall)
+            if c1 < 0 then return c1 end
+            if c1 ~= 0 then best = child end
+            if child + 1 < m then
+                local c2: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, lo + best, lo + child + 1, is_pcall)
+                if c2 < 0 then return c2 end
+                if c2 ~= 0 then best = child + 1 end
+            end
+            if best == root then
+                break
+            end
+            if not vm_sort_swap(vm, tbl, lo + root, lo + best) then return -1 end
+            root = best
+        end
+        start -= 1
+    end
+    // Extract elements one by one
+    local end_idx: i64 = m - 1
+    while end_idx > 0 do
+        if not vm_sort_swap(vm, tbl, lo, lo + end_idx) then return -1 end
+        local root: i64 = 0
+        while true do
+            local child: i64 = (root << 1) + 1
+            if child >= end_idx then
+                break
+            end
+            local best: i64 = root
+            local c1: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, lo + best, lo + child, is_pcall)
+            if c1 < 0 then return c1 end
+            if c1 ~= 0 then best = child end
+            if child + 1 < end_idx then
+                local c2: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, lo + best, lo + child + 1, is_pcall)
+                if c2 < 0 then return c2 end
+                if c2 ~= 0 then best = child + 1 end
+            end
+            if best == root then
+                break
+            end
+            if not vm_sort_swap(vm, tbl, lo + root, lo + best) then return -1 end
+            root = best
+        end
+        end_idx -= 1
+    end
+    return 0
+end
+
+function vm_exec_table_sort_cmp(vm: *core.VmState, call_slot: u32, is_pcall: u32, pcall_slot: u32, ret_want: u32): bool
+    local tbl_v: *core.KVal = slot(vm, call_slot + 1)
+    if tbl_v.tag ~= KVAL_TABLE then
+        return vm_sort_raise_rt(vm, RT_STR_ERR_BADARG, is_pcall, pcall_slot, ret_want)
+    end
+    local comp_slot: u32 = call_slot + 2
+    local cmp_v: *core.KVal = slot(vm, comp_slot)
+    local comp_ok: bool = false
+    if cmp_v.tag == KVAL_CLOSURE or cmp_v.tag == KVAL_NATIVE then
+        comp_ok = true
+    elseif cmp_v.tag == KVAL_TABLE then
+        local ct: *core.KTable = cmp_v.data as *core.KTable
+        if (ct.metatable as u64) ~= 0 then
+            local mm: core.KVal
+            if core.ktable_get_rt(ct.metatable, RT_STR_MM_CALL, &mm) then
+                comp_ok = true
+            end
+        end
+    end
+    if not comp_ok then
+        return vm_sort_raise_rt(vm, RT_STR_ERR_BADARG, is_pcall, pcall_slot, ret_want)
+    end
+
+    local tbl: *core.KTable = tbl_v.data as *core.KTable
+    local n: i64 = core.ktable_len(tbl)
+    if n <= 1 then
+        if is_pcall ~= 0 then
+            core.kval_set_bool(slot(vm, pcall_slot), 1)
+            adjust_results(vm, pcall_slot, 1, ret_want)
+        else
+            adjust_results(vm, call_slot, 0, ret_want)
+        end
+        return true
+    end
+
+    local max_depth: i64 = 4
+    local tmp_n: i64 = n
+    while tmp_n > 1 do
+        max_depth += 2
+        tmp_n >>= 1
+    end
+
+    local lo_stk: [64]i64
+    local hi_stk: [64]i64
+    local dep_stk: [64]i64
+    lo_stk[0] = 1
+    hi_stk[0] = n
+    dep_stk[0] = max_depth
+    local sp: i64 = 1
+
+    while sp > 0 do
+        sp -= 1
+        local lo: i64 = lo_stk[sp]
+        local hi: i64 = hi_stk[sp]
+        local dep: i64 = dep_stk[sp]
+
+        while lo < hi do
+            if hi - lo == 1 then
+                local c: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, hi, lo, is_pcall)
+                if c < 0 then
+                    return vm_sort_finish_err(vm, c, is_pcall, pcall_slot, ret_want)
+                end
+                if c ~= 0 then
+                    if not vm_sort_swap(vm, tbl, lo, hi) then return false end
+                end
+                break
+            end
+
+            if dep <= 0 then
+                local hrc: i32 = vm_sort_heapsort(vm, tbl, comp_slot, lo, hi, is_pcall)
+                if hrc < 0 then
+                    return vm_sort_finish_err(vm, hrc, is_pcall, pcall_slot, ret_want)
+                end
+                break
+            end
+            dep -= 1
+
+            // Median-of-3 on (lo, mid, hi)
+            local mid: i64 = lo + ((hi - lo) >> 1)
+            local c1: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, hi, lo, is_pcall)
+            if c1 < 0 then return vm_sort_finish_err(vm, c1, is_pcall, pcall_slot, ret_want) end
+            if c1 ~= 0 then
+                if not vm_sort_swap(vm, tbl, lo, hi) then return false end
+            end
+
+            local c2: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, mid, lo, is_pcall)
+            if c2 < 0 then return vm_sort_finish_err(vm, c2, is_pcall, pcall_slot, ret_want) end
+            if c2 ~= 0 then
+                if not vm_sort_swap(vm, tbl, mid, lo) then return false end
+            end
+
+            local c3: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, hi, mid, is_pcall)
+            if c3 < 0 then return vm_sort_finish_err(vm, c3, is_pcall, pcall_slot, ret_want) end
+            if c3 ~= 0 then
+                if not vm_sort_swap(vm, tbl, hi, mid) then return false end
+            end
+
+            if hi - lo == 2 then
+                break
+            end
+
+            // Place pivot at tbl[hi - 1] (stays GC-rooted inside tbl)
+            local piv_idx: i64 = hi - 1
+            if not vm_sort_swap(vm, tbl, mid, piv_idx) then return false end
+
+            local i: i64 = lo
+            local j: i64 = piv_idx
+            while true do
+                while true do
+                    i += 1
+                    local ci: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, i, piv_idx, is_pcall)
+                    if ci < 0 then return vm_sort_finish_err(vm, ci, is_pcall, pcall_slot, ret_want) end
+                    if ci == 0 then break end
+                    if i == piv_idx then
+                        return vm_sort_raise_rt(vm, RT_STR_ERR_SORT_ORDER, is_pcall, pcall_slot, ret_want)
+                    end
+                end
+                while true do
+                    j -= 1
+                    local cj: i32 = vm_sort_cmp_idx(vm, tbl, comp_slot, piv_idx, j, is_pcall)
+                    if cj < 0 then return vm_sort_finish_err(vm, cj, is_pcall, pcall_slot, ret_want) end
+                    if cj == 0 then break end
+                    if j == lo then
+                        return vm_sort_raise_rt(vm, RT_STR_ERR_SORT_ORDER, is_pcall, pcall_slot, ret_want)
+                    end
+                end
+                if j < i then
+                    break
+                end
+                if not vm_sort_swap(vm, tbl, i, j) then return false end
+            end
+
+            if not vm_sort_swap(vm, tbl, i, piv_idx) then return false end
+
+            // Push larger partition, loop on smaller partition (stack depth O(log n) < 64)
+            local left_len: i64 = (i - 1) - lo
+            local right_len: i64 = hi - (i + 1)
+            if left_len < right_len then
+                if i + 1 < hi then
+                    lo_stk[sp] = i + 1
+                    hi_stk[sp] = hi
+                    dep_stk[sp] = dep
+                    sp += 1
+                end
+                hi = i - 1
+            else
+                if lo < i - 1 then
+                    lo_stk[sp] = lo
+                    hi_stk[sp] = i - 1
+                    dep_stk[sp] = dep
+                    sp += 1
+                end
+                lo = i + 1
+            end
+        end
+    end
+
+    if is_pcall ~= 0 then
+        core.kval_set_bool(slot(vm, pcall_slot), 1)
+        adjust_results(vm, pcall_slot, 1, ret_want)
+    else
+        adjust_results(vm, call_slot, 0, ret_want)
+    end
+    return true
 end
 
 function vm_exec_arith_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.KVal, rhs_v: *core.KVal): i32

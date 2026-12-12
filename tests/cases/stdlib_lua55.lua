@@ -37,6 +37,29 @@ end
 local strs = { "delta", "alpha", "charlie", "bravo" }
 table.sort(strs)
 assert(table.concat(strs, ",") == "alpha,bravo,charlie,delta")
+
+-- Custom comparators, records, callable tables, pcall & invalid order guard (Issue #8)
+local desc = { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5 }
+table.sort(desc, function(a, b) return a > b end)
+assert(table.concat(desc, ",") == "9,6,5,5,5,4,3,3,2,1,1")
+
+local recs = { { k = "c", v = 3 }, { k = "a", v = 1 }, { k = "b", v = 2 } }
+table.sort(recs, function(a, b) return a.v < b.v end)
+assert(recs[1].k == "a" and recs[2].k == "b" and recs[3].k == "c")
+
+local call_cmp = setmetatable({}, { __call = function(_, a, b) return a > b end })
+local ct = { 1, 5, 3, 2, 4 }
+table.sort(ct, call_cmp)
+assert(table.concat(ct, ",") == "5,4,3,2,1")
+
+local ok_bad_ord, err_bad_ord = pcall(table.sort, { 1, 1, 1, 1, 1 }, function(a, b) return a <= b end)
+assert(not ok_bad_ord and err_bad_ord == "invalid order function for sorting")
+local ok_bad_ord2, err_bad_ord2 = pcall(table.sort, { 1, 2, 3, 4, 5 }, function() return true end)
+assert(not ok_bad_ord2 and err_bad_ord2 == "invalid order function for sorting")
+local ok_cmp_err, err_cmp_msg = pcall(table.sort, { 3, 1, 2 }, function() error("cmp_boom") end)
+assert(not ok_cmp_err and err_cmp_msg == "cmp_boom")
+local ok_bad_fn = pcall(table.sort, { 1 }, 123)
+assert(not ok_bad_fn)
 print("ok-table")
 
 -- 3. string.byte / char / rep / reverse / format
@@ -50,6 +73,28 @@ assert(string.rep("x", 0) == "")
 assert(string.reverse("kahlua") == "aulhak")
 assert(string.format("%s=%d (0x%04X) %% %c", "v", -42, 255, 65) == "v=-42 (0x00FF) % A")
 assert(string.format("%-5s|%5d", "hi", 7) == "hi   |    7")
+
+-- string.format .precision, flags & %q/%o/%e/%E/%G (Issue #8)
+assert(string.format("%.2f", 3.14159) == "3.14")
+assert(string.format("%.2f", 3.146) == "3.15")
+assert(string.format("%.0f", 3.7) == "4")
+assert(string.format("%#.0f", 3.0) == "3.")
+assert(string.format("%.2f", 9.999) == "10.00")
+assert(string.format("%.2f", 0.0) == "0.00")
+assert(string.format("%+.2f|% .2f", 1.5, 1.5) == "+1.50| 1.50")
+assert(string.format("%.3s", "hello") == "hel")
+assert(string.format("%5.3s", "hello") == "  hel")
+assert(string.format("%o|%#o|%#x|%#X", 255, 255, 255, 255) == "377|0377|0xff|0XFF")
+assert(string.format("%.4d|%.0d", 42, 0) == "0042|")
+assert(string.format("%.2e", 1234.5) == "1.23e+03")
+assert(string.format("%.2E", 0.00123) == "1.23E-03")
+assert(string.format("%.4g", 123.456) == "123.5")
+assert(string.format("%.4g", 0.000012345) == "1.235e-05")
+assert(string.format("%.4G", 1.500) == "1.5")
+assert(string.format("%#.4g", 1.500) == "1.500")
+assert(string.format("%q", "a\"b\\c\nd") == "\"a\\\"b\\\\c\\\nd\"")
+assert(string.format("%q|%q|%q|%q", nil, true, false, 42) == "nil|true|false|42")
+assert(string.format("%q", math.mininteger) == "(-9223372036854775807-1)")
 print("ok-string")
 
 -- 4. math constants & functions

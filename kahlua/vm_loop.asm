@@ -66,9 +66,10 @@ KVAL_STR     = 4
 KVAL_TABLE   = 5
 KVAL_CLOSURE = 6
 KVAL_NATIVE  = 7
-NATIVE_PRINT    = 1
-NATIVE_TOSTRING = 2
-NATIVE_PCALL    = 10
+NATIVE_PRINT      = 1
+NATIVE_TOSTRING   = 2
+NATIVE_PCALL      = 10
+NATIVE_TABLE_SORT = 27
 
 contract vm_run_fast
     inputs    abi.arg0, abi.arg1
@@ -1334,6 +1335,11 @@ vm_run_fast:
                 end
                 if t0 == NATIVE_TOSTRING then
                     goto .slow
+                end
+                if t0 == NATIVE_TABLE_SORT then
+                    if a2 >=u 2 then
+                        goto .slow
+                    end
                 end
                 if s_fuel == 0 then
                     goto .fuel_zero
