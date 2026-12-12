@@ -6,7 +6,7 @@ BUILD_DIR ?= build
 
 QEMU_A64  ?= qemu-aarch64
 
-.PHONY: all hydro cli test test-host test-cases test-arm64 bench exe gex check clean
+.PHONY: all hydro cli test test-host test-cases test-arm64 bench bench-compare exe gex check clean
 
 all: check test exe
 
@@ -59,6 +59,18 @@ bench: | $(BUILD_DIR)
 	$(SAPPHIRE) build --target sysv_x64 -o $(BUILD_DIR)/kahlua_bench_comp tests/bench_comp.asm
 	@chmod +x $(BUILD_DIR)/kahlua_bench_comp
 	./$(BUILD_DIR)/kahlua_bench_comp
+
+# Standalone cross-runtime benchmarks (Kahlua vs PUC Lua vs LuaJIT vs Luau)
+$(BUILD_DIR)/kahlua_bench_cli: bench/cli_bench.asm kahlua/lib.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
+	$(SAPPHIRE) build --target sysv_x64 -o $@ bench/cli_bench.asm
+	@chmod +x $@
+
+$(BUILD_DIR)/bench_measure: bench/measure.asm | $(BUILD_DIR)
+	$(SAPPHIRE) build --target sysv_x64 -o $@ bench/measure.asm
+	@chmod +x $@
+
+bench-compare: $(BUILD_DIR)/kahlua_bench_cli $(BUILD_DIR)/bench_measure
+	python3 bench/run_bench.py
 
 # Dual-arch (x86_64 + aarch64) freestanding EXE1 smoke builds
 exe: | $(BUILD_DIR)
