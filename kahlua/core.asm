@@ -150,8 +150,11 @@ struct KProto, layout=c
     gray_next: u64 // hydro: *GCHdr
     jit_size: u32
     pad_j: u32
+    lineinfo: u64 // hydro: *u32
+    source: u64 // hydro: *KStr
+    name: u64 // hydro: *KStr
 end
-assert KProto.SIZE == 112
+assert KProto.SIZE == 136
 assert KProto.gc == 0
 assert KProto.code == 16
 assert KProto.consts == 24
@@ -171,6 +174,9 @@ assert KProto.jit_code == 88
 assert KProto.gray_next == 96
 assert KProto.jit_size == 104
 assert KProto.pad_j == 108
+assert KProto.lineinfo == 112
+assert KProto.source == 120
+assert KProto.name == 128
 
 struct KClosure, layout=c
     gc: GCHdr
@@ -195,7 +201,8 @@ struct CallFrame, layout=c
     ret_want: u32
     is_pcall: u32
     num_locals: u32
-    pad: u64
+    msgh_slot: u32
+    pad_cf: u32
 end
 assert CallFrame.SIZE == 48
 assert CallFrame.closure == 0
@@ -206,7 +213,8 @@ assert CallFrame.func_slot == 24
 assert CallFrame.ret_want == 28
 assert CallFrame.is_pcall == 32
 assert CallFrame.num_locals == 36
-assert CallFrame.pad == 40
+assert CallFrame.msgh_slot == 40
+assert CallFrame.pad_cf == 44
 
 struct VmState, layout=c
     heap_base: u64 // hydro: *u8
@@ -243,7 +251,8 @@ struct VmState, layout=c
     jit_seal_fn: u64
     jit_free_fn: u64
     small_bins: u64 // hydro: *u64
-    pad7: u64
+    msgh_depth: u32
+    pad7_hi: u32
     pad8: u64
 end
 assert VmState.SIZE == 256
@@ -281,7 +290,8 @@ assert VmState.jit_alloc_fn == 208
 assert VmState.jit_seal_fn == 216
 assert VmState.jit_free_fn == 224
 assert VmState.small_bins == 232
-assert VmState.pad7 == 240
+assert VmState.msgh_depth == 240
+assert VmState.pad7_hi == 244
 assert VmState.pad8 == 248
 
 // hydro: function kval_copy(dst: *KVal, src: *KVal)
@@ -619,6 +629,13 @@ contract ktable_set
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
+// hydro: function ktable_get_cstr(t: *KTable, key_ptr: *const u8, key_len: u64, out: *KVal): bool
+contract ktable_get_cstr
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
 // hydro: function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
 contract ktable_get_rt
     inputs    abi.arg0, abi.arg1, abi.arg2
@@ -710,6 +727,13 @@ end
 contract kproto_new
     inputs    abi.arg0
     outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+// hydro: function kahlua_vm_destroy(vm: *VmState)
+contract kahlua_vm_destroy
+    inputs    abi.arg0
+    outputs   none
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
@@ -2537,42 +2561,42 @@ gc_drain_gray:
             t1 = 2
             if t0 == t1 then
             t0 = mem64[stack + frame.l1]
-            r_s1 := t0
+            r_s2 := t0
             t0 := r_s0
             t0 += 184
             mem64[stack + frame.e0] = t0
-            t0 := r_s1
+            t0 := r_s2
             t0 += 48
             t0 = mem64[t0]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            t0 := r_s1
+            t0 := r_s2
             t0 += 48
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            t0 := r_s1
+            t0 := r_s2
             t0 += 56
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 := r_s2
             t0 += 56
             t0 = mem64[t0]
             a1 := t0
             invoke gc_mark_obj
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 += 16
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
             r_s4 := t0
-            t0 := r_s1
+            t0 := r_s2
             t0 += 32
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
@@ -2582,7 +2606,7 @@ gc_drain_gray:
             if t0 >=u t1 then
                 goto .L26
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 += 16
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
@@ -2605,14 +2629,14 @@ gc_drain_gray:
             goto .L24
             .L26:
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 += 24
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
             mem64[stack + frame.l6] = t0
-            t0 := r_s1
+            t0 := r_s2
             t0 += 36
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
@@ -2622,7 +2646,7 @@ gc_drain_gray:
             if t0 >=u t1 then
                 goto .L29
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
@@ -2634,11 +2658,11 @@ gc_drain_gray:
             t0 += t1
             mem64[stack + frame.l7] = t0
             t0 = mem64[stack + frame.l7]
-            r_s2 := t0
+            r_s3 := t0
             t0 = mem64[stack + frame.l7]
             t0 += 16
             mem64[stack + frame.l9] = t0
-            t0 := r_s2
+            t0 := r_s3
             t0 = mem32[t0]
             t1 = 0
             if t0 ~= t1 then
@@ -2649,7 +2673,7 @@ gc_drain_gray:
             if t0 == 0 then
                 goto .L31
             end
-            t0 := r_s2
+            t0 := r_s3
             t0 = mem32[t0]
             movi @t1, 4294967295
             if t0 ~= t1 then
@@ -2673,7 +2697,7 @@ gc_drain_gray:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s2
+            t0 := r_s3
             a1 := t0
             invoke gc_mark_val
             t0 := r_s0
@@ -2770,29 +2794,29 @@ gc_drain_gray:
             t1 = 3
             if t0 == t1 then
             t0 = mem64[stack + frame.l1]
-            r_s3 := t0
+            r_s1 := t0
             t0 := r_s0
             t0 += 184
             mem64[stack + frame.e0] = t0
-            t0 := r_s3
+            t0 := r_s1
             t0 += 96
             t0 = mem64[t0]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            t0 := r_s3
+            t0 := r_s1
             t0 += 96
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            t0 := r_s3
+            t0 := r_s1
             t0 += 24
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
             mem64[stack + frame.l15] = t0
-            t0 := r_s3
+            t0 := r_s1
             t0 += 56
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
@@ -2802,7 +2826,7 @@ gc_drain_gray:
             if t0 >=u t1 then
                 goto .L37
             end
-            t0 := r_s3
+            t0 := r_s1
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
@@ -2825,14 +2849,14 @@ gc_drain_gray:
             goto .L35
             .L37:
             end
-            t0 := r_s3
+            t0 := r_s1
             t0 += 32
             t0 = mem64[t0]
             t1 = 0
             if t0 ~= t1 then
             t0 = 0
             mem64[stack + frame.l17] = t0
-            t0 := r_s3
+            t0 := r_s1
             t0 += 64
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
@@ -2842,7 +2866,7 @@ gc_drain_gray:
             if t0 >=u t1 then
                 goto .L40
             end
-            t0 := r_s3
+            t0 := r_s1
             t0 += 32
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
@@ -2863,6 +2887,32 @@ gc_drain_gray:
             mem64[stack + frame.l17] = t0
             goto .L38
             .L40:
+            end
+            t0 := r_s1
+            t0 += 120
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            t0 += 120
+            t0 = mem64[t0]
+            a1 := t0
+            invoke gc_mark_obj
+            end
+            t0 := r_s1
+            t0 += 128
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            t0 += 128
+            t0 = mem64[t0]
+            a1 := t0
+            invoke gc_mark_obj
             end
             else
             t0 = mem64[stack + frame.l2]
@@ -3536,6 +3586,13 @@ gc_collect:
             a0 := t0
             t0 = mem64[stack + frame.l24]
             t0 += 16
+            t0 = mem64[t0]
+            a1 := t0
+            invoke heap_free_raw
+            t0 := r_s1
+            a0 := t0
+            t0 = mem64[stack + frame.l24]
+            t0 += 112
             t0 = mem64[t0]
             a1 := t0
             invoke heap_free_raw
@@ -7453,16 +7510,17 @@ ktable_set:
     end
 
 align 4
-ktable_get_rt:
+ktable_get_cstr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l3: u64, l5: u64, l6: u64, l8: u64, l9: u64, l12: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l8: u64, l12: u64, e0: u64, e1: u64), align 16
             mem64[stack + frame.l0] = a0
             mem64[stack + frame.l1] = a1
-            r_s2 := a2
+            mem64[stack + frame.l2] = a2
+            r_s0 := a3
             t0 = mem64[stack + frame.l0]
             t1 = 0
             if t0 == t1 then
@@ -7471,7 +7529,7 @@ ktable_get_rt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L131
+                goto .L132
             end
             t0 = mem64[stack + frame.l0]
             t0 += 36
@@ -7482,9 +7540,9 @@ ktable_get_rt:
             else
                 t0 = 0
             end
-            .L131:
+            .L132:
             if t0 ~= 0 then
-                goto .L130
+                goto .L131
             end
             t0 = mem64[stack + frame.l0]
             t0 += 24
@@ -7495,29 +7553,58 @@ ktable_get_rt:
             else
                 t0 = 0
             end
+            .L131:
+            if t0 ~= 0 then
+                goto .L130
+            end
+            t0 = mem64[stack + frame.l2]
+            movi @t1, 4294967295
+            if t0 >u t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
             .L130:
             if t0 ~= 0 then
-            t0 := r_s2
+            t0 := r_s0
             a0 := t0
             invoke kval_set_nil
             t0 = 0
             r0 := t0
             goto .ret
             end
+            t0 = mem64[stack + frame.l2]
+            t1 = 0
+            if t0 >u t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 == 0 then
+                goto .L133
+            end
             t0 = mem64[stack + frame.l1]
+            t1 = 0
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L133:
+            if t0 ~= 0 then
+            t0 := r_s0
             a0 := t0
-            invoke rt.rt_str_ptr
-            t0 := r0
-            mem64[stack + frame.l3] = t0
-            t0 = mem64[stack + frame.l1]
-            a0 := t0
-            invoke rt.rt_str_len
-            t0 := r0
+            invoke kval_set_nil
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[stack + frame.l2]
             t0:32 := t0:32
-            r_s3 := t0
-            t0 = mem64[stack + frame.l3]
+            mem64[stack + frame.l4] = t0
+            t0 = mem64[stack + frame.l1]
             a0 := t0
-            t0 := r_s3
+            t0 = mem64[stack + frame.l4]
             a1 := t0
             invoke kstr_hash
             t0 := r0
@@ -7531,64 +7618,64 @@ ktable_get_rt:
             t0 = mem64[stack + frame.l5]
             t1 = mem64[stack + frame.l6]
             t0 &= t1
-            r_s4 := t0
+            r_s3 := t0
             t0 = 0
             mem64[stack + frame.l8] = t0
             t0 = mem64[stack + frame.l0]
             t0 += 36
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
-            .L132:
+            .L134:
             t0 = mem64[stack + frame.l8]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L134
+                goto .L136
             end
             t0 = mem64[stack + frame.l0]
             t0 += 24
             t0 = mem64[t0]
             mem64[stack + frame.e1] = t0
-            t0 := r_s4
+            t0 := r_s3
             t1 = 32
             t0 *= t1
             t1 := t0
             t0 = mem64[stack + frame.e1]
             t0 += t1
-            mem64[stack + frame.l9] = t0
-            t0 = mem64[stack + frame.l9]
-            r_s0 := t0
-            t0 := r_s0
+            r_s4 := t0
+            t0 := r_s4
+            r_s1 := t0
+            t0 := r_s1
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
-            t0 := r_s2
+            t0 := r_s0
             a0 := t0
             invoke kval_set_nil
             t0 = 0
             r0 := t0
             goto .ret
             end
-            t0 := r_s0
+            t0 := r_s1
             t0 = mem32[t0]
             t1 = 4
             if t0 == t1 then
-            t0 := r_s0
+            t0 := r_s1
             t0 += 8
             t0 = mem64[t0]
-            r_s1 := t0
-            t0 := r_s1
+            r_s2 := t0
+            t0 := r_s2
             t0 += 16
             t0 = mem32[t0]
-            t1 := r_s3
+            t1 = mem64[stack + frame.l4]
             if t0 == t1 then
                 t0 = 1
             else
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L135
+                goto .L137
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 += 20
             t0 = mem32[t0]
             t1 = mem64[stack + frame.l5]
@@ -7597,9 +7684,9 @@ ktable_get_rt:
             else
                 t0 = 0
             end
-            .L135:
+            .L137:
             if t0 ~= 0 then
-            t0 := r_s3
+            t0 = mem64[stack + frame.l4]
             t1 = 0
             if t0 == t1 then
                 t0 = 1
@@ -7607,15 +7694,15 @@ ktable_get_rt:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L136
+                goto .L138
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 += 24
             t0 = mem64[t0]
             a0 := t0
-            t0 = mem64[stack + frame.l3]
+            t0 = mem64[stack + frame.l1]
             a1 := t0
-            t0 := r_s3
+            t0 = mem64[stack + frame.l2]
             a2 := t0
             invoke rt.rt_memcmp
             t0 := r0
@@ -7625,23 +7712,23 @@ ktable_get_rt:
             else
                 t0 = 0
             end
-            .L136:
+            .L138:
             if t0 ~= 0 then
-            t0 = mem64[stack + frame.l9]
+            t0 := r_s4
             t0 += 16
             mem64[stack + frame.l12] = t0
             t0 = mem64[stack + frame.l12]
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
-            t0 := r_s2
+            t0 := r_s0
             a0 := t0
             invoke kval_set_nil
             t0 = 0
             r0 := t0
             goto .ret
             end
-            t0 := r_s2
+            t0 := r_s0
             a0 := t0
             t0 = mem64[stack + frame.l12]
             a1 := t0
@@ -7652,23 +7739,58 @@ ktable_get_rt:
             end
             end
             end
-            t0 := r_s4
+            t0 := r_s3
             t0 += 1
             t0:32 := t0:32
             t1 = mem64[stack + frame.l6]
             t0 &= t1
-            r_s4 := t0
-            .L133:
+            r_s3 := t0
+            .L135:
             t0 = mem64[stack + frame.l8]
             t0 += 1
             mem64[stack + frame.l8] = t0
-            goto .L132
-            .L134:
-            t0 := r_s2
+            goto .L134
+            .L136:
+            t0 := r_s0
             a0 := t0
             invoke kval_set_nil
             t0 = 0
             r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+ktable_get_rt:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            r_s1 := a0
+            r_s0 := a1
+            r_s2 := a2
+            t0 := r_s0
+            a0 := t0
+            invoke rt.rt_str_ptr
+            t0 := r0
+            r_s3 := t0
+            t0 := r_s0
+            a0 := t0
+            invoke rt.rt_str_len
+            t0 := r0
+            r_s4 := t0
+            t0 := r_s1
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            t0 := r_s4
+            a2 := t0
+            t0 := r_s2
+            a3 := t0
+            invoke ktable_get_cstr
         .ret:
         end
         ret
@@ -7695,7 +7817,7 @@ ktable_get_str:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L137
+                goto .L139
             end
             t0 = mem64[stack + frame.l0]
             t0 += 24
@@ -7706,7 +7828,7 @@ ktable_get_str:
             else
                 t0 = 0
             end
-            .L137:
+            .L139:
             if t0 ~= 0 then
             t0 := r_s3
             a0 := t0
@@ -7731,11 +7853,11 @@ ktable_get_str:
             t0 += 36
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
-            .L138:
+            .L140:
             t0 = mem64[stack + frame.l5]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L140
+                goto .L142
             end
             t0 = mem64[stack + frame.l0]
             t0 += 24
@@ -7776,7 +7898,7 @@ ktable_get_str:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L141
+                goto .L143
             end
             t0 := r_s0
             t0 += 8
@@ -7786,7 +7908,7 @@ ktable_get_str:
             a1 := t0
             invoke kstr_eq
             t0 := r0
-            .L141:
+            .L143:
             if t0 ~= 0 then
             t0 := r_s2
             t0 += 16
@@ -7805,12 +7927,12 @@ ktable_get_str:
             t1 = mem64[stack + frame.l3]
             t0 &= t1
             r_s1 := t0
-            .L139:
+            .L141:
             t0 = mem64[stack + frame.l5]
             t0 += 1
             mem64[stack + frame.l5] = t0
-            goto .L138
-            .L140:
+            goto .L140
+            .L142:
             t0 := r_s3
             a0 := t0
             invoke kval_set_nil
@@ -7840,7 +7962,7 @@ ktable_set_str:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L143
+                goto .L145
             end
             t0 := r_s0
             t0 += 36
@@ -7851,9 +7973,9 @@ ktable_set_str:
             else
                 t0 = 0
             end
-            .L143:
+            .L145:
             if t0 == 0 then
-                goto .L142
+                goto .L144
             end
             t0 := r_s0
             t0 += 24
@@ -7864,7 +7986,7 @@ ktable_set_str:
             else
                 t0 = 0
             end
-            .L142:
+            .L144:
             if t0 ~= 0 then
             t0 := r_s0
             t0 += 36
@@ -7887,11 +8009,11 @@ ktable_set_str:
             t0 += 36
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
-            .L144:
+            .L146:
             t0 = mem64[stack + frame.l7]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L146
+                goto .L148
             end
             t0 := r_s0
             t0 += 24
@@ -8000,7 +8122,7 @@ ktable_set_str:
             r0 := t0
             goto .ret
             end
-            goto .L146
+            goto .L148
             else
             t0 := r_s1
             t0 = mem32[t0]
@@ -8022,7 +8144,7 @@ ktable_set_str:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L147
+                goto .L149
             end
             t0 := r_s1
             t0 += 8
@@ -8037,7 +8159,7 @@ ktable_set_str:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L148
+                goto .L150
             end
             t0 := r_s1
             t0 += 8
@@ -8047,8 +8169,8 @@ ktable_set_str:
             a1 := t0
             invoke kstr_eq
             t0 := r0
-            .L148:
-            .L147:
+            .L150:
+            .L149:
             if t0 ~= 0 then
             t0 := r_s4
             t0 = mem32[t0]
@@ -8092,12 +8214,12 @@ ktable_set_str:
             t1 = mem64[stack + frame.l4]
             t0 &= t1
             r_s3 := t0
-            .L145:
+            .L147:
             t0 = mem64[stack + frame.l7]
             t0 += 1
             mem64[stack + frame.l7] = t0
-            goto .L144
-            .L146:
+            goto .L146
+            .L148:
             end
             addr_stack @t0, frame.l13
             a0 := t0
@@ -8213,13 +8335,13 @@ ktable_len:
             mem64[stack + frame.l3] = t0
             t0 = mem64[stack + frame.l1]
             mem64[stack + frame.l4] = t0
-            .L149:
+            .L151:
             t0 = mem64[stack + frame.l4]
             t1 = mem64[stack + frame.l3]
             t0 -= t1
             t1 = 1
             if t0 <=u t1 then
-                goto .L150
+                goto .L152
             end
             t0 = mem64[stack + frame.l3]
             t1 = mem64[stack + frame.l4]
@@ -8248,8 +8370,8 @@ ktable_len:
             t0 := r_s3
             mem64[stack + frame.l3] = t0
             end
-            goto .L149
-            .L150:
+            goto .L151
+            .L152:
             t0 = mem64[stack + frame.l3]
             r0 := t0
             goto .ret
@@ -8265,7 +8387,7 @@ ktable_len:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L151
+                goto .L153
             end
             t0 := r_s2
             t0 += 24
@@ -8276,7 +8398,7 @@ ktable_len:
             else
                 t0 = 0
             end
-            .L151:
+            .L153:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l1]
             r0 := t0
@@ -8287,10 +8409,10 @@ ktable_len:
             t0 = mem64[stack + frame.l1]
             t0 += 1
             r_s0 := t0
-            .L152:
+            .L154:
             t0 = 1
             if t0 == 0 then
-                goto .L153
+                goto .L155
             end
             t0 := r_s2
             a0 := t0
@@ -8303,7 +8425,7 @@ ktable_len:
             t0 = mem32[t0]
             t1 = 0
             if t0 == t1 then
-            goto .L153
+            goto .L155
             end
             t0 := r_s0
             r_s1 := t0
@@ -8318,15 +8440,15 @@ ktable_len:
             t1 = 2
             t0 *= t1
             r_s0 := t0
-            goto .L152
-            .L153:
-            .L154:
+            goto .L154
+            .L155:
+            .L156:
             t0 := r_s0
             t1 := r_s1
             t0 -= t1
             t1 = 1
             if t0 <=u t1 then
-                goto .L155
+                goto .L157
             end
             t0 := r_s1
             t1 := r_s0
@@ -8350,8 +8472,8 @@ ktable_len:
             t0 := r_s4
             r_s1 := t0
             end
-            goto .L154
-            .L155:
+            goto .L156
+            .L157:
             t0 := r_s1
             r0 := t0
         .ret:
@@ -8395,7 +8517,7 @@ ktable_next:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L156
+                goto .L158
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem32[t0]
@@ -8405,7 +8527,7 @@ ktable_next:
             else
                 t0 = 0
             end
-            .L156:
+            .L158:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l1]
             a0 := t0
@@ -8414,7 +8536,7 @@ ktable_next:
             mem64[stack + frame.l9] = r1
             t0 = mem64[stack + frame.l9]
             if t0 == 0 then
-                goto .L158
+                goto .L160
             end
             t0 = mem64[stack + frame.l8]
             t1 = 1
@@ -8423,9 +8545,9 @@ ktable_next:
             else
                 t0 = 0
             end
-            .L158:
+            .L160:
             if t0 == 0 then
-                goto .L157
+                goto .L159
             end
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
@@ -8439,7 +8561,7 @@ ktable_next:
             else
                 t0 = 0
             end
-            .L157:
+            .L159:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l8]
             t0:32 := t0:32
@@ -8465,7 +8587,7 @@ ktable_next:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L159
+                goto .L161
             end
             t0 := r_s0
             t0 += 24
@@ -8476,7 +8598,7 @@ ktable_next:
             else
                 t0 = 0
             end
-            .L159:
+            .L161:
             if t0 ~= 0 then
             t0 = 1
             t0 = -t0
@@ -8503,11 +8625,11 @@ ktable_next:
             t0 += 36
             t0 = mem32[t0]
             mem64[stack + frame.e0] = t0
-            .L160:
+            .L162:
             t0 = mem64[stack + frame.l12]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L162
+                goto .L164
             end
             t0 := r_s0
             t0 += 24
@@ -8541,7 +8663,7 @@ ktable_next:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L163
+                goto .L165
             end
             t0 := r_s4
             a0 := t0
@@ -8549,7 +8671,7 @@ ktable_next:
             a1 := t0
             invoke kval_eq
             t0 := r0
-            .L163:
+            .L165:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l6] = t0
@@ -8559,7 +8681,7 @@ ktable_next:
             mem64[stack + frame.l5] = t0
             t0 = 1
             mem64[stack + frame.l7] = t0
-            goto .L162
+            goto .L164
             end
             t0 := r_s2
             t0 += 1
@@ -8567,12 +8689,12 @@ ktable_next:
             t1 = mem64[stack + frame.l10]
             t0 &= t1
             r_s2 := t0
-            .L161:
+            .L163:
             t0 = mem64[stack + frame.l12]
             t0 += 1
             mem64[stack + frame.l12] = t0
-            goto .L160
-            .L162:
+            goto .L162
+            .L164:
             t0 = mem64[stack + frame.l7]
             if t0 == 0 then
                 t0 = 1
@@ -8597,7 +8719,7 @@ ktable_next:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l4]
             r_s1 := t0
-            .L164:
+            .L166:
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 := r_s0
@@ -8606,7 +8728,7 @@ ktable_next:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L165
+                goto .L167
             end
             t0 := r_s0
             t0 += 16
@@ -8643,14 +8765,14 @@ ktable_next:
             t0 += 1
             t0:32 := t0:32
             r_s1 := t0
-            goto .L164
-            .L165:
+            goto .L166
+            .L167:
             t0 = 0
             mem64[stack + frame.l5] = t0
             end
             t0 = mem64[stack + frame.l5]
             r_s3 := t0
-            .L166:
+            .L168:
             t0 := r_s3
             mem64[stack + frame.e0] = t0
             t0 := r_s0
@@ -8659,7 +8781,7 @@ ktable_next:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L167
+                goto .L169
             end
             t0 := r_s0
             t0 += 24
@@ -8686,7 +8808,7 @@ ktable_next:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L169
+                goto .L171
             end
             t0 = mem64[stack + frame.l19]
             t0 = mem32[t0]
@@ -8696,9 +8818,9 @@ ktable_next:
             else
                 t0 = 0
             end
-            .L169:
+            .L171:
             if t0 == 0 then
-                goto .L168
+                goto .L170
             end
             t0 = mem64[stack + frame.l20]
             t0 = mem32[t0]
@@ -8708,7 +8830,7 @@ ktable_next:
             else
                 t0 = 0
             end
-            .L168:
+            .L170:
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l2]
             a0 := t0
@@ -8728,8 +8850,8 @@ ktable_next:
             t0 += 1
             t0:32 := t0:32
             r_s3 := t0
-            goto .L166
-            .L167:
+            goto .L168
+            .L169:
             t0 = mem64[stack + frame.l2]
             a0 := t0
             invoke kval_set_nil
@@ -8801,11 +8923,11 @@ fmt_i64:
             end
             t0 = 0
             r_s0 := t0
-            .L170:
+            .L172:
             t0 := r_s1
             t1 = 0
             if t0 <=u t1 then
-                goto .L171
+                goto .L173
             end
             t0 := r_s1
             a0 := t0
@@ -8840,13 +8962,13 @@ fmt_i64:
             r_s0 := t0
             t0 := r_s3
             r_s1 := t0
-            goto .L170
-            .L171:
-            .L172:
+            goto .L172
+            .L173:
+            .L174:
             t0 := r_s0
             t1 = 0
             if t0 <=u t1 then
-                goto .L173
+                goto .L175
             end
             t0 := r_s0
             t0 -= 1
@@ -8868,8 +8990,8 @@ fmt_i64:
             t0 := r_s2
             t0 += 1
             r_s2 := t0
-            goto .L172
-            .L173:
+            goto .L174
+            .L175:
             t0 := r_s2
             r0 := t0
         .ret:
@@ -9001,7 +9123,7 @@ fmt_f64:
             r_s1 := t0
             t0 = 0
             r_s3 := t0
-            .L174:
+            .L176:
             t0 := r_s1
             a0 := t0
             t0 = mem64[stack + frame.l8]
@@ -9010,7 +9132,7 @@ fmt_f64:
             t0 := r0
             t1 = 0
             if t0 <s t1 then
-                goto .L175
+                goto .L177
             end
             t0 := r_s1
             a0 := t0
@@ -9022,8 +9144,8 @@ fmt_f64:
             t0 := r_s3
             t0 += 16
             r_s3 := t0
-            goto .L174
-            .L175:
+            goto .L176
+            .L177:
             t0 := r_s1
             a0 := t0
             t0 = mem64[stack + frame.l7]
@@ -9183,11 +9305,11 @@ fmt_f64:
             mem64[stack + frame.l17] = t0
             t0 = 6
             mem64[stack + frame.l18] = t0
-            .L176:
+            .L178:
             t0 = mem64[stack + frame.l18]
             t1 = 0
             if t0 <=u t1 then
-                goto .L177
+                goto .L179
             end
             t0 = mem64[stack + frame.l18]
             t0 -= 1
@@ -9219,11 +9341,11 @@ fmt_f64:
             invoke rt.rt_udiv_u64
             t0 := r0
             mem64[stack + frame.l17] = t0
-            goto .L176
-            .L177:
+            goto .L178
+            .L179:
             t0 = 6
             r_s4 := t0
-            .L178:
+            .L180:
             t0 := r_s4
             t1 = 1
             if t0 >u t1 then
@@ -9232,7 +9354,7 @@ fmt_f64:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L180
+                goto .L182
             end
             addr_stack @t0, frame.l16
             mem64[stack + frame.e0] = t0
@@ -9247,24 +9369,24 @@ fmt_f64:
             else
                 t0 = 0
             end
-            .L180:
+            .L182:
             if t0 == 0 then
-                goto .L179
+                goto .L181
             end
             t0 := r_s4
             t0 -= 1
             r_s4 := t0
-            goto .L178
-            .L179:
+            goto .L180
+            .L181:
             t0 = 0
             mem64[stack + frame.l20] = t0
             t0 := r_s4
             mem64[stack + frame.e0] = t0
-            .L181:
+            .L183:
             t0 = mem64[stack + frame.l20]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L183
+                goto .L185
             end
             t0 := r_s2
             mem64[stack + frame.e1] = t0
@@ -9283,12 +9405,12 @@ fmt_f64:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            .L182:
+            .L184:
             t0 = mem64[stack + frame.l20]
             t0 += 1
             mem64[stack + frame.l20] = t0
-            goto .L181
-            .L183:
+            goto .L183
+            .L185:
             end
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -9478,11 +9600,11 @@ fmt_f64:
             mem64[stack + frame.l30] = t0
             t0 = 6
             mem64[stack + frame.l31] = t0
-            .L184:
+            .L186:
             t0 = mem64[stack + frame.l31]
             t1 = 0
             if t0 <=u t1 then
-                goto .L185
+                goto .L187
             end
             t0 = mem64[stack + frame.l31]
             t0 -= 1
@@ -9514,11 +9636,11 @@ fmt_f64:
             invoke rt.rt_udiv_u64
             t0 := r0
             mem64[stack + frame.l30] = t0
-            goto .L184
-            .L185:
+            goto .L186
+            .L187:
             t0 = 6
             mem64[stack + frame.l32] = t0
-            .L186:
+            .L188:
             t0 = mem64[stack + frame.l32]
             t1 = 1
             if t0 >u t1 then
@@ -9527,7 +9649,7 @@ fmt_f64:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L188
+                goto .L190
             end
             addr_stack @t0, frame.l29
             mem64[stack + frame.e0] = t0
@@ -9542,24 +9664,24 @@ fmt_f64:
             else
                 t0 = 0
             end
-            .L188:
+            .L190:
             if t0 == 0 then
-                goto .L187
+                goto .L189
             end
             t0 = mem64[stack + frame.l32]
             t0 -= 1
             mem64[stack + frame.l32] = t0
-            goto .L186
-            .L187:
+            goto .L188
+            .L189:
             t0 = 0
             mem64[stack + frame.l33] = t0
             t0 = mem64[stack + frame.l32]
             mem64[stack + frame.e0] = t0
-            .L189:
+            .L191:
             t0 = mem64[stack + frame.l33]
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L191
+                goto .L193
             end
             t0 := r_s2
             mem64[stack + frame.e1] = t0
@@ -9578,12 +9700,12 @@ fmt_f64:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            .L190:
+            .L192:
             t0 = mem64[stack + frame.l33]
             t0 += 1
             mem64[stack + frame.l33] = t0
-            goto .L189
-            .L191:
+            goto .L191
+            .L193:
             t0 := r_s0
             r0 := t0
         .ret:
@@ -9715,7 +9837,7 @@ kval_tostring:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L192
+                goto .L194
             end
             t0 := r_s1
             t1 = 7
@@ -9724,7 +9846,7 @@ kval_tostring:
             else
                 t0 = 0
             end
-            .L192:
+            .L194:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -9766,7 +9888,7 @@ digit_val:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L193
+                goto .L195
             end
             t0 := r_s0
             t1 = 57
@@ -9775,7 +9897,7 @@ digit_val:
             else
                 t0 = 0
             end
-            .L193:
+            .L195:
             if t0 ~= 0 then
             t0 := r_s0
             t0 -= 48
@@ -9791,7 +9913,7 @@ digit_val:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L194
+                goto .L196
             end
             t0 := r_s0
             t1 = 122
@@ -9800,7 +9922,7 @@ digit_val:
             else
                 t0 = 0
             end
-            .L194:
+            .L196:
             if t0 ~= 0 then
             t0 := r_s0
             t0 -= 97
@@ -9818,7 +9940,7 @@ digit_val:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L195
+                goto .L197
             end
             t0 := r_s0
             t1 = 90
@@ -9827,7 +9949,7 @@ digit_val:
             else
                 t0 = 0
             end
-            .L195:
+            .L197:
             if t0 ~= 0 then
             t0 := r_s0
             t0 -= 65
@@ -9864,10 +9986,32 @@ is_space:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L200
+                goto .L202
             end
             t0 := r_s0
             t1 = 9
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L202:
+            if t0 ~= 0 then
+                goto .L201
+            end
+            t0 := r_s0
+            t1 = 10
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L201:
+            if t0 ~= 0 then
+                goto .L200
+            end
+            t0 := r_s0
+            t1 = 13
             if t0 == t1 then
                 t0 = 1
             else
@@ -9878,7 +10022,7 @@ is_space:
                 goto .L199
             end
             t0 := r_s0
-            t1 = 10
+            t1 = 11
             if t0 == t1 then
                 t0 = 1
             else
@@ -9889,35 +10033,13 @@ is_space:
                 goto .L198
             end
             t0 := r_s0
-            t1 = 13
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L198:
-            if t0 ~= 0 then
-                goto .L197
-            end
-            t0 := r_s0
-            t1 = 11
-            if t0 == t1 then
-                t0 = 1
-            else
-                t0 = 0
-            end
-            .L197:
-            if t0 ~= 0 then
-                goto .L196
-            end
-            t0 := r_s0
             t1 = 12
             if t0 == t1 then
                 t0 = 1
             else
                 t0 = 0
             end
-            .L196:
+            .L198:
             r0 := t0
         .ret:
         end
@@ -9938,7 +10060,7 @@ kval_tonumber:
             mem64[stack + frame.l3] = a3
             t0 = 0
             r_s0 := t0
-            .L201:
+            .L203:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -9947,7 +10069,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L203
+                goto .L205
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -9958,15 +10080,15 @@ kval_tonumber:
             a0 := t0
             invoke is_space
             t0 := r0
-            .L203:
+            .L205:
             if t0 == 0 then
-                goto .L202
+                goto .L204
             end
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L201
-            .L202:
+            goto .L203
+            .L204:
             t0 := r_s0
             t1 := r_s3
             if t0 >=u t1 then
@@ -10021,7 +10143,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L204
+                goto .L206
             end
             t0 = mem64[stack + frame.l2]
             t1 = 36
@@ -10030,7 +10152,7 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L204:
+            .L206:
             if t0 ~= 0 then
             t0 = 0
             r0 := t0
@@ -10040,11 +10162,11 @@ kval_tonumber:
             mem64[stack + frame.l6] = t0
             t0 = 0
             mem64[stack + frame.l7] = t0
-            .L205:
+            .L207:
             t0 := r_s0
             t1 := r_s3
             if t0 >=u t1 then
-                goto .L206
+                goto .L208
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10064,7 +10186,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L207
+                goto .L209
             end
             t0 = mem64[stack + frame.l8]
             t1 = mem64[stack + frame.l2]
@@ -10073,9 +10195,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L207:
+            .L209:
             if t0 ~= 0 then
-            goto .L206
+            goto .L208
             end
             t0 = mem64[stack + frame.l6]
             mem64[stack + frame.e0] = t0
@@ -10094,9 +10216,9 @@ kval_tonumber:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L205
-            .L206:
+            goto .L207
             .L208:
+            .L210:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -10105,7 +10227,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L210
+                goto .L212
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10116,15 +10238,15 @@ kval_tonumber:
             a0 := t0
             invoke is_space
             t0 := r0
-            .L210:
+            .L212:
             if t0 == 0 then
-                goto .L209
+                goto .L211
             end
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L208
-            .L209:
+            goto .L210
+            .L211:
             t0 = mem64[stack + frame.l7]
             if t0 == 0 then
                 t0 = 1
@@ -10132,7 +10254,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L211
+                goto .L213
             end
             t0 := r_s0
             t1 := r_s3
@@ -10141,7 +10263,7 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L211:
+            .L213:
             if t0 ~= 0 then
             t0 = 0
             r0 := t0
@@ -10174,7 +10296,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L213
+                goto .L215
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10188,9 +10310,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L213:
+            .L215:
             if t0 == 0 then
-                goto .L212
+                goto .L214
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10206,7 +10328,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L214
+                goto .L216
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10221,8 +10343,8 @@ kval_tonumber:
             else
                 t0 = 0
             end
+            .L216:
             .L214:
-            .L212:
             if t0 ~= 0 then
             t0 := r_s0
             t0 += 2
@@ -10231,11 +10353,11 @@ kval_tonumber:
             mem64[stack + frame.l10] = t0
             t0 = 0
             mem64[stack + frame.l11] = t0
-            .L215:
+            .L217:
             t0 := r_s0
             t1 := r_s3
             if t0 >=u t1 then
-                goto .L216
+                goto .L218
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10255,7 +10377,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L217
+                goto .L219
             end
             t0 = mem64[stack + frame.l12]
             t1 = 16
@@ -10264,9 +10386,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L217:
+            .L219:
             if t0 ~= 0 then
-            goto .L216
+            goto .L218
             end
             t0 = mem64[stack + frame.l10]
             t0 <<= 4
@@ -10281,9 +10403,9 @@ kval_tonumber:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L215
-            .L216:
+            goto .L217
             .L218:
+            .L220:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -10292,7 +10414,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L220
+                goto .L222
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10303,15 +10425,15 @@ kval_tonumber:
             a0 := t0
             invoke is_space
             t0 := r0
-            .L220:
+            .L222:
             if t0 == 0 then
-                goto .L219
+                goto .L221
             end
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L218
-            .L219:
+            goto .L220
+            .L221:
             t0 = mem64[stack + frame.l11]
             if t0 == 0 then
                 t0 = 1
@@ -10319,7 +10441,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L221
+                goto .L223
             end
             t0 := r_s0
             t1 := r_s3
@@ -10328,7 +10450,7 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L221:
+            .L223:
             if t0 ~= 0 then
             t0 = 0
             r0 := t0
@@ -10362,7 +10484,7 @@ kval_tonumber:
             mem64[stack + frame.l17] = t0
             t0 = 0
             mem64[stack + frame.l18] = t0
-            .L222:
+            .L224:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -10371,7 +10493,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L225
+                goto .L227
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10385,9 +10507,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L225:
+            .L227:
             if t0 == 0 then
-                goto .L224
+                goto .L226
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10401,9 +10523,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L224:
+            .L226:
             if t0 == 0 then
-                goto .L223
+                goto .L225
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10429,7 +10551,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L226
+                goto .L228
             end
             t0 := r_s4
             movi @t1, 1844674407370955161
@@ -10439,7 +10561,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L227
+                goto .L229
             end
             t0 = mem64[stack + frame.l19]
             t1 = 5
@@ -10448,8 +10570,8 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L227:
-            .L226:
+            .L229:
+            .L228:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l17] = t0
@@ -10533,8 +10655,8 @@ kval_tonumber:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L222
-            .L223:
+            goto .L224
+            .L225:
             t0 = mem64[stack + frame.l17]
             if t0 == 0 then
                 t0 = 1
@@ -10549,7 +10671,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L229
+                goto .L231
             end
             t0 := r_s4
             movi @t1, 9223372036854775807
@@ -10558,13 +10680,13 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L229:
+            .L231:
             if t0 ~= 0 then
-                goto .L228
+                goto .L230
             end
             t0 = mem64[stack + frame.l5]
             if t0 == 0 then
-                goto .L230
+                goto .L232
             end
             t0 := r_s4
             movi @t1, 9223372036854775808
@@ -10573,8 +10695,8 @@ kval_tonumber:
             else
                 t0 = 0
             end
+            .L232:
             .L230:
-            .L228:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l16] = t0
@@ -10619,7 +10741,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L231
+                goto .L233
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10633,7 +10755,7 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L231:
+            .L233:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l16] = t0
@@ -10642,7 +10764,7 @@ kval_tonumber:
             r_s0 := t0
             movi @t0, 4621819117588971520
             mem64[stack + frame.l22] = t0
-            .L232:
+            .L234:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -10651,7 +10773,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L235
+                goto .L237
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10665,9 +10787,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L235:
+            .L237:
             if t0 == 0 then
-                goto .L234
+                goto .L236
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10681,9 +10803,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L234:
+            .L236:
             if t0 == 0 then
-                goto .L233
+                goto .L235
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10722,8 +10844,8 @@ kval_tonumber:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L232
-            .L233:
+            goto .L234
+            .L235:
             end
             t0 = mem64[stack + frame.l18]
             if t0 == 0 then
@@ -10744,7 +10866,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L236
+                goto .L238
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10759,7 +10881,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L237
+                goto .L239
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10773,8 +10895,8 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L237:
-            .L236:
+            .L239:
+            .L238:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l16] = t0
@@ -10791,7 +10913,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L238
+                goto .L240
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10805,7 +10927,7 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L238:
+            .L240:
             if t0 ~= 0 then
             t0 = 1
             mem64[stack + frame.l24] = t0
@@ -10821,7 +10943,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L239
+                goto .L241
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10835,7 +10957,7 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L239:
+            .L241:
             if t0 ~= 0 then
             t0 := r_s0
             t0 += 1
@@ -10846,7 +10968,7 @@ kval_tonumber:
             mem64[stack + frame.l25] = t0
             t0 = 0
             mem64[stack + frame.l26] = t0
-            .L240:
+            .L242:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -10855,7 +10977,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L243
+                goto .L245
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10869,9 +10991,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L243:
+            .L245:
             if t0 == 0 then
-                goto .L242
+                goto .L244
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -10885,9 +11007,9 @@ kval_tonumber:
             else
                 t0 = 0
             end
-            .L242:
+            .L244:
             if t0 == 0 then
-                goto .L241
+                goto .L243
             end
             t0 = mem64[stack + frame.l25]
             movi @t1, 1000000
@@ -10914,8 +11036,8 @@ kval_tonumber:
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L240
-            .L241:
+            goto .L242
+            .L243:
             t0 = mem64[stack + frame.l26]
             if t0 == 0 then
                 t0 = 1
@@ -10951,11 +11073,11 @@ kval_tonumber:
             else
             t0 = 0
             mem64[stack + frame.l27] = t0
-            .L244:
+            .L246:
             t0 = mem64[stack + frame.l27]
             t1 = mem64[stack + frame.l25]
             if t0 >=s t1 then
-                goto .L245
+                goto .L247
             end
             t0 = mem64[stack + frame.l24]
             if t0 ~= 0 then
@@ -10978,11 +11100,11 @@ kval_tonumber:
             t0 = mem64[stack + frame.l27]
             t0 += 1
             mem64[stack + frame.l27] = t0
-            goto .L244
-            .L245:
+            goto .L246
+            .L247:
             end
             end
-            .L246:
+            .L248:
             t0 := r_s0
             t1 := r_s3
             if t0 <u t1 then
@@ -10991,7 +11113,7 @@ kval_tonumber:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L248
+                goto .L250
             end
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -11002,15 +11124,15 @@ kval_tonumber:
             a0 := t0
             invoke is_space
             t0 := r0
-            .L248:
+            .L250:
             if t0 == 0 then
-                goto .L247
+                goto .L249
             end
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L246
-            .L247:
+            goto .L248
+            .L249:
             t0 := r_s0
             t1 := r_s3
             if t0 ~= t1 then
@@ -11068,13 +11190,123 @@ kproto_new:
             a0 := t0
             t0 = 3
             a1 := t0
-            t0 = 112
+            t0 = 136
             a2 := t0
             invoke gc_alloc_obj
             t0 := r0
             r_s1 := t0
             t0 := r_s1
             r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+kahlua_vm_destroy:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+            r_s2 := a0
+            t0 := r_s2
+            t1 = 0
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+                goto .L251
+            end
+            t0 := r_s2
+            t0 += 224
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 == t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L251:
+            if t0 ~= 0 then
+            goto .ret
+            end
+            t0 := r_s2
+            t0 += 24
+            t0 = mem64[t0]
+            r_s1 := t0
+            .L252:
+            t0 := r_s1
+            t1 = 0
+            if t0 == t1 then
+                goto .L253
+            end
+            t0 := r_s1
+            t0 += 8
+            t0 = mem8[t0]
+            t1 = 3
+            if t0 == t1 then
+            t0 := r_s1
+            r_s0 := t0
+            t0 := r_s0
+            t0 += 88
+            t0 = mem64[t0]
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 == 0 then
+                goto .L254
+            end
+            t0 := r_s0
+            t0 += 104
+            t0 = mem32[t0]
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L254:
+            if t0 ~= 0 then
+            t0 := r_s2
+            t0 += 224
+            t0 = mem64[t0]
+            a0 := t0
+            t0 := r_s0
+            t0 += 88
+            t0 = mem64[t0]
+            a1 := t0
+            t0 := r_s0
+            t0 += 104
+            t0 = mem32[t0]
+            a2 := t0
+            invoke rt.rt_call_u64_u64
+            t0 := r0
+            t0 := r_s0
+            t0 += 88
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            t0 := r_s0
+            t0 += 104
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            end
+            end
+            t0 := r_s1
+            t0 = mem64[t0]
+            r_s1 := t0
+            goto .L252
+            .L253:
         .ret:
         end
         ret
@@ -11380,11 +11612,11 @@ vm_init_core:
             r_s1 := t0
             t0 = 18
             mem64[stack + frame.e0] = t0
-            .L249:
+            .L255:
             t0 := r_s1
             t1 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L251
+                goto .L257
             end
             t0 := r_s0
             t0 += 232
@@ -11398,12 +11630,12 @@ vm_init_core:
             t0 = 0
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
-            .L250:
+            .L256:
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            goto .L249
-            .L251:
+            goto .L255
+            .L257:
             t0 := r_s2
             t0 += 144
             r_s2 := t0
@@ -11499,7 +11731,7 @@ vm_init_core:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L253
+                goto .L259
             end
             t0 = mem64[stack + frame.l10]
             t1 = 0
@@ -11508,9 +11740,9 @@ vm_init_core:
             else
                 t0 = 0
             end
-            .L253:
+            .L259:
             if t0 ~= 0 then
-                goto .L252
+                goto .L258
             end
             t0 = mem64[stack + frame.l11]
             t1 = 0
@@ -11519,7 +11751,7 @@ vm_init_core:
             else
                 t0 = 0
             end
-            .L252:
+            .L258:
             if t0 ~= 0 then
             t0 = 1
             t0 = -t0
@@ -11634,6 +11866,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=a3de0a9c22c7992999de0a3797c424cbe5cb7c106eebd23e2aba3a6cc1b79ca9 target=portable
-// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=79cec70d2aae6ab32cf8d627b41631e6c0babdd71eccb7d1846f89d34e3e5dc2
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=fc9f7c7bb8f4d6cc4d4959130d9d6ce05efa4d8075a18d7343966e3fb9e0b315
+// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=95649c0b633ba60db85ceb35968c9f711b5403acda1e3bf54dd47a2bbf8edfb5
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=b4953b82bf93f009e3c6093b23d9d9a6b0138300745cb27b5ca021704c3d03b1
 // @hydro-provenance-end

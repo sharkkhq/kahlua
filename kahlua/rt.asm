@@ -184,7 +184,7 @@ contract rt_call_u64_u64
     stack_net 0
 end
 
-RT_STR_COUNT = 118
+RT_STR_COUNT = 123
 
 region rodata
     align 8
@@ -306,6 +306,11 @@ region rodata
     rs_115: byte "metamethod chain too long", 0
     rs_116: byte "'__tostring' must return a string", 0
     rs_117: byte "invalid order function for sorting", 0
+    rs_118: byte "xpcall", 0
+    rs_119: byte "debug", 0
+    rs_120: byte "traceback", 0
+    rs_121: byte "[string]", 0
+    rs_122: byte "error in error handling", 0
 
     align 8
     rs_offs:
@@ -338,7 +343,8 @@ region rodata
         dword rs_104 - rs_0, rs_105 - rs_0, rs_106 - rs_0, rs_107 - rs_0
         dword rs_108 - rs_0, rs_109 - rs_0, rs_110 - rs_0, rs_111 - rs_0
         dword rs_112 - rs_0, rs_113 - rs_0, rs_114 - rs_0, rs_115 - rs_0
-        dword rs_116 - rs_0, rs_117 - rs_0
+        dword rs_116 - rs_0, rs_117 - rs_0, rs_118 - rs_0, rs_119 - rs_0
+        dword rs_120 - rs_0, rs_121 - rs_0, rs_122 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -355,7 +361,8 @@ region rodata
         byte 12, 12, 11, 7, 10, 6, 10, 5
         byte 8, 5, 5, 5, 5, 6, 5, 5
         byte 5, 6, 5, 6, 6, 5, 5, 4
-        byte 4, 4, 35, 25, 33, 34
+        byte 4, 4, 35, 25, 33, 34, 6, 5
+        byte 9, 8, 23
 end
 
 region text

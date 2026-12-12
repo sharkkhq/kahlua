@@ -136,8 +136,11 @@ export struct KProto
     gray_next:  *GCHdr
     jit_size:   u32
     pad_j:      u32
+    lineinfo:   *u32
+    source:     *KStr
+    name:       *KStr
 end
-const assert(sizeof(KProto) == 112)
+const assert(sizeof(KProto) == 136)
 
 export struct KClosure
     gc:        GCHdr
@@ -157,7 +160,8 @@ export struct CallFrame
     ret_want:   u32
     is_pcall:   u32
     num_locals: u32
-    pad:        u64
+    msgh_slot:  u32
+    pad_cf:     u32
 end
 const assert(sizeof(CallFrame) == 48)
 
@@ -196,7 +200,8 @@ export struct VmState
     jit_seal_fn:      u64
     jit_free_fn:      u64
     small_bins:       *u64
-    pad7:             u64
+    msgh_depth:       u32
+    pad7_hi:          u32
     pad8:             u64
 end
 const assert(sizeof(VmState) == 256)
@@ -615,6 +620,12 @@ function gc_drain_gray(vm: *VmState)
                     gc_mark_obj(vm, cp)
                 end
             end
+            if (p.source as u64) ~= 0 then
+                gc_mark_obj(vm, p.source as *GCHdr)
+            end
+            if (p.name as u64) ~= 0 then
+                gc_mark_obj(vm, p.name as *GCHdr)
+            end
         elseif k == GC_UPVAL then
             local uv: *KUpval = obj as *KUpval
             vm.gc_gray = uv.gray_next
@@ -739,6 +750,7 @@ export function gc_collect(vm: *VmState)
                     rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
                 end
                 heap_free_raw(vm, p.code as *u8)
+                heap_free_raw(vm, p.lineinfo as *u8)
                 heap_free_raw(vm, p.consts as *u8)
                 heap_free_raw(vm, p.protos as *u8)
                 heap_free_raw(vm, p.upval_info as *u8)
@@ -1480,14 +1492,17 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
     return -2
 end
 
-export function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
-    if (t as u64) == 0 or t.hash_cap == 0 or (t.entries as u64) == 0 then
+export function ktable_get_cstr(t: *KTable, key_ptr: *const u8, key_len: u64, out: *KVal): bool
+    if (t as u64) == 0 or t.hash_cap == 0 or (t.entries as u64) == 0 or key_len > 0xFFFFFFFF then
         kval_set_nil(out)
         return false
     end
-    local ptr: *const u8 = rt.rt_str_ptr(str_id)
-    local len: u32 = rt.rt_str_len(str_id) as u32
-    local h: u32 = kstr_hash(ptr, len)
+    if key_len > 0 and (key_ptr as u64) == 0 then
+        kval_set_nil(out)
+        return false
+    end
+    local len: u32 = key_len as u32
+    local h: u32 = kstr_hash(key_ptr, len)
     local mask: u32 = t.hash_cap - 1
     local idx: u32 = h & mask
     for step in 0 ..< (t.hash_cap as u64) do
@@ -1500,7 +1515,7 @@ export function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
         if ek.tag == KVAL_STR then
             local ks: *KStr = ek.data as *KStr
             if ks.len == len and ks.hash == h then
-                if len == 0 or rt.rt_memcmp(ks.ptr, ptr, len as u64) == 0 then
+                if len == 0 or rt.rt_memcmp(ks.ptr, key_ptr, key_len) == 0 then
                     local ev: *KVal = ((ent as u64) + 16) as *KVal
                     if ev.tag == KVAL_NIL then
                         kval_set_nil(out)
@@ -1515,6 +1530,12 @@ export function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
     end
     kval_set_nil(out)
     return false
+end
+
+export function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
+    local ptr: *const u8 = rt.rt_str_ptr(str_id)
+    local len: u64 = rt.rt_str_len(str_id)
+    return ktable_get_cstr(t, ptr, len, out)
 end
 
 export function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)
@@ -2137,6 +2158,24 @@ end
 export function kproto_new(vm: *VmState): *KProto
     local h: *GCHdr = gc_alloc_obj(vm, GC_PROTO, sizeof(KProto) as u64)
     return h as *KProto
+end
+
+export function kahlua_vm_destroy(vm: *VmState)
+    if (vm as u64) == 0 or vm.jit_free_fn == 0 then
+        return
+    end
+    local cur: *GCHdr = vm.gc_all
+    while (cur as u64) ~= 0 do
+        if cur.kind == GC_PROTO then
+            local p: *KProto = cur as *KProto
+            if (p.jit_code as u64) ~= 0 and p.jit_size ~= 0 then
+                rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
+                p.jit_code = nil
+                p.jit_size = 0
+            end
+        end
+        cur = cur.next_gc
+    end
 end
 
 export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
