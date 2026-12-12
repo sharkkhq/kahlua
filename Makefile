@@ -26,9 +26,11 @@ else
   CODESIGN = @true
 endif
 
+HOST_CLI_BIN := $(BUILD_DIR)/kahlua_host
+
 KAHLUA_COMMON_DEPS := kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_rt.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm
 
-.PHONY: all hydro cli test test-host test-cases test-jit test-arm64 test-arm64-jit bench bench-compare exe gex check clean
+.PHONY: all hydro cli host-cli test test-host test-cases test-jit test-arm64 test-arm64-jit test-host-cli bench bench-compare exe gex check clean
 
 all: check test exe
 
@@ -73,6 +75,14 @@ $(BUILD_DIR)/kahlua_cli_darwin_a64: tests/cli.asm $(KAHLUA_COMMON_DEPS) kahlua/j
 	@chmod +x $@
 	$(CODESIGN)
 
+# Standalone cross-OS opt-in host CLI (separate from freestanding kahlua/lib.asm)
+host-cli: $(HOST_CLI_BIN)
+
+$(HOST_CLI_BIN): cli/kahlua_host.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_x64.asm kahlua/jit_a64.asm | $(BUILD_DIR)
+	$(SAPPHIRE) build --target $(HOST_ABI) -o $@ cli/kahlua_host.asm
+	@chmod +x $@
+	$(CODESIGN)
+
 # Native non-Python data-driven test case runner (built for HOST_ABI)
 $(BUILD_DIR)/run_cases: tests/run_cases.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target $(HOST_ABI) -o $@ tests/run_cases.asm
@@ -100,10 +110,16 @@ test-arm64: $(BUILD_DIR)/run_cases $(BUILD_DIR)/kahlua_cli_arm64
 test-arm64-jit: $(BUILD_DIR)/run_cases $(BUILD_DIR)/kahlua_cli_arm64
 	./$(BUILD_DIR)/run_cases tests/cases $(QEMU_A64) ./$(BUILD_DIR)/kahlua_cli_arm64 --jit
 
+test-host-cli: $(HOST_CLI_BIN)
+	@out=$$(./$(HOST_CLI_BIN) -e "print(21*2)") && test "$$out" = "42" || (echo "FAIL: kahlua_host -e"; exit 1)
+	@out=$$(./$(HOST_CLI_BIN) tests/host_cli_smoke.lua alpha beta) && test "$$out" = "ok-host-cli" || (echo "FAIL: kahlua_host smoke (interp): $$out"; exit 1)
+	@out=$$(./$(HOST_CLI_BIN) --jit tests/host_cli_smoke.lua alpha beta) && test "$$out" = "ok-host-cli" || (echo "FAIL: kahlua_host smoke (--jit): $$out"; exit 1)
+	@echo "PASS: test-host-cli (-e, interp smoke, --jit smoke)"
+
 ifeq ($(HOST_ABI),sysv_x64)
-test: test-host test-cases test-jit test-arm64 test-arm64-jit
+test: test-host test-cases test-jit test-arm64 test-arm64-jit test-host-cli
 else
-test: test-host test-cases test-jit
+test: test-host test-cases test-jit test-host-cli
 endif
 
 # Compile-time Tier 1 typing benchmark (RDTSC cycles/compile & cycles/byte)
@@ -137,6 +153,7 @@ check:
 	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tests/host_test.asm
 	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tests/cli.asm
 	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tests/run_cases.asm
+	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts cli/kahlua_host.asm
 
 clean:
 	rm -rf $(BUILD_DIR)
