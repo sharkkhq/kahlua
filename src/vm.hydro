@@ -30,27 +30,51 @@ const ERR_OOM:     u32 = 4
 const PROTO_VARARG:       u32 = 1
 const PROTO_NAMED_VARARG: u32 = 2
 
-const NATIVE_PCALL: u32 = 10
+const NATIVE_PRINT:            u32 = 1
+const NATIVE_TOSTRING:         u32 = 2
+const NATIVE_PCALL:            u32 = 10
 
 // ---- RT String IDs ----
-const RT_STR_N:          u32 = 35
-const RT_STR_ERR_DIV0:   u32 = 41
-const RT_STR_ERR_ARITH:  u32 = 42
-const RT_STR_ERR_CMP:    u32 = 43
-const RT_STR_ERR_INDEX:  u32 = 44
-const RT_STR_ERR_CALL:   u32 = 45
-const RT_STR_ERR_CONCAT: u32 = 46
-const RT_STR_ERR_LEN:    u32 = 47
-const RT_STR_ERR_NILKEY: u32 = 48
-const RT_STR_ERR_FUEL:   u32 = 49
-const RT_STR_ERR_OOM:    u32 = 50
-const RT_STR_ERR_STACK:  u32 = 51
-const RT_STR_ERR_BADARG: u32 = 53
-const RT_STR_ERR_GLBDEF: u32 = 40
-const RT_STR_MM_INDEX:        u32 = 91
-const RT_STR_MM_NEWINDEX:     u32 = 92
-const RT_STR_ERR_TM_CHAIN:    u32 = 115
-const MAX_TM_CHAIN:           u32 = 200
+const RT_STR_N:                u32 = 35
+const RT_STR_ERR_DIV0:         u32 = 41
+const RT_STR_ERR_ARITH:        u32 = 42
+const RT_STR_ERR_CMP:          u32 = 43
+const RT_STR_ERR_INDEX:        u32 = 44
+const RT_STR_ERR_CALL:         u32 = 45
+const RT_STR_ERR_CONCAT:       u32 = 46
+const RT_STR_ERR_LEN:          u32 = 47
+const RT_STR_ERR_NILKEY:       u32 = 48
+const RT_STR_ERR_FUEL:         u32 = 49
+const RT_STR_ERR_OOM:          u32 = 50
+const RT_STR_ERR_STACK:        u32 = 51
+const RT_STR_ERR_BADARG:       u32 = 53
+const RT_STR_ERR_GLBDEF:       u32 = 40
+const RT_STR_MM_INDEX:         u32 = 91
+const RT_STR_MM_NEWINDEX:      u32 = 92
+const RT_STR_MM_CALL:          u32 = 93
+const RT_STR_MM_TOSTRING:      u32 = 94
+const RT_STR_MM_LEN:           u32 = 95
+const RT_STR_MM_CONCAT:        u32 = 96
+const RT_STR_MM_ADD:           u32 = 97
+const RT_STR_MM_SUB:           u32 = 98
+const RT_STR_MM_MUL:           u32 = 99
+const RT_STR_MM_DIV:           u32 = 100
+const RT_STR_MM_IDIV:          u32 = 101
+const RT_STR_MM_MOD:           u32 = 102
+const RT_STR_MM_POW:           u32 = 103
+const RT_STR_MM_UNM:           u32 = 104
+const RT_STR_MM_BAND:          u32 = 105
+const RT_STR_MM_BOR:           u32 = 106
+const RT_STR_MM_BXOR:          u32 = 107
+const RT_STR_MM_BNOT:          u32 = 108
+const RT_STR_MM_SHL:           u32 = 109
+const RT_STR_MM_SHR:           u32 = 110
+const RT_STR_MM_EQ:            u32 = 111
+const RT_STR_MM_LT:            u32 = 112
+const RT_STR_MM_LE:            u32 = 113
+const RT_STR_ERR_TM_CHAIN:     u32 = 115
+const RT_STR_ERR_TOSTRING_RET: u32 = 116
+const MAX_TM_CHAIN:            u32 = 200
 
 // ---- Register VM Bytecode Opcodes (must match src/comp.hydro!) ----
 const OP_NOP:          u32 = 0
@@ -307,6 +331,62 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
         dst_slot = pcall_slot
     end
 
+    for chain in 0 ..< (MAX_TM_CHAIN as u64) do
+        fn_val = slot(vm, call_slot)
+        if fn_val.tag ~= KVAL_TABLE then
+            break
+        end
+        local ct: *core.KTable = fn_val.data as *core.KTable
+        if (ct.metatable as u64) == 0 then
+            break
+        end
+        local mm: core.KVal
+        if not core.ktable_get_rt(ct.metatable, RT_STR_MM_CALL, &mm) then
+            break
+        end
+        if vm.fuel == 0 then
+            vm_set_err_rt(vm, ERR_FUEL, RT_STR_ERR_FUEL)
+            return false
+        end
+        vm.fuel -= 1
+        if not vm_ensure_stack(vm, call_slot + nargs + 10) then
+            if vm.err_kind == ERR_OOM then
+                return false
+            end
+            if is_pcall ~= 0 then
+                core.kval_set_bool(slot(vm, pcall_slot), 0)
+                core.kval_copy(slot(vm, pcall_slot + 1), &vm.err_val)
+                adjust_results(vm, pcall_slot, 2, ret_want)
+                vm.err_kind = ERR_OK
+                return true
+            end
+            return vm_handle_error(vm)
+        end
+        local si: i32 = (nargs as i32) - 1
+        while si >= 0 do
+            core.kval_copy(slot(vm, call_slot + 2 + (si as u32)), slot(vm, call_slot + 1 + (si as u32)))
+            si -= 1
+        end
+        core.kval_copy(slot(vm, call_slot + 1), slot(vm, call_slot))
+        core.kval_copy(slot(vm, call_slot), &mm)
+        nargs += 1
+        if call_slot + 1 + nargs > vm.stack_top then
+            vm.stack_top = call_slot + 1 + nargs
+        end
+        if chain == (MAX_TM_CHAIN as u64) - 1 then
+            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_TM_CHAIN)
+            if is_pcall ~= 0 then
+                core.kval_set_bool(slot(vm, pcall_slot), 0)
+                core.kval_copy(slot(vm, pcall_slot + 1), &vm.err_val)
+                adjust_results(vm, pcall_slot, 2, ret_want)
+                vm.err_kind = ERR_OK
+                return true
+            end
+            return vm_handle_error(vm)
+        end
+    end
+    fn_val = slot(vm, call_slot)
+
     if fn_val.tag == KVAL_NATIVE then
         local nat_id: u32 = fn_val.aux
         if nat_id == NATIVE_PCALL then
@@ -346,6 +426,37 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
             core.kval_set_bool(slot(vm, pcall_slot), 1)
             adjust_results(vm, pcall_slot, inner_nret + 1, ret_want)
             return true
+        end
+
+        // Handle __tostring metamethod for tostring() and print()
+        if nat_id == NATIVE_TOSTRING and nargs >= 1 then
+            local ts_rc: i32 = vm_try_tostring_tm(vm, call_slot + 1, is_pcall)
+            if ts_rc == -1 then
+                return false
+            elseif ts_rc == 1 then
+                return true
+            elseif ts_rc == -2 then
+                core.kval_set_bool(slot(vm, pcall_slot), 0)
+                core.kval_copy(slot(vm, pcall_slot + 1), &vm.err_val)
+                adjust_results(vm, pcall_slot, 2, ret_want)
+                vm.err_kind = ERR_OK
+                return true
+            end
+        elseif nat_id == NATIVE_PRINT and nargs >= 1 then
+            for pi in 0 ..< (nargs as u64) do
+                local ts_rc: i32 = vm_try_tostring_tm(vm, call_slot + 1 + (pi as u32), is_pcall)
+                if ts_rc == -1 then
+                    return false
+                elseif ts_rc == 1 then
+                    return true
+                elseif ts_rc == -2 then
+                    core.kval_set_bool(slot(vm, pcall_slot), 0)
+                    core.kval_copy(slot(vm, pcall_slot + 1), &vm.err_val)
+                    adjust_results(vm, pcall_slot, 2, ret_want)
+                    vm.err_kind = ERR_OK
+                    return true
+                end
+            end
         end
 
         // Regular native call
@@ -883,6 +994,369 @@ export function vm_exec_self(vm: *core.VmState, fr: *core.CallFrame, instr: u32)
     return vm_get_table_tm(vm, &obj, kv, base + a)
 end
 
+function vm_get_bin_tm(lhs: *core.KVal, rhs: *core.KVal, mm_id: u32, out_mm: *core.KVal): bool
+    if (lhs as u64) ~= 0 and lhs.tag == KVAL_TABLE then
+        local t: *core.KTable = lhs.data as *core.KTable
+        if (t.metatable as u64) ~= 0 and core.ktable_get_rt(t.metatable, mm_id, out_mm) then
+            return true
+        end
+    end
+    if (rhs as u64) ~= 0 and rhs.tag == KVAL_TABLE then
+        local t: *core.KTable = rhs.data as *core.KTable
+        if (t.metatable as u64) ~= 0 and core.ktable_get_rt(t.metatable, mm_id, out_mm) then
+            return true
+        end
+    end
+    return false
+end
+
+function vm_try_tostring_tm(vm: *core.VmState, val_slot: u32, is_pcall: u32): i32
+    local v: *core.KVal = slot(vm, val_slot)
+    if v.tag ~= KVAL_TABLE then
+        return 0
+    end
+    local t: *core.KTable = v.data as *core.KTable
+    if (t.metatable as u64) == 0 then
+        return 0
+    end
+    local mm: core.KVal
+    if not core.ktable_get_rt(t.metatable, RT_STR_MM_TOSTRING, &mm) then
+        return 0
+    end
+    local arg0: core.KVal
+    core.kval_copy(&arg0, v)
+    local res: core.KVal
+    if is_pcall == 0 then
+        local rc: i32 = vm_call_tm(vm, &mm, &arg0, nil, nil, &res)
+        if rc ~= 0 then
+            return rc
+        end
+    else
+        local saved_fc: u32 = vm.frame_count
+        local saved_top: u32 = vm.stack_top
+        local tm_slot: u32 = saved_top
+        if vm.frame_count > 0 then
+            local tfr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
+            local te: u32 = tfr.base + tfr.num_locals
+            if te > tm_slot then tm_slot = te end
+        end
+        if not vm_ensure_stack(vm, tm_slot + 10) then
+            if vm.err_kind == ERR_OOM then return -1 end
+            return -2
+        end
+        core.kval_copy(slot(vm, tm_slot + 1), &mm)
+        core.kval_copy(slot(vm, tm_slot + 2), &arg0)
+        vm.stack_top = tm_slot + 3
+        if not vm_do_call(vm, tm_slot + 1, 1, 2, 1, tm_slot) then
+            return -1
+        end
+        if vm.frame_count > saved_fc then
+            local rc: i32 = vm_run(vm, saved_fc)
+            if rc ~= 0 then
+                return -1
+            end
+        end
+        local ok_v: *core.KVal = slot(vm, tm_slot)
+        if ok_v.tag == KVAL_BOOL and ok_v.aux == 0 then
+            core.kval_copy(&vm.err_val, slot(vm, tm_slot + 1))
+            vm.err_kind = ERR_RUNTIME
+            vm.stack_top = saved_top
+            return -2
+        end
+        core.kval_copy(&res, slot(vm, tm_slot + 1))
+        vm.stack_top = saved_top
+    end
+    if res.tag ~= KVAL_STR and res.tag ~= KVAL_INT and res.tag ~= KVAL_FLOAT then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_TOSTRING_RET)
+        if is_pcall ~= 0 then
+            return -2
+        end
+        if not vm_handle_error(vm) then
+            return -1
+        end
+        return 1
+    end
+    core.kval_copy(slot(vm, val_slot), &res)
+    return 0
+end
+
+function vm_exec_arith_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.KVal, rhs_v: *core.KVal): i32
+    local l: core.KVal
+    local r: core.KVal
+    core.kval_copy(&l, lhs_v)
+    core.kval_copy(&r, rhs_v)
+    if (l.tag == KVAL_INT or l.tag == KVAL_FLOAT) and (r.tag == KVAL_INT or r.tag == KVAL_FLOAT) then
+        if not vm_arith_reg(vm, op, slot(vm, dst_slot), &l, &r) then
+            if not vm_handle_error(vm) then return -1 end
+            return 1
+        end
+        return 0
+    end
+    local mm_id: u32 = RT_STR_MM_ADD
+    if op == OP_SUB then mm_id = RT_STR_MM_SUB
+    elseif op == OP_MUL then mm_id = RT_STR_MM_MUL
+    elseif op == OP_DIV then mm_id = RT_STR_MM_DIV
+    elseif op == OP_IDIV then mm_id = RT_STR_MM_IDIV
+    elseif op == OP_MOD then mm_id = RT_STR_MM_MOD
+    elseif op == OP_POW then mm_id = RT_STR_MM_POW
+    end
+    local mm: core.KVal
+    if vm_get_bin_tm(&l, &r, mm_id, &mm) then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
+        if rc ~= 0 then return rc end
+        core.kval_copy(slot(vm, dst_slot), &res)
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
+function vm_exec_bitwise_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.KVal, rhs_v: *core.KVal): i32
+    local l: core.KVal
+    local r: core.KVal
+    core.kval_copy(&l, lhs_v)
+    core.kval_copy(&r, rhs_v)
+    local _a, ok1 = core.kval_to_i64(&l)
+    local _b, ok2 = core.kval_to_i64(&r)
+    if ok1 and ok2 then
+        if not vm_bitwise_reg(vm, op, slot(vm, dst_slot), &l, &r) then
+            if not vm_handle_error(vm) then return -1 end
+            return 1
+        end
+        return 0
+    end
+    local mm_id: u32 = RT_STR_MM_BAND
+    if op == OP_BOR then mm_id = RT_STR_MM_BOR
+    elseif op == OP_BXOR then mm_id = RT_STR_MM_BXOR
+    elseif op == OP_SHL then mm_id = RT_STR_MM_SHL
+    elseif op == OP_SHR then mm_id = RT_STR_MM_SHR
+    end
+    local mm: core.KVal
+    if vm_get_bin_tm(&l, &r, mm_id, &mm) then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
+        if rc ~= 0 then return rc end
+        core.kval_copy(slot(vm, dst_slot), &res)
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
+function vm_exec_unm_bnot_tm(vm: *core.VmState, op: u32, dst_slot: u32, val_v: *core.KVal): i32
+    local v: core.KVal
+    core.kval_copy(&v, val_v)
+    if op == OP_UNM then
+        if v.tag == KVAL_INT then
+            core.kval_set_int(slot(vm, dst_slot), 0 - (v.data as i64))
+            return 0
+        elseif v.tag == KVAL_FLOAT then
+            core.kval_set_float(slot(vm, dst_slot), v.data ^ F64_SIGN_MASK)
+            return 0
+        end
+        local mm: core.KVal
+        if vm_get_bin_tm(&v, nil, RT_STR_MM_UNM, &mm) then
+            local res: core.KVal
+            local rc: i32 = vm_call_tm(vm, &mm, &v, &v, nil, &res)
+            if rc ~= 0 then return rc end
+            core.kval_copy(slot(vm, dst_slot), &res)
+            return 0
+        end
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
+        if not vm_handle_error(vm) then return -1 end
+        return 1
+    end
+    local iv, ok = core.kval_to_i64(&v)
+    if ok then
+        core.kval_set_int(slot(vm, dst_slot), (~(iv as u64)) as i64)
+        return 0
+    end
+    local mm: core.KVal
+    if vm_get_bin_tm(&v, nil, RT_STR_MM_BNOT, &mm) then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &mm, &v, &v, nil, &res)
+        if rc ~= 0 then return rc end
+        core.kval_copy(slot(vm, dst_slot), &res)
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
+function vm_exec_len_tm(vm: *core.VmState, dst_slot: u32, val_v: *core.KVal): i32
+    local v: core.KVal
+    core.kval_copy(&v, val_v)
+    if v.tag == KVAL_STR then
+        local s: *core.KStr = v.data as *core.KStr
+        core.kval_set_int(slot(vm, dst_slot), s.len as i64)
+        return 0
+    end
+    if v.tag == KVAL_TABLE then
+        local t: *core.KTable = v.data as *core.KTable
+        if (t.metatable as u64) ~= 0 then
+            local mm: core.KVal
+            if core.ktable_get_rt(t.metatable, RT_STR_MM_LEN, &mm) then
+                local res: core.KVal
+                local rc: i32 = vm_call_tm(vm, &mm, &v, &v, nil, &res)
+                if rc ~= 0 then return rc end
+                core.kval_copy(slot(vm, dst_slot), &res)
+                return 0
+            end
+        end
+        core.kval_set_int(slot(vm, dst_slot), core.ktable_len(t))
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_LEN)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
+function vm_exec_concat_tm(vm: *core.VmState, dst_slot: u32, lhs_v: *core.KVal, rhs_v: *core.KVal): i32
+    local l: core.KVal
+    local r: core.KVal
+    core.kval_copy(&l, lhs_v)
+    core.kval_copy(&r, rhs_v)
+    local ok_l: bool = l.tag == KVAL_STR or l.tag == KVAL_INT or l.tag == KVAL_FLOAT
+    local ok_r: bool = r.tag == KVAL_STR or r.tag == KVAL_INT or r.tag == KVAL_FLOAT
+    if ok_l and ok_r then
+        local sl: *core.KStr = core.kval_tostring(vm, &l)
+        if (sl as u64) == 0 then
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return -1
+        end
+        core.gc_push_root(vm, sl as *core.GCHdr)
+        local sr: *core.KStr = core.kval_tostring(vm, &r)
+        if (sr as u64) == 0 then
+            core.gc_pop_roots(vm, 1)
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return -1
+        end
+        core.gc_push_root(vm, sr as *core.GCHdr)
+        local cat: *core.KStr = core.kstr_concat(vm, sl, sr)
+        core.gc_pop_roots(vm, 2)
+        if (cat as u64) == 0 then
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return -1
+        end
+        core.kval_set_str(slot(vm, dst_slot), cat)
+        return 0
+    end
+    local mm: core.KVal
+    if vm_get_bin_tm(&l, &r, RT_STR_MM_CONCAT, &mm) then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
+        if rc ~= 0 then return rc end
+        core.kval_copy(slot(vm, dst_slot), &res)
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CONCAT)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
+function vm_exec_cmp_tm(vm: *core.VmState, op: u32, dst_slot: u32, lhs_v: *core.KVal, rhs_v: *core.KVal): i32
+    local l: core.KVal
+    local r: core.KVal
+    core.kval_copy(&l, lhs_v)
+    core.kval_copy(&r, rhs_v)
+    if op == OP_EQ or op == OP_NEQ then
+        local eq: bool = false
+        if core.kval_eq(&l, &r) then
+            eq = true
+        elseif l.tag == KVAL_TABLE and r.tag == KVAL_TABLE then
+            local mm: core.KVal
+            if vm_get_bin_tm(&l, &r, RT_STR_MM_EQ, &mm) then
+                local res: core.KVal
+                local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
+                if rc ~= 0 then return rc end
+                eq = core.kval_truthy(&res)
+            end
+        end
+        if op == OP_NEQ then eq = not eq end
+        if eq then
+            core.kval_set_bool(slot(vm, dst_slot), 1)
+        else
+            core.kval_set_bool(slot(vm, dst_slot), 0)
+        end
+        return 0
+    elseif op == OP_LT then
+        local cmp: i32 = core.kval_lt(&l, &r)
+        if cmp >= 0 then
+            core.kval_set_bool(slot(vm, dst_slot), cmp as u32)
+            return 0
+        end
+        local mm: core.KVal
+        if vm_get_bin_tm(&l, &r, RT_STR_MM_LT, &mm) then
+            local res: core.KVal
+            local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
+            if rc ~= 0 then return rc end
+            if core.kval_truthy(&res) then
+                core.kval_set_bool(slot(vm, dst_slot), 1)
+            else
+                core.kval_set_bool(slot(vm, dst_slot), 0)
+            end
+            return 0
+        end
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
+        if not vm_handle_error(vm) then return -1 end
+        return 1
+    end
+    // OP_LE (Lua 5.5 strict: NO __lt fallback!)
+    local cmp: i32 = core.kval_le(&l, &r)
+    if cmp >= 0 then
+        core.kval_set_bool(slot(vm, dst_slot), cmp as u32)
+        return 0
+    end
+    local mm: core.KVal
+    if vm_get_bin_tm(&l, &r, RT_STR_MM_LE, &mm) then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &mm, &l, &r, nil, &res)
+        if rc ~= 0 then return rc end
+        if core.kval_truthy(&res) then
+            core.kval_set_bool(slot(vm, dst_slot), 1)
+        else
+            core.kval_set_bool(slot(vm, dst_slot), 0)
+        end
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
+function vm_exec_test_lti_tm(vm: *core.VmState, lhs_v: *core.KVal, imm: i64, cc: u32): i32
+    local l: core.KVal
+    local rv: core.KVal
+    core.kval_copy(&l, lhs_v)
+    core.kval_set_int(&rv, imm)
+    local cmp: i32 = core.kval_lt(&l, &rv)
+    if cmp >= 0 then
+        local fr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
+        if (cmp == 1) == (cc ~= 0) then
+            fr.pc += 1
+        end
+        return 0
+    end
+    local mm: core.KVal
+    if vm_get_bin_tm(&l, &rv, RT_STR_MM_LT, &mm) then
+        local res: core.KVal
+        local rc: i32 = vm_call_tm(vm, &mm, &l, &rv, nil, &res)
+        if rc ~= 0 then return rc end
+        local fr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
+        if core.kval_truthy(&res) == (cc ~= 0) then
+            fr.pc += 1
+        end
+        return 0
+    end
+    vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
+    if not vm_handle_error(vm) then return -1 end
+    return 1
+end
+
 export function vm_step_slow(vm: *core.VmState, instr: u32): i32
     local fr: *core.CallFrame = ((vm.frames as u64) + ((vm.frame_count - 1) as u64) * 48) as *core.CallFrame
     local cl: *core.KClosure = fr.closure
@@ -1024,50 +1498,25 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
             return -1
         end
     when OP_ADD, OP_ADD_II, OP_SUB, OP_MUL, OP_DIV, OP_IDIV, OP_MOD, OP_POW then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
         local aop: u32 = op
         if aop == OP_ADD_II then aop = OP_ADD end
-        if not vm_arith_reg(vm, aop, dst, lhs, rhs) then
-            if not vm_handle_error(vm) then return -1 end
+        if vm_exec_arith_tm(vm, aop, base + a, slot(vm, base + b), slot(vm, base + cc)) < 0 then
+            return -1
         end
     when OP_ADDI then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
         local imm: i64 = ((((cc as i32) << 24) >> 24) as i64)
         local rv: core.KVal
         rv.tag = KVAL_INT; rv.aux = 0; rv.data = imm as u64
-        if not vm_arith_reg(vm, OP_ADD, dst, lhs, &rv) then
-            if not vm_handle_error(vm) then return -1 end
+        if vm_exec_arith_tm(vm, OP_ADD, base + a, slot(vm, base + b), &rv) < 0 then
+            return -1
         end
     when OP_BAND, OP_BOR, OP_BXOR, OP_SHL, OP_SHR then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
-        if not vm_bitwise_reg(vm, op, dst, lhs, rhs) then
-            if not vm_handle_error(vm) then return -1 end
+        if vm_exec_bitwise_tm(vm, op, base + a, slot(vm, base + b), slot(vm, base + cc)) < 0 then
+            return -1
         end
-    when OP_UNM then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local v: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        if v.tag == KVAL_INT then
-            dst.tag = KVAL_INT; dst.aux = 0; dst.data = (0 - (v.data as i64)) as u64
-        elseif v.tag == KVAL_FLOAT then
-            dst.tag = KVAL_FLOAT; dst.aux = 0; dst.data = v.data ^ F64_SIGN_MASK
-        else
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
-            if not vm_handle_error(vm) then return -1 end
-        end
-    when OP_BNOT then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local v: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local iv, ok = core.kval_to_i64(v)
-        if not ok then
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_ARITH)
-            if not vm_handle_error(vm) then return -1 end
-        else
-            dst.tag = KVAL_INT; dst.aux = 0; dst.data = (~(iv as u64))
+    when OP_UNM, OP_BNOT then
+        if vm_exec_unm_bnot_tm(vm, op, base + a, slot(vm, base + b)) < 0 then
+            return -1
         end
     when OP_NOT then
         local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
@@ -1076,79 +1525,16 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         dst.tag = KVAL_BOOL; dst.data = 0
         if truthy then dst.aux = 0 else dst.aux = 1 end
     when OP_LEN then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local v: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        if v.tag == KVAL_STR then
-            local s: *core.KStr = v.data as *core.KStr
-            dst.tag = KVAL_INT; dst.aux = 0; dst.data = s.len as u64
-        elseif v.tag == KVAL_TABLE then
-            dst.tag = KVAL_INT; dst.aux = 0; dst.data = core.ktable_len(v.data as *core.KTable) as u64
-        else
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_LEN)
-            if not vm_handle_error(vm) then return -1 end
+        if vm_exec_len_tm(vm, base + a, slot(vm, base + b)) < 0 then
+            return -1
         end
     when OP_CONCAT then
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
-        local ok_l: bool = lhs.tag == KVAL_STR or lhs.tag == KVAL_INT or lhs.tag == KVAL_FLOAT
-        local ok_r: bool = rhs.tag == KVAL_STR or rhs.tag == KVAL_INT or rhs.tag == KVAL_FLOAT
-        if (not ok_l) or (not ok_r) then
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CONCAT)
-            if not vm_handle_error(vm) then return -1 end
-        else
-            local sl: *core.KStr = core.kval_tostring(vm, lhs)
-            if (sl as u64) == 0 then
-                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
-                if not vm_handle_error(vm) then return -1 end
-                return 0
-            end
-            core.gc_push_root(vm, sl as *core.GCHdr)
-            local sr: *core.KStr = core.kval_tostring(vm, slot(vm, base + cc))
-            if (sr as u64) == 0 then
-                core.gc_pop_roots(vm, 1)
-                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
-                if not vm_handle_error(vm) then return -1 end
-                return 0
-            end
-            core.gc_push_root(vm, sr as *core.GCHdr)
-            local cat: *core.KStr = core.kstr_concat(vm, sl, sr)
-            core.gc_pop_roots(vm, 2)
-            if (cat as u64) == 0 then
-                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
-                if not vm_handle_error(vm) then return -1 end
-                return 0
-            end
-            core.kval_set_str(slot(vm, base + a), cat)
+        if vm_exec_concat_tm(vm, base + a, slot(vm, base + b), slot(vm, base + cc)) < 0 then
+            return -1
         end
-    when OP_EQ, OP_NEQ then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
-        local eq: bool = core.kval_eq(lhs, rhs)
-        if op == OP_NEQ then eq = not eq end
-        dst.tag = KVAL_BOOL; dst.data = 0
-        if eq then dst.aux = 1 else dst.aux = 0 end
-    when OP_LT then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
-        local cmp: i32 = core.kval_lt(lhs, rhs)
-        if cmp < 0 then
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
-            if not vm_handle_error(vm) then return -1 end
-        else
-            dst.tag = KVAL_BOOL; dst.aux = cmp as u32; dst.data = 0
-        end
-    when OP_LE then
-        local dst: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
-        local lhs: *core.KVal = (rbase + ((b as u64) << 4)) as *core.KVal
-        local rhs: *core.KVal = (rbase + ((cc as u64) << 4)) as *core.KVal
-        local cmp: i32 = core.kval_le(lhs, rhs)
-        if cmp < 0 then
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
-            if not vm_handle_error(vm) then return -1 end
-        else
-            dst.tag = KVAL_BOOL; dst.aux = cmp as u32; dst.data = 0
+    when OP_EQ, OP_NEQ, OP_LT, OP_LE then
+        if vm_exec_cmp_tm(vm, op, base + a, slot(vm, base + b), slot(vm, base + cc)) < 0 then
+            return -1
         end
     when OP_JMP then
         local sj: i32 = ((instr as i32) >> 8)
@@ -1164,18 +1550,9 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
             fr.pc = ((fr.pc as i32) + sbx) as u32
         end
     when OP_TEST_LTI then
-        local lhs: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
         local imm: i64 = ((((b as i32) << 24) >> 24) as i64)
-        local rv: core.KVal
-        rv.tag = KVAL_INT; rv.aux = 0; rv.data = imm as u64
-        local cmp: i32 = core.kval_lt(lhs, &rv)
-        if cmp < 0 then
-            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CMP)
-            if not vm_handle_error(vm) then return -1 end
-            return 0
-        end
-        if (cmp == 1) == (cc ~= 0) then
-            fr.pc += 1
+        if vm_exec_test_lti_tm(vm, slot(vm, base + a), imm, cc) < 0 then
+            return -1
         end
     when OP_CLOSURE then
         local cp: *core.KProto = p.protos[bx as u64] as *core.KProto

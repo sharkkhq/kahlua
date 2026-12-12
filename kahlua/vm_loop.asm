@@ -66,7 +66,9 @@ KVAL_STR     = 4
 KVAL_TABLE   = 5
 KVAL_CLOSURE = 6
 KVAL_NATIVE  = 7
-NATIVE_PCALL = 10
+NATIVE_PRINT    = 1
+NATIVE_TOSTRING = 2
+NATIVE_PCALL    = 10
 
 contract vm_run_fast
     inputs    abi.arg0, abi.arg1
@@ -1325,6 +1327,12 @@ vm_run_fast:
                 end
                 t0 = mem32[a3 + 4]          // nat_id = fn_v.aux
                 if t0 == NATIVE_PCALL then
+                    goto .slow
+                end
+                if t0 == NATIVE_PRINT then
+                    goto .slow
+                end
+                if t0 == NATIVE_TOSTRING then
                     goto .slow
                 end
                 if s_fuel == 0 then
