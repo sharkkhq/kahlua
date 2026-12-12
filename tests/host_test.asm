@@ -995,6 +995,26 @@ run_test_13:
                 end
             end
 
+            // Step 2b2: invalid ref call resets last_nret to 0 and returns KAHLUA_ERR_RT
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                movi @a1, 9999
+                a2 = 0
+                a3 = 0
+                movi @a4, 10000
+                invoke kahlua.kahlua_call_ref
+                if r0:32 ~= kahlua.KAHLUA_ERR_RT then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_get_last_nret
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
             // Step 2c: Double kahlua_unref + verify get_ref==false + reuse s_ref + next ref distinct
             if s_ok ~= 0 then
                 addr @a0, test_vm
@@ -1100,8 +1120,28 @@ run_test_13:
                 end
             end
             if s_ok ~= 0 then
+                addr @a0, t12_val0
+                a1 = 7
+                movi @a2, 0x2234
+                invoke kahlua.kahlua_val_set_handle
+
                 addr @a0, test_vm
                 addr @a1, t13_k_h2
+                a2 = 2
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_set_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                a1 = 7
+                movi @a2, 0x9999
+                invoke kahlua.kahlua_val_set_handle
+
+                addr @a0, test_vm
+                addr @a1, t13_k_h3
                 a2 = 2
                 addr @a3, t12_val0
                 invoke kahlua.kahlua_set_global
@@ -1782,9 +1822,9 @@ t12_k_missing:   byte "missing"
 // Test 13: Issue #13 (host_ctx, kahlua_ref/unref/call_ref/call_val, KVAL_HANDLE + mt, kahlua_load_buffer)
 tn_13: byte "13. Host ctx, GC-rooted ref/call_ref/call_val, KVAL_HANDLE+mt, load_buffer"
 tn_13_e:
-tc_13a: byte "assert(get_ctx() == 7777)\nlocal function make_cb(b) return function(x) return b + x end end\nsaved_ref_id = reg_cb(make_cb(100))\ncollectgarbage('collect')\nfor i = 1, 200 do local t = { i, 'junk_' .. i } end\ncollectgarbage('collect')\nh_mt = {\n  __index = { get_id = handle_get_id },\n  __tostring = function(self) return 'H:' .. self:get_id() end,\n  __eq = function(a, b) return a:get_id() == b:get_id() end,\n}"
+tc_13a: byte "assert(get_ctx() == 7777)\nlocal function make_cb(b) return function(x) return b + x end end\nsaved_ref_id = reg_cb(make_cb(100))\ncollectgarbage('collect')\nfor i = 1, 200 do local t = { i, 'junk_' .. i } end\ncollectgarbage('collect')\nh_mt = {\n  __index = { get_id = handle_get_id },\n  __tostring = function(self) return 'H:' .. self:get_id() end,\n  __eq = function(a, b) return (a:get_id() & 0xFF) == (b:get_id() & 0xFF) end,\n}"
 tc_13a_e:
-tc_13b: byte "assert(type(h) == 'userdata')\nassert(h:get_id() == 0x1234)\nassert(tostring(h) == 'H:4660')\nassert(getmetatable(h) == h_mt)\nassert(h == h2)"
+tc_13b: byte "assert(type(h) == 'userdata')\nassert(h:get_id() == 0x1234)\nassert(tostring(h) == 'H:4660')\nassert(getmetatable(h) == h_mt)\nassert(h == h2)\nassert(h ~= h3)"
 tc_13b_e:
 t13_fn_get_ctx:    byte "get_ctx"
 t13_fn_reg_cb:     byte "reg_cb"
@@ -1793,6 +1833,7 @@ t13_k_ref_id:      byte "saved_ref_id"
 t13_k_h_mt:        byte "h_mt"
 t13_k_h:           byte "h"
 t13_k_h2:          byte "h2"
+t13_k_h3:          byte "h3"
 t13_buf_ok:        byte "return 99"
 t13_buf_ok_e:
 t13_buf_name:      byte "@buf.lua"

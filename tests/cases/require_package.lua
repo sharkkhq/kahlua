@@ -166,6 +166,23 @@ local ok_bad, _ = pcall(require)
 assert(ok_bad == false)
 local ok_bad2, _ = pcall(require, {})
 assert(ok_bad2 == false)
+
+-- Bounded recursion when a preload loader re-enters require directly
+package.preload["self"] = require
+local ok_self = pcall(require, "self")
+assert(not ok_self)
+
+-- Preserve @file:line and inner stack frames on errors inside require loaders
+package.preload["boom"] = assert(load("\n\nlocal function deep_helper()\n  local x = nil\n  return x + 1\nend\ndeep_helper()\n", "@boom.lua"))
+local ok_tb1, tb1 = xpcall(function() return require("boom") end, debug.traceback)
+assert(ok_tb1 == false and type(tb1) == "string")
+assert(string.find(tb1, "@boom.lua:5", 1, true) ~= nil)
+assert(string.find(tb1, "deep_helper", 1, true) ~= nil)
+
+local ok_tb2, tb2 = xpcall(require, debug.traceback, "boom")
+assert(ok_tb2 == false and type(tb2) == "string")
+assert(string.find(tb2, "@boom.lua:5", 1, true) ~= nil)
+assert(string.find(tb2, "deep_helper", 1, true) ~= nil)
 print("ok-missing-and-errors")
 
 -- ============================================================

@@ -14418,9 +14418,9 @@ vm_ensure_registry:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
-            r_s1 := a0
-            t0 := r_s1
+        frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[16], e0: u64), align 16
+            r_s0 := a0
+            t0 := r_s0
             t0 += 232
             t0 = mem64[t0]
             t1 = 0
@@ -14429,7 +14429,7 @@ vm_ensure_registry:
             r0 := t0
             goto .ret
             end
-            t0 := r_s1
+            t0 := r_s0
             t0 += 232
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
@@ -14438,27 +14438,27 @@ vm_ensure_registry:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             t0 = mem64[t0]
-            r_s0 := t0
-            t0 := r_s0
+            r_s1 := t0
+            t0 := r_s1
             t1 = 0
             if t0 == t1 then
-            t0 := r_s1
+            t0 := r_s0
             a0 := t0
             t0 = 32
             a1 := t0
-            t0 = 0
+            t0 = 4
             a2 := t0
             invoke ktable_new
             t0 := r0
-            r_s0 := t0
-            t0 := r_s0
+            r_s1 := t0
+            t0 := r_s1
             t1 = 0
             if t0 == t1 then
             t0 = 0
             r0 := t0
             goto .ret
             end
-            t0 := r_s1
+            t0 := r_s0
             t0 += 232
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
@@ -14467,11 +14467,70 @@ vm_ensure_registry:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 := r_s0
+            t0 := r_s1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+            addr_stack @t0, frame.l2
+            a0 := t0
+            t0 = 0
+            a1 := t0
+            invoke kval_set_int
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = 0
+            a2 := t0
+            addr_stack @t0, frame.l2
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+                goto .L305
             end
             t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = 1
+            t0 = -t0
+            a2 := t0
+            addr_stack @t0, frame.l2
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t1 = 0
+            if t0 ~= t1 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            .L305:
+            if t0 ~= 0 then
+            t0 := r_s0
+            t0 += 232
+            t0 = mem64[t0]
+            mem64[stack + frame.e0] = t0
+            t0 = 24
+            t0 <<= 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            end
+            t0 := r_s1
             r0 := t0
         .ret:
         end
@@ -14485,7 +14544,7 @@ kahlua_vm_ref:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[16], l5: u8[16], l7: u8[16], l8: u64, l9: u8[16], l10: u8[16], l11: u64, l12: u8[16], l13: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[16], l5: u8[16], l6: u64, l8: u64, l9: u8[16], l10: u8[16], l11: u64, l12: u64, l13: u8[16], l14: u8[16], e0: u64), align 16
             r_s0 := a0
             r_s4 := a1
             t0 := r_s4
@@ -14496,7 +14555,7 @@ kahlua_vm_ref:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L305
+                goto .L306
             end
             t0 := r_s4
             t0 = mem32[t0]
@@ -14506,7 +14565,7 @@ kahlua_vm_ref:
             else
                 t0 = 0
             end
-            .L305:
+            .L306:
             if t0 ~= 0 then
             t0 = 0
             r0 := t0
@@ -14540,21 +14599,21 @@ kahlua_vm_ref:
             a1 := t0
             invoke gc_push_val_root
             t0 := r0
-            r_s1 := t0
+            r_s2 := t0
             t0 := r_s0
             a0 := t0
             invoke vm_ensure_registry
             t0 := r0
-            r_s2 := t0
-            t0 := r_s2
+            r_s1 := t0
+            t0 := r_s1
             t1 = 0
             if t0 == t1 then
-            t0 := r_s1
+            t0 := r_s2
             t1 = 0
             if t0 >u t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 := r_s2
             a1 := t0
             invoke gc_pop_roots
             end
@@ -14563,7 +14622,7 @@ kahlua_vm_ref:
             r0 := t0
             goto .ret
             end
-            t0 := r_s2
+            t0 := r_s1
             a0 := t0
             t0 = 0
             a1 := t0
@@ -14571,7 +14630,11 @@ kahlua_vm_ref:
             a2 := t0
             invoke ktable_get_int
             t0 = 0
+            mem64[stack + frame.l6] = t0
+            t0 = 0
             r_s3 := t0
+            t0 = 0
+            mem64[stack + frame.l8] = t0
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             t1 = 2
@@ -14581,7 +14644,7 @@ kahlua_vm_ref:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L306
+                goto .L307
             end
             addr_stack @t0, frame.l5
             t0 += 8
@@ -14592,63 +14655,32 @@ kahlua_vm_ref:
             else
                 t0 = 0
             end
-            .L306:
+            .L307:
             if t0 ~= 0 then
+            t0 = 1
+            mem64[stack + frame.l6] = t0
             addr_stack @t0, frame.l5
             t0 += 8
             t0 = mem64[t0]
             r_s3 := t0
-            t0 := r_s2
+            t0 := r_s1
             a0 := t0
             t0 := r_s3
             a1 := t0
-            addr_stack @t0, frame.l7
+            addr_stack @t0, frame.l9
             a2 := t0
             invoke ktable_get_int
-            t0 = 0
-            mem64[stack + frame.l8] = t0
-            addr_stack @t0, frame.l7
+            addr_stack @t0, frame.l9
             t0 = mem32[t0]
             movi @t1, 4294967295
             if t0 == t1 then
-            addr_stack @t0, frame.l7
+            addr_stack @t0, frame.l9
             t0 += 8
             t0 = mem64[t0]
             mem64[stack + frame.l8] = t0
             end
-            addr_stack @t0, frame.l9
-            a0 := t0
-            t0 = mem64[stack + frame.l8]
-            a1 := t0
-            invoke kval_set_int
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s2
-            a1 := t0
-            t0 = 0
-            a2 := t0
-            addr_stack @t0, frame.l9
-            a3 := t0
-            invoke ktable_set_int
-            t0 := r0
-            t1 = 0
-            if t0 ~= t1 then
-            t0 := r_s1
-            t1 = 0
-            if t0 >u t1 then
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s1
-            a1 := t0
-            invoke gc_pop_roots
-            end
-            t0 = 1
-            t0 = -t0
-            r0 := t0
-            goto .ret
-            end
             else
-            t0 := r_s2
+            t0 := r_s1
             a0 := t0
             t0 = 1
             t0 = -t0
@@ -14670,42 +14702,10 @@ kahlua_vm_ref:
             t0 = mem64[stack + frame.l11]
             t0 += 1
             r_s3 := t0
-            addr_stack @t0, frame.l12
-            a0 := t0
-            t0 := r_s3
-            a1 := t0
-            invoke kval_set_int
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s2
-            a1 := t0
-            t0 = 1
-            t0 = -t0
-            a2 := t0
-            addr_stack @t0, frame.l12
-            a3 := t0
-            invoke ktable_set_int
-            t0 := r0
-            t1 = 0
-            if t0 ~= t1 then
-            t0 := r_s1
-            t1 = 0
-            if t0 >u t1 then
+            end
             t0 := r_s0
             a0 := t0
             t0 := r_s1
-            a1 := t0
-            invoke gc_pop_roots
-            end
-            t0 = 1
-            t0 = -t0
-            r0 := t0
-            goto .ret
-            end
-            end
-            t0 := r_s0
-            a0 := t0
-            t0 := r_s2
             a1 := t0
             t0 := r_s3
             a2 := t0
@@ -14713,23 +14713,67 @@ kahlua_vm_ref:
             a3 := t0
             invoke ktable_set_int
             t0 := r0
-            mem64[stack + frame.l13] = t0
-            t0 := r_s1
+            mem64[stack + frame.l12] = t0
+            t0 = mem64[stack + frame.l12]
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s2
             t1 = 0
             if t0 >u t1 then
             t0 := r_s0
             a0 := t0
-            t0 := r_s1
+            t0 := r_s2
             a1 := t0
             invoke gc_pop_roots
             end
-            t0 = mem64[stack + frame.l13]
-            t1 = 0
-            if t0 ~= t1 then
             t0 = 1
             t0 = -t0
             r0 := t0
             goto .ret
+            end
+            t0 = mem64[stack + frame.l6]
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l13
+            a0 := t0
+            t0 = mem64[stack + frame.l8]
+            a1 := t0
+            invoke kval_set_int
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = 0
+            a2 := t0
+            addr_stack @t0, frame.l13
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            else
+            addr_stack @t0, frame.l14
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            invoke kval_set_int
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s1
+            a1 := t0
+            t0 = 1
+            t0 = -t0
+            a2 := t0
+            addr_stack @t0, frame.l14
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            end
+            t0 := r_s2
+            t1 = 0
+            if t0 >u t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            a1 := t0
+            invoke gc_pop_roots
             end
             t0 := r_s3
             r0 := t0
@@ -14756,7 +14800,7 @@ kahlua_vm_unref:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L307
+                goto .L308
             end
             t0 := r_s1
             t0 += 232
@@ -14767,7 +14811,7 @@ kahlua_vm_unref:
             else
                 t0 = 0
             end
-            .L307:
+            .L308:
             if t0 ~= 0 then
             goto .ret
             end
@@ -14802,7 +14846,7 @@ kahlua_vm_unref:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L308
+                goto .L309
             end
             addr_stack @t0, frame.l3
             t0 = mem32[t0]
@@ -14812,7 +14856,7 @@ kahlua_vm_unref:
             else
                 t0 = 0
             end
-            .L308:
+            .L309:
             if t0 ~= 0 then
             goto .ret
             end
@@ -14907,7 +14951,7 @@ kahlua_vm_get_ref:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L309
+                goto .L310
             end
             t0 := r_s1
             t0 += 232
@@ -14918,7 +14962,7 @@ kahlua_vm_get_ref:
             else
                 t0 = 0
             end
-            .L309:
+            .L310:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -14963,7 +15007,7 @@ kahlua_vm_get_ref:
                 t0 = 0
             end
             if t0 ~= 0 then
-                goto .L310
+                goto .L311
             end
             t0 := r_s0
             t0 = mem32[t0]
@@ -14973,7 +15017,7 @@ kahlua_vm_get_ref:
             else
                 t0 = 0
             end
-            .L310:
+            .L311:
             if t0 ~= 0 then
             t0 := r_s0
             a0 := t0
@@ -14993,6 +15037,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=d1a15c6cbb5426b6aff74a2ab43165929ccb8d4c2e221fdeb86335d3c08aae4e target=portable
-// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=3b4739f164876322c81400cd5594e7203f5211b9c80938cbae1508c5aea6e6a2
+// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=6200a0950d75b74fc24b730614bdead67d4bca1b03bb8dd818b861d6a8806d83
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
 // @hydro-provenance-end

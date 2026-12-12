@@ -6154,6 +6154,12 @@ function nat_preload_searcher(vm: *core.VmState, base: u32, nargs: u32): i64
             core.ktable_get(preload_tbl, &mk, &loader)
             if loader.tag ~= KVAL_NIL then
                 local lr: u32 = core.gc_push_val_root(vm, &loader)
+                if not core.vm_ensure_stack(vm, base + 2) then
+                    if lr ~= 0 then
+                        core.gc_pop_roots(vm, lr)
+                    end
+                    return set_err_rt(vm, RT_STR_ERR_STACK)
+                end
                 local pl_bytes: [9]u8
                 pl_bytes[0] = 58  // ':'
                 pl_bytes[1] = 112 // 'p'

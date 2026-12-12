@@ -67,6 +67,11 @@ smt.__len = nil
 smt.__tostring = function() return "override" end
 assert(tostring("raw") == "raw")
 smt.__tostring = nil
+
+-- __call on string metatable works like PUC Lua 5.5
+getmetatable("").__call = function(s, x) return s .. x end
+assert(("hi")("!") == "hi!")
+getmetatable("").__call = nil
 print("ok-str-custom")
 
 -- 4. GC survival of vm.small_bins[23] (str_mt) + hot loop under JIT

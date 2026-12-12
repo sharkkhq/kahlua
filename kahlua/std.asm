@@ -39228,7 +39228,7 @@ nat_preload_searcher:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u8[16], l7: u64, l8: u8[16], l9: u8[16], l10: u64, l11: u8[16], l12: u64, l13: u8[256], l14: u8[32], l15: u8[32], l16: u64, l17: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64, l6: u8[16], l7: u64, l8: u8[16], l9: u8[16], l11: u8[16], l12: u64, l13: u8[256], l14: u8[32], l15: u8[32], l16: u64, l17: u64, e0: u64, e1: u64), align 16
             r_s0 := a0
             r_s2 := a1
             mem64[stack + frame.l2] = a2
@@ -39326,11 +39326,11 @@ nat_preload_searcher:
             a0 := t0
             invoke core.vm_get_pkg_tbl
             t0 := r0
-            r_s4 := t0
-            t0 := r_s4
+            mem64[stack + frame.l5] = t0
+            t0 = mem64[stack + frame.l5]
             t1 = 0
             if t0 ~= t1 then
-            t0 := r_s4
+            t0 = mem64[stack + frame.l5]
             a0 := t0
             t0 = 174
             a1 := t0
@@ -39377,7 +39377,37 @@ nat_preload_searcher:
             a1 := t0
             invoke core.gc_push_val_root
             t0 := r0
-            mem64[stack + frame.l10] = t0
+            r_s4 := t0
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s2
+            t0 += 2
+            t0:32 := t0:32
+            a1 := t0
+            invoke core.vm_ensure_stack
+            t0 := r0
+            if t0 == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            if t0 ~= 0 then
+            t0 := r_s4
+            t1 = 0
+            if t0 ~= t1 then
+            t0 := r_s0
+            a0 := t0
+            t0 := r_s4
+            a1 := t0
+            invoke core.gc_pop_roots
+            end
+            t0 := r_s0
+            a0 := t0
+            t0 = 51
+            a1 := t0
+            invoke set_err_rt
+            goto .ret
+            end
             addr_stack @t0, frame.l11
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -39472,12 +39502,12 @@ nat_preload_searcher:
             invoke core.kstr_new
             t0 := r0
             mem64[stack + frame.l12] = t0
-            t0 = mem64[stack + frame.l10]
+            t0 := r_s4
             t1 = 0
             if t0 ~= t1 then
             t0 := r_s0
             a0 := t0
-            t0 = mem64[stack + frame.l10]
+            t0 := r_s4
             a1 := t0
             invoke core.gc_pop_roots
             end
@@ -40837,7 +40867,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=d1a15c6cbb5426b6aff74a2ab43165929ccb8d4c2e221fdeb86335d3c08aae4e target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=7c296ac537eed5bf989cb2cddeaeb19ba5e0feeedf74bdea648c5c27767e22b2
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=707e0b187438fe7948406d7d3244f642534549d46cf40481469bb05a1c0451d7
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=ae834b92e0c29df2d3a4cd3ff07a12cf7217508ae987e2667301b55a29ef26f6
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=107ee42d8a5c989ca12388a353eeb44f1553ea58a1139e53993bd5a40d850c48
 // @hydro-provenance-end
