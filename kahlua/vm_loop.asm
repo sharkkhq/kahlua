@@ -1,0 +1,969 @@
+// kahlua/vm_loop.asm — Pinned-Register Portable Dual-Arch (sysv_x64 + aapcs64) Register VM Hot Loop
+// Pins vm, pc_ptr, base_ptr, frame_ptr, and fuel in abi.s0..s4 with zero stack spills in hot opcodes.
+// Delegates cold/complex opcodes (tables, GC, closures, floats, natives, errors) to vm.vm_step_slow.
+
+import "kahlua/core.asm" as core
+import "kahlua/vm.asm" as vm
+
+// ABI offset assertions (verified statically against core.asm)
+assert core.VmState.stack == 56
+assert core.VmState.frames == 64
+assert core.VmState.open_upvals == 88
+assert core.VmState.fuel == 120
+assert core.VmState.stack_top == 136
+assert core.VmState.frame_count == 140
+assert core.VmState.last_nret == 148
+assert core.VmState.stack_cap == 192
+assert core.VmState.frame_cap == 196
+assert core.CallFrame.SIZE == 48
+assert core.CallFrame.closure == 0
+assert core.CallFrame.pc == 16
+assert core.CallFrame.base == 20
+assert core.CallFrame.func_slot == 24
+assert core.CallFrame.ret_want == 28
+assert core.CallFrame.is_pcall == 32
+assert core.CallFrame.num_locals == 36
+assert core.KClosure.proto == 16
+assert core.KClosure.upvals == 24
+assert core.KProto.code == 16
+assert core.KProto.consts == 24
+assert core.KProto.num_params == 72
+assert core.KProto.flags == 76
+assert core.KProto.max_stack == 80
+assert core.KUpval.stack_idx == 16
+assert core.KUpval.closed == 32
+
+KVAL_NIL     = 0
+KVAL_BOOL    = 1
+KVAL_INT     = 2
+KVAL_CLOSURE = 6
+
+contract vm_run_fast
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract kahlua_vm_eval
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+region text
+
+// vm_run_fast(a0=vm, a1=stop_fc) -> r0 (0=OK, -1=ERR)
+align 16
+vm_run_fast:
+    do
+        let s_vm @ abi.s0, s_pc @ abi.s1, s_base @ abi.s2, s_fr @ abi.s3, s_fuel @ abi.s4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stop_fc: u64, code_base: u64, consts: u64), align 16
+            s_vm := a0
+            mem64[stack + frame.stop_fc] = a1
+            s_fuel = mem64[s_vm + 120]
+
+        .reload_frame:
+            t0 = mem32[s_vm + 140]          // vm.frame_count
+            t1 = mem64[stack + frame.stop_fc]
+            if t0 <=u t1 then
+                mem64[s_vm + 120] = s_fuel
+                r0 = 0
+                goto .done
+            end
+            // s_fr = vm.frames + (frame_count - 1) * 48
+            t0 -= 1
+            t1 = 48
+            t0 *= t1
+            s_fr = mem64[s_vm + 64]
+            s_fr += t0
+
+            // s_base = vm.stack + (fr.base << 4)
+            t0 = mem32[s_fr + 20]           // fr.base
+            t0 <<= 4
+            s_base = mem64[s_vm + 56]
+            s_base += t0
+
+            // cl = fr.closure, p = cl.proto
+            t0 = mem64[s_fr + 0]            // cl
+            t0 = mem64[t0 + 16]             // p = cl.proto
+            t1 = mem64[t0 + 16]             // p.code
+            mem64[stack + frame.code_base] = t1
+            a0 = mem64[t0 + 24]             // p.consts
+            mem64[stack + frame.consts] = a0
+
+            // s_pc = p.code + (fr.pc << 2)
+            a1 = mem32[s_fr + 16]           // fr.pc
+            a1 <<= 2
+            s_pc := t1
+            s_pc += a1
+
+        .dispatch:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
+
+            a0 = mem32[s_pc]                // instr
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF                      // op
+
+            match t0
+            when 0  goto .dispatch          // OP_NOP
+            when 1  goto .op_move           // OP_MOVE
+            when 3  goto .op_load_bool      // OP_LOAD_BOOL
+            when 4  goto .op_load_i         // OP_LOAD_I
+            when 5  goto .op_load_k         // OP_LOAD_K
+            when 8  goto .op_get_upval      // OP_GET_UPVAL
+            when 21 goto .op_add            // OP_ADD
+            when 22 goto .op_sub            // OP_SUB
+            when 23 goto .op_mul            // OP_MUL
+            when 28 goto .op_addi           // OP_ADDI
+            when 39 goto .op_eq             // OP_EQ
+            when 40 goto .op_neq            // OP_NEQ
+            when 41 goto .op_lt             // OP_LT
+            when 42 goto .op_le             // OP_LE
+            when 43 goto .op_jmp            // OP_JMP
+            when 44 goto .op_jmp_false      // OP_JMP_FALSE
+            when 45 goto .op_jmp_true       // OP_JMP_TRUE
+            when 46 goto .op_test_lti       // OP_TEST_LTI
+            when 48 goto .op_call           // OP_CALL
+            when 49 goto .op_tailcall       // OP_TAILCALL
+            when 50 goto .op_return         // OP_RETURN
+            when 53 goto .op_for_loop       // OP_FOR_LOOP
+            else goto .slow
+            end
+
+        // ---- OP_MOVE: R(A) = R(B) ----
+        .op_move:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base                    // &R(B)
+            t0 = mem64[a2 + 0]
+            t1 = mem64[a2 + 8]
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = t1
+            goto .dispatch
+
+        // ---- OP_LOAD_BOOL: R(A) = (B != 0); if C != 0 then pc++ ----
+        .op_load_bool:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            t0 = KVAL_BOOL
+            mem32[a1 + 0] = t0
+            if a2 ~= 0 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            mem32[a1 + 4] = t1
+            t0 = 0
+            mem64[a1 + 8] = t0
+            a3 := a0
+            a3 >>= 24
+            if a3 ~= 0 then
+                s_pc += 4
+            end
+            goto .dispatch
+
+        // ---- OP_LOAD_I: R(A) = sext16(sBx) ----
+        .op_load_i:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            a2 := a0
+            a2 = sext32(a2)
+            a2 >>>= 16                      // sext16(sBx) as i64!
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0              // tag=2, aux=0
+            mem64[a1 + 8] = a2
+            goto .dispatch
+
+        // ---- OP_LOAD_K: R(A) = K(Bx) ----
+        .op_load_k:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            a2 := a0
+            a2 >>= 16
+            a2 <<= 4
+            a3 = mem64[stack + frame.consts]
+            a2 += a3
+            t0 = mem64[a2 + 0]
+            t1 = mem64[a2 + 8]
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = t1
+            goto .dispatch
+
+        // ---- OP_GET_UPVAL: R(A) = *upval(Bx) ----
+        .op_get_upval:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            a2 := a0
+            a2 >>= 16                       // Bx
+            t0 = mem64[s_fr + 0]            // cl
+            t0 = mem64[t0 + 24]             // cl.upvals
+            a2 <<= 3
+            a2 += t0
+            a3 = mem64[a2]                  // uv: *KUpval
+            t0 = mem64[a3 + 16]             // uv.stack_idx
+            if t0 ~= 0 then
+                t0 -= 1
+                t0 <<= 4
+                t1 = mem64[s_vm + 56]       // vm.stack
+                t0 += t1
+            else
+                t0 := a3
+                t0 += 32                    // &uv.closed
+            end
+            a4 = mem64[t0 + 0]
+            a5 = mem64[t0 + 8]
+            mem64[a1 + 0] = a4
+            mem64[a1 + 8] = a5
+            goto .dispatch
+
+        // ---- OP_ADD / OP_SUB / OP_MUL (KVAL_INT fast path!) ----
+        .op_add:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base                    // &R(B)
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base                    // &R(C)
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 += a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_sub:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 -= a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_mul:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 *= a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        // ---- OP_ADDI: R(A) = R(B) + sext8(C) ----
+        .op_addi:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            a3 := a0
+            a3 = sext32(a3)
+            a3 >>>= 24                      // sext8(C) as i64!
+            a4 = mem64[a2 + 8]
+            a4 += a3
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        // ---- OP_EQ / OP_NEQ / OP_LT / OP_LE (KVAL_INT fast path!) ----
+        .op_eq:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            if a4 == a5 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_BOOL
+            mem32[a1 + 0] = t0
+            mem32[a1 + 4] = t1
+            t0 = 0
+            mem64[a1 + 8] = t0
+            goto .dispatch
+
+        .op_neq:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            if a4 ~= a5 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_BOOL
+            mem32[a1 + 0] = t0
+            mem32[a1 + 4] = t1
+            t0 = 0
+            mem64[a1 + 8] = t0
+            goto .dispatch
+
+        .op_lt:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            if a4 <s a5 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_BOOL
+            mem32[a1 + 0] = t0
+            mem32[a1 + 4] = t1
+            t0 = 0
+            mem64[a1 + 8] = t0
+            goto .dispatch
+
+        .op_le:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            if a4 <=s a5 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_BOOL
+            mem32[a1 + 0] = t0
+            mem32[a1 + 4] = t1
+            t0 = 0
+            mem64[a1 + 8] = t0
+            goto .dispatch
+
+        // ---- OP_JMP: s_pc += sext24(sJ) << 2 ----
+        .op_jmp:
+            a1 := a0
+            a1 = sext32(a1)
+            a1 >>>= 8
+            a1 <<= 2
+            s_pc += a1
+            goto .dispatch
+
+        // ---- OP_JMP_FALSE / OP_JMP_TRUE ----
+        .op_jmp_false:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = mem32[a1 + 0]
+            if t0 == KVAL_NIL then
+                goto .do_jmp_sbx
+            end
+            if t0 == KVAL_BOOL then
+                t1 = mem32[a1 + 4]
+                if t1 == 0 then
+                    goto .do_jmp_sbx
+                end
+            end
+            goto .dispatch
+
+        .op_jmp_true:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = mem32[a1 + 0]
+            if t0 == KVAL_NIL then
+                goto .dispatch
+            end
+            if t0 == KVAL_BOOL then
+                t1 = mem32[a1 + 4]
+                if t1 == 0 then
+                    goto .dispatch
+                end
+            end
+        .do_jmp_sbx:
+            a2 := a0
+            a2 = sext32(a2)
+            a2 >>>= 16
+            a2 <<= 2
+            s_pc += a2
+            goto .dispatch
+
+        // ---- OP_TEST_LTI: if (R(A) < sext8(B)) == (C != 0) then s_pc += 4 ----
+        .op_test_lti:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = mem32[a1 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            a2 := a0
+            a2 <<= 8
+            a2 = sext32(a2)
+            a2 >>>= 24                      // sext8(B) as i64!
+            a3 = mem64[a1 + 8]
+            if a3 <s a2 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            a4 := a0
+            a4 >>= 24
+            if a4 ~= 0 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            if t0 == t1 then
+                s_pc += 4
+            end
+            goto .dispatch
+
+        // ---- OP_FOR_LOOP (KVAL_INT & no open_upvals fast path!) ----
+        .op_for_loop:
+            t0 = mem64[s_vm + 88]           // vm.open_upvals
+            if t0 ~= 0 then
+                goto .slow
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A) = init_v
+            t0 = mem32[a1 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            a2 = mem64[a1 + 8]              // iv
+            a3 = mem64[a1 + 24]             // lv (lim_v.data)
+            a4 = mem64[a1 + 40]             // sv (step_v.data)
+            if a4 >s 0 then
+                a5 := a3
+                a5 -= a2                    // (u64)(lv - iv)
+                if a5 <u a4 then
+                    goto .dispatch
+                end
+            else
+                a5 := a2
+                a5 -= a3                    // (u64)(iv - lv)
+                t1 = 0
+                t1 -= a4                    // (u64)(-sv)
+                if a5 <u t1 then
+                    goto .dispatch
+                end
+            end
+            a2 += a4                        // next_iv = iv + sv
+            mem64[a1 + 8] = a2              // init_v.data = next_iv
+            t0 = KVAL_INT
+            mem64[a1 + 48] = t0             // var_v.tag = INT, aux = 0
+            mem64[a1 + 56] = a2             // var_v.data = next_iv
+            a5 := a0
+            a5 = sext32(a5)
+            a5 >>>= 16
+            a5 <<= 2
+            s_pc += a5
+            goto .dispatch
+
+        // ---- OP_CALL (non-vararg Lua closure fast path!) ----
+        .op_call:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF                      // B
+            if a2 == 0 then
+                goto .slow
+            end
+            a2 -= 1                         // nargs
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF                      // A
+            a3 := a1
+            a3 <<= 4
+            a3 += s_base                    // &R(A) = fn_v
+            t0 = mem32[a3 + 0]
+            if t0 ~= KVAL_CLOSURE then
+                goto .slow
+            end
+            t0 = mem32[s_vm + 140]          // vm.frame_count
+            t1 = mem32[s_vm + 196]          // vm.frame_cap
+            if t0 >=u t1 then
+                goto .slow
+            end
+            a4 = mem64[a3 + 8]              // ccl: *KClosure
+            a5 = mem64[a4 + 16]             // cp: *KProto
+            t1 = mem32[a5 + 76]             // cp.flags
+            t1 &= 1                         // PROTO_VARARG
+            if t1 ~= 0 then
+                goto .slow
+            end
+            // Check stack headroom: cbase + cms + 8 <= vm.stack_cap
+            t1 = mem32[s_fr + 20]           // caller fr.base
+            t1 += a1                        // call_slot = caller.base + A
+            a3 := t1
+            a3 += 1                         // cbase = call_slot + 1
+            t0 = mem32[a5 + 80]             // cms = cp.max_stack
+            a1 := a3
+            a1 += t0
+            a1 += 8
+            t1 = mem32[s_vm + 192]          // vm.stack_cap
+            if a1 >u t1 then
+                goto .slow
+            end
+
+            // Save caller fr.pc = (s_pc - code_base) >> 2
+            t1 = mem64[stack + frame.code_base]
+            a1 := s_pc
+            a1 -= t1
+            a1 >>= 2
+            mem32[s_fr + 16] = a1
+
+            // Zero-pad registers [nargs .. cms - 1] in callee frame (a3 = cbase, a2 = nargs, t0 = cms)
+            // Compute new s_base = vm.stack + (cbase << 4)
+            s_base := a3
+            s_base <<= 4
+            t1 = mem64[s_vm + 56]
+            s_base += t1
+            a1 := a2                        // i = nargs
+            while a1 <u t0 do
+                t1 := a1
+                t1 <<= 4
+                t1 += s_base
+                a5 = 0
+                mem64[t1 + 0] = a5
+                mem64[t1 + 8] = a5
+                a5 = mem64[a4 + 16]
+                a1 += 1
+            end
+
+            // Push new CallFrame at s_fr + 48
+            s_fr += 48
+            mem64[s_fr + 0] = a4            // fr.closure = ccl
+            t1 = 0
+            mem64[s_fr + 8] = t1             // fr.vararg_tab = nil
+            t1 = 0
+            mem32[s_fr + 16] = t1            // fr.pc = 0
+            mem32[s_fr + 20] = a3           // fr.base = cbase
+            a3 -= 1                         // call_slot
+            mem32[s_fr + 24] = a3           // fr.func_slot = call_slot
+            a1 := a0
+            a1 >>= 24                       // C
+            if a1 == 0 then
+                a1 = 0xFFFF
+            else
+                a1 -= 1
+            end
+            mem32[s_fr + 28] = a1           // fr.ret_want
+            t1 = 0
+            mem32[s_fr + 32] = t1            // fr.is_pcall = 0
+            mem32[s_fr + 36] = t0           // fr.num_locals = cms
+
+            // vm.frame_count += 1; vm.stack_top = cbase + cms
+            t1 = mem32[s_vm + 140]
+            t1 += 1
+            mem32[s_vm + 140] = t1
+            a3 += 1                         // cbase
+            a3 += t0                        // cbase + cms
+            mem32[s_vm + 136] = a3
+
+            // Switch s_pc, code_base, consts to callee proto (a5)
+            s_pc = mem64[a5 + 16]           // cp.code
+            mem64[stack + frame.code_base] = s_pc
+            t0 = mem64[a5 + 24]             // cp.consts
+            mem64[stack + frame.consts] = t0
+            goto .dispatch
+
+        // ---- OP_TAILCALL (non-vararg Lua closure & no open_upvals fast path!) ----
+        .op_tailcall:
+            t0 = mem64[s_vm + 88]           // vm.open_upvals
+            if t0 ~= 0 then
+                goto .slow
+            end
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF                      // B
+            if a2 == 0 then
+                goto .slow
+            end
+            a2 -= 1                         // nargs
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF                      // A
+            a3 := a1
+            a3 <<= 4
+            a3 += s_base                    // &R(A) = fn_v
+            t0 = mem32[a3 + 0]
+            if t0 ~= KVAL_CLOSURE then
+                goto .slow
+            end
+            a4 = mem64[a3 + 8]              // ccl
+            a5 = mem64[a4 + 16]             // cp
+            t1 = mem32[a5 + 76]             // cp.flags
+            t1 &= 1
+            if t1 ~= 0 then
+                goto .slow
+            end
+            t0 = mem32[a5 + 80]             // cms
+            t1 = mem32[s_fr + 20]           // base
+            t1 += t0
+            t1 += 8
+            a1 = mem32[s_vm + 192]          // stack_cap
+            if t1 >u a1 then
+                goto .slow
+            end
+
+            // Copy nargs args from (a3 + 16) down to s_base
+            a3 += 16                        // src = &R(A+1)
+            a1 := s_base                    // dst = &R(0)
+            t1 = 0                          // i = 0
+            while t1 <u a2 do
+                // Use stack-free copy via a0? Wait: we don't need a0 anymore!
+                a0 = mem64[a3 + 0]
+                mem64[a1 + 0] = a0
+                a0 = mem64[a3 + 8]
+                mem64[a1 + 8] = a0
+                a3 += 16
+                a1 += 16
+                t1 += 1
+            end
+            // Zero-pad [nargs .. cms - 1]
+            while t1 <u t0 do
+                a0 = 0
+                mem64[a1 + 0] = a0
+                mem64[a1 + 8] = a0
+                a1 += 16
+                t1 += 1
+            end
+            // Reuse s_fr in place (preserves base, func_slot, ret_want, is_pcall!)
+            mem64[s_fr + 0] = a4            // fr.closure = ccl
+            t1 = 0
+            mem64[s_fr + 8] = t1             // fr.vararg_tab = nil
+            t1 = 0
+            mem32[s_fr + 16] = t1            // fr.pc = 0
+            mem32[s_fr + 36] = t0           // fr.num_locals = cms
+            t1 = mem32[s_fr + 20]           // base
+            t1 += t0
+            mem32[s_vm + 136] = t1          // vm.stack_top = base + cms
+
+            s_pc = mem64[a5 + 16]
+            mem64[stack + frame.code_base] = s_pc
+            t0 = mem64[a5 + 24]
+            mem64[stack + frame.consts] = t0
+            goto .dispatch
+
+        // ---- OP_RETURN (single return, non-pcall, no open_upvals fast path!) ----
+        .op_return:
+            t0 = mem64[s_vm + 88]           // vm.open_upvals
+            if t0 ~= 0 then
+                goto .slow
+            end
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF                      // B
+            if a2 ~= 2 then
+                goto .slow
+            end
+            t0 = mem32[s_fr + 32]           // fr.is_pcall
+            if t0 ~= 0 then
+                goto .slow
+            end
+            t1 = mem32[s_fr + 28]           // fr.ret_want
+            if t1 ~= 1 then
+                goto .slow
+            end
+
+            // Copy R(A) -> vm.stack[fr.func_slot]
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            a2 = mem32[s_fr + 24]           // fslot
+            a3 := a2
+            a3 <<= 4
+            t0 = mem64[s_vm + 56]           // vm.stack
+            a3 += t0                        // &vm.stack[fslot]
+            a4 = mem64[a1 + 0]
+            a5 = mem64[a1 + 8]
+            mem64[a3 + 0] = a4
+            mem64[a3 + 8] = a5
+
+            a2 += 1
+            mem32[s_vm + 148] = a2          // vm.last_nret = fslot + 1
+
+            // Pop frame
+            t1 = mem32[s_vm + 140]
+            t1 -= 1
+            mem32[s_vm + 140] = t1
+            a1 = mem64[stack + frame.stop_fc]
+            if t1 <=u a1 then
+                mem32[s_vm + 136] = a2
+                mem64[s_vm + 120] = s_fuel
+                r0 = 0
+                goto .done
+            end
+
+            // Restore caller frame directly into pinned regs!
+            s_fr -= 48
+            a3 = mem32[s_fr + 20]           // caller.base
+            a4 = mem32[s_fr + 36]           // caller.num_locals
+            a4 += a3                        // caller_top
+            if a4 >u a2 then
+                a2 := a4
+            end
+            mem32[s_vm + 136] = a2          // vm.stack_top
+
+            s_base := a3
+            s_base <<= 4
+            s_base += t0                    // caller s_base = vm.stack + (caller.base << 4)
+            a5 = mem64[s_fr + 0]            // caller cl
+            a5 = mem64[a5 + 16]             // caller p
+            t0 = mem64[a5 + 16]             // caller p.code
+            mem64[stack + frame.code_base] = t0
+            t1 = mem64[a5 + 24]             // caller p.consts
+            mem64[stack + frame.consts] = t1
+            a1 = mem32[s_fr + 16]           // caller fr.pc
+            a1 <<= 2
+            s_pc := t0
+            s_pc += a1
+            goto .dispatch
+
+        // ---- Slow Path Bridge to Hydro vm.vm_step_slow ----
+        .slow:
+            // Sync fr.pc and vm.fuel, call vm.vm_step_slow(s_vm, a0=instr)
+            t1 = mem64[stack + frame.code_base]
+            a2 := s_pc
+            a2 -= t1
+            a2 >>= 2
+            mem32[s_fr + 16] = a2
+            mem64[s_vm + 120] = s_fuel
+
+            a1 := a0                        // arg1 = instr
+            a0 := s_vm                      // arg0 = vm
+            invoke vm.vm_step_slow
+            s_fuel = mem64[s_vm + 120]
+            if r0 ~= 0 then
+                goto .done
+            end
+            goto .reload_frame
+
+        .fuel_zero:
+            t0 = 0
+            mem64[s_vm + 120] = t0
+            a0 := s_vm
+            invoke vm.vm_fuel_err
+            // r0 = -1
+
+        .done:
+        end
+        ret
+    end
+
+// kahlua_vm_eval(a0=vm, a1=src, a2=len, a3=fuel, a4=out_buf, a5=out_cap) -> (r0=out_len, r1=err)
+align 16
+kahlua_vm_eval:
+    do
+        let s_vm @ abi.s0
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        frame save abi.lr, abi.s0, align 16
+            s_vm := a0
+            invoke vm.vm_eval_setup
+            if r0 ~= 0 then
+                r1 := r0
+                r0 = mem64[s_vm + 112]      // vm.out_len
+            else
+                a0 := s_vm
+                a1 = 0
+                invoke vm_run_fast
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_eval_finish
+            end
+        end
+        ret
+    end
+
+end

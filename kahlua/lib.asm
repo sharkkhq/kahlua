@@ -6,6 +6,7 @@ import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
 import "kahlua/comp.asm" as comp
 import "kahlua/vm.asm" as vm
+import "kahlua/vm_loop.asm" as vm_loop
 
 KAHLUA_VM_SIZE    = 256
 KAHLUA_ERR_OK     = 0
@@ -16,7 +17,7 @@ KAHLUA_ERR_OOM    = 4
 
 // Zero-byte public API aliases
 alias kahlua_init              = vm.kahlua_vm_init
-alias kahlua_eval              = vm.kahlua_vm_eval
+alias kahlua_eval              = vm_loop.kahlua_vm_eval
 alias kahlua_register_native   = vm.kahlua_vm_register_native
 alias kahlua_set_host_dispatch = vm.kahlua_vm_set_host_dispatch
 alias kahlua_set_jit_hooks     = vm.kahlua_vm_set_jit_hooks
@@ -28,6 +29,7 @@ region rodata
 end
 
 region text
+    emit vm_loop.text
     emit vm.text
     emit comp.text
     emit std.text

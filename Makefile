@@ -32,11 +32,11 @@ kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm
 # Portable dual-arch Linux ELF64 CLI runners (sysv_x64 + aapcs64)
 cli: $(BUILD_DIR)/kahlua_cli_x64 $(BUILD_DIR)/kahlua_cli_arm64
 
-$(BUILD_DIR)/kahlua_cli_x64: tests/cli.asm kahlua/lib.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
+$(BUILD_DIR)/kahlua_cli_x64: tests/cli.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target sysv_x64 -o $@ tests/cli.asm
 	@chmod +x $@
 
-$(BUILD_DIR)/kahlua_cli_arm64: tests/cli.asm kahlua/lib.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
+$(BUILD_DIR)/kahlua_cli_arm64: tests/cli.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target aapcs64 -o $@ tests/cli.asm
 	@chmod +x $@
 
@@ -61,7 +61,7 @@ bench: | $(BUILD_DIR)
 	./$(BUILD_DIR)/kahlua_bench_comp
 
 # Standalone cross-runtime benchmarks (Kahlua vs PUC Lua vs LuaJIT vs Luau)
-$(BUILD_DIR)/kahlua_bench_cli: bench/cli_bench.asm kahlua/lib.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
+$(BUILD_DIR)/kahlua_bench_cli: bench/cli_bench.asm kahlua/lib.asm kahlua/vm_loop.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target sysv_x64 -o $@ bench/cli_bench.asm
 	@chmod +x $@
 
