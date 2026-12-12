@@ -143,8 +143,9 @@ export struct KClosure
     proto:     *KProto
     upvals:    *u64
     gray_next: *GCHdr
+    inline_uv: u64
 end
-const assert(sizeof(KClosure) == 40)
+const assert(sizeof(KClosure) == 48)
 
 export struct CallFrame
     closure:    *KClosure
@@ -193,7 +194,7 @@ export struct VmState
     jit_alloc_fn:     u64
     jit_seal_fn:      u64
     jit_free_fn:      u64
-    pad6:             u64
+    small_bins:       *u64
     pad7:             u64
     pad8:             u64
 end
@@ -339,22 +340,7 @@ end
 
 // ---- Coalescing Free-List Heap Allocator & Mark-Sweep GC ----
 
-export function heap_free_raw(vm: *VmState, ptr: *u8)
-    if (ptr as u64) == 0 then
-        return
-    end
-    local blk: *BlockHdr = ((ptr as u64) - 16) as *BlockHdr
-    if blk.flags == BLK_FREE then
-        return
-    end
-    blk.flags = BLK_FREE
-    local bsz: u64 = blk.size as u64
-    if vm.gc_used >= bsz then
-        vm.gc_used -= bsz
-    else
-        vm.gc_used = 0
-    end
-
+function heap_insert_free(vm: *VmState, blk: *BlockHdr)
     // Insert into address-sorted free_list and coalesce with prev/next
     local prev: *BlockHdr = nil
     local cur: *BlockHdr = vm.free_list
@@ -392,7 +378,62 @@ export function heap_free_raw(vm: *VmState, ptr: *u8)
     end
 end
 
+function heap_flush_bins(vm: *VmState)
+    if (vm.small_bins as u64) == 0 then
+        return
+    end
+    for bi in 2 ..< 18 do
+        local blk: *BlockHdr = vm.small_bins[bi] as *BlockHdr
+        if (blk as u64) ~= 0 then
+            vm.small_bins[bi] = 0
+            while (blk as u64) ~= 0 do
+                local nxt: *BlockHdr = blk.next_free
+                heap_insert_free(vm, blk)
+                blk = nxt
+            end
+        end
+    end
+end
+
+export function heap_free_raw(vm: *VmState, ptr: *u8)
+    if (ptr as u64) == 0 then
+        return
+    end
+    local blk: *BlockHdr = ((ptr as u64) - 16) as *BlockHdr
+    if blk.flags == BLK_FREE then
+        return
+    end
+    blk.flags = BLK_FREE
+    local bsz: u64 = blk.size as u64
+    if vm.gc_used >= bsz then
+        vm.gc_used -= bsz
+    else
+        vm.gc_used = 0
+    end
+
+    local bin: u64 = bsz >> 4
+    if (vm.small_bins as u64) ~= 0 and bin >= 2 and bin <= 17 then
+        blk.next_free = vm.small_bins[bin] as *BlockHdr
+        vm.small_bins[bin] = blk as u64
+        return
+    end
+
+    heap_insert_free(vm, blk)
+end
+
 function heap_try_alloc(vm: *VmState, need: u64): *u8
+    local bin: u64 = need >> 4
+    if (vm.small_bins as u64) ~= 0 and bin >= 2 and bin <= 17 then
+        local head: u64 = vm.small_bins[bin]
+        if head ~= 0 then
+            local cur: *BlockHdr = head as *BlockHdr
+            vm.small_bins[bin] = cur.next_free as u64
+            cur.flags = BLK_USED
+            cur.next_free = nil
+            vm.gc_used += cur.size as u64
+            return ((cur as u64) + 16) as *u8
+        end
+    end
     local prev: *BlockHdr = nil
     local cur: *BlockHdr = vm.free_list
     while (cur as u64) ~= 0 do
@@ -675,7 +716,9 @@ export function gc_collect(vm: *VmState)
                 heap_free_raw(vm, t.entries as *u8)
             elseif k == GC_CLOSURE then
                 local cl: *KClosure = cur as *KClosure
-                heap_free_raw(vm, cl.upvals as *u8)
+                if (cl.upvals as u64) ~= 0 and (cl.upvals as u64) ~= ((cl as u64) + 40) then
+                    heap_free_raw(vm, cl.upvals as *u8)
+                end
             elseif k == GC_PROTO then
                 local p: *KProto = cur as *KProto
                 if (p.jit_code as u64) ~= 0 and p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
@@ -692,9 +735,15 @@ export function gc_collect(vm: *VmState)
     end
 
     // 3. Update threshold
+    local max_th: u64 = (vm.heap_size * 3) >> 2
+    local min_th: u64 = vm.heap_size >> 2
+    if min_th > 262144 then
+        min_th = 262144
+    end
+    if min_th < 16384 then
+        min_th = 16384
+    end
     local next_th: u64 = vm.gc_used * 2
-    local min_th: u64 = 16384
-    local max_th: u64 = (vm.heap_size >> 1) + (vm.heap_size >> 2)
     if next_th < min_th then
         next_th = min_th
     end
@@ -723,8 +772,18 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if (p as u64) ~= 0 then
         return p
     end
+    heap_flush_bins(vm)
+    p = heap_try_alloc(vm, need)
+    if (p as u64) ~= 0 then
+        return p
+    end
     if vm.gc_paused == 0 and not did_gc then
         gc_collect(vm)
+        p = heap_try_alloc(vm, need)
+        if (p as u64) ~= 0 then
+            return p
+        end
+        heap_flush_bins(vm)
         p = heap_try_alloc(vm, need)
         if (p as u64) ~= 0 then
             return p
@@ -839,6 +898,16 @@ export function kstr_eq(a: *KStr, b: *KStr): bool
         return false
     end
     if a.len == 0 then
+        return true
+    end
+    if a.len <= 8 then
+        local i: u32 = 0
+        while i < a.len do
+            if a.ptr[i as u64] ~= b.ptr[i as u64] then
+                return false
+            end
+            i += 1
+        end
         return true
     end
     return rt.rt_memcmp(a.ptr, b.ptr, a.len as u64) == 0
@@ -1077,7 +1146,10 @@ export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
         t.arr_cap = nseq
     end
     if nrec > 0 then
-        local hc: u32 = next_pow2(nrec + (nrec >> 1) + 1)
+        local hc: u32 = 4
+        if nrec > 3 then
+            hc = next_pow2(nrec + (nrec >> 2) + 1)
+        end
         local hbytes: u64 = (hc as u64) * 32
         local hp: *u8 = heap_alloc_raw(vm, hbytes)
         if (hp as u64) == 0 then
@@ -1270,7 +1342,7 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
         end
     end
 
-    // Hash part: ensure capacity (root key & val across potential GC during rehash!)
+    // Hash part: ensure initial table exists when inserting
     if t.hash_cap == 0 then
         if val.tag == KVAL_NIL then
             return 0
@@ -1281,21 +1353,11 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
         if rc ~= 0 then
             return rc
         end
-    elseif val.tag ~= KVAL_NIL and ((t.hash_used + 1) * 10) >= (t.hash_cap * 7) then
-        local nc: u32 = t.hash_cap * 2
-        if (t.hash_live * 4) < t.hash_cap then
-            nc = t.hash_cap
-        end
-        local nr: u32 = gc_push_val_root(vm, &norm_k) + gc_push_val_root(vm, val)
-        local rc: i32 = ktable_rehash(vm, t, nc)
-        gc_pop_roots(vm, nr)
-        if rc ~= 0 then
-            return rc
-        end
     end
 
     local mask: u32 = t.hash_cap - 1
-    local idx: u32 = kval_hash(&norm_k) & mask
+    local h: u32 = kval_hash(&norm_k)
+    local idx: u32 = h & mask
     local first_tomb: i64 = -1
 
     for step in 0 ..< (t.hash_cap as u64) do
@@ -1311,13 +1373,17 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                 kval_copy((te as u64) as *KVal, &norm_k)
                 kval_copy(((te as u64) + 16) as *KVal, val)
                 t.hash_live += 1
-            else
+                return 0
+            end
+            local max_load: u32 = t.hash_cap - (t.hash_cap >> 2)
+            if (t.hash_used + 1) <= max_load then
                 kval_copy(ek, &norm_k)
                 kval_copy(ev, val)
                 t.hash_used += 1
                 t.hash_live += 1
+                return 0
             end
-            return 0
+            break
         elseif ek.tag == KVAL_TOMB then
             if first_tomb < 0 then
                 first_tomb = idx as i64
@@ -1349,16 +1415,109 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
     if val.tag == KVAL_NIL then
         return 0
     end
+
+    // Fresh insert exceeded 75% load: rehash (root key & val across potential GC) and insert
+    local nc: u32 = t.hash_cap * 2
+    if (t.hash_live * 4) < t.hash_cap then
+        nc = t.hash_cap
+    end
+    local nr: u32 = gc_push_val_root(vm, &norm_k) + gc_push_val_root(vm, val)
+    local rc: i32 = ktable_rehash(vm, t, nc)
+    gc_pop_roots(vm, nr)
+    if rc ~= 0 then
+        return rc
+    end
+
+    mask = t.hash_cap - 1
+    idx = h & mask
+    for step in 0 ..< (t.hash_cap as u64) do
+        local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
+        local ek: *KVal = (ent as u64) as *KVal
+        if ek.tag == KVAL_NIL then
+            local ev: *KVal = ((ent as u64) + 16) as *KVal
+            kval_copy(ek, &norm_k)
+            kval_copy(ev, val)
+            t.hash_used += 1
+            t.hash_live += 1
+            return 0
+        end
+        idx = (idx + 1) & mask
+    end
     return -2
 end
 
 export function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)
-    local k: KVal
-    kval_set_str(&k, s)
-    ktable_get(t, &k, out)
+    if t.hash_cap == 0 or (t.entries as u64) == 0 then
+        kval_set_nil(out)
+        return
+    end
+    local mask: u32 = t.hash_cap - 1
+    local idx: u32 = s.hash & mask
+    for step in 0 ..< (t.hash_cap as u64) do
+        local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
+        local ek: *KVal = (ent as u64) as *KVal
+        if ek.tag == KVAL_NIL then
+            kval_set_nil(out)
+            return
+        end
+        if ek.tag == KVAL_STR then
+            if ek.data == (s as u64) or kstr_eq(ek.data as *KStr, s) then
+                local ev: *KVal = ((ent as u64) + 16) as *KVal
+                kval_copy(out, ev)
+                return
+            end
+        end
+        idx = (idx + 1) & mask
+    end
+    kval_set_nil(out)
 end
 
 export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): i32
+    if val.tag ~= KVAL_NIL and t.hash_cap > 0 and (t.entries as u64) ~= 0 then
+        local mask: u32 = t.hash_cap - 1
+        local idx: u32 = s.hash & mask
+        local first_tomb: i64 = -1
+        for step in 0 ..< (t.hash_cap as u64) do
+            local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
+            local ek: *KVal = (ent as u64) as *KVal
+            local ev: *KVal = ((ent as u64) + 16) as *KVal
+            if ek.tag == KVAL_NIL then
+                if first_tomb >= 0 then
+                    local te: *KTableEntry = ((t.entries as u64) + (first_tomb as u64) * 32) as *KTableEntry
+                    kval_set_str((te as u64) as *KVal, s)
+                    kval_copy(((te as u64) + 16) as *KVal, val)
+                    t.hash_live += 1
+                    return 0
+                end
+                local max_load: u32 = t.hash_cap - (t.hash_cap >> 2)
+                if (t.hash_used + 1) <= max_load then
+                    kval_set_str(ek, s)
+                    kval_copy(ev, val)
+                    t.hash_used += 1
+                    t.hash_live += 1
+                    return 0
+                end
+                break
+            elseif ek.tag == KVAL_TOMB then
+                if first_tomb < 0 then
+                    first_tomb = idx as i64
+                end
+            else
+                if ek.tag == KVAL_STR and (ek.data == (s as u64) or kstr_eq(ek.data as *KStr, s)) then
+                    if ev.tag == KVAL_NIL then
+                        t.hash_live += 1
+                    end
+                    kval_copy(ev, val)
+                    return 0
+                elseif ev.tag == KVAL_NIL then
+                    if first_tomb < 0 then
+                        first_tomb = idx as i64
+                    end
+                end
+            end
+            idx = (idx + 1) & mask
+        end
+    end
     local k: KVal
     kval_set_str(&k, s)
     return ktable_set(vm, t, &k, val)
@@ -1918,7 +2077,10 @@ export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     end
     local cl: *KClosure = h as *KClosure
     cl.proto = proto
-    if proto.upval_len > 0 then
+    if proto.upval_len == 1 then
+        cl.inline_uv = 0
+        cl.upvals = ((cl as u64) + 40) as *u64
+    elseif proto.upval_len > 1 then
         gc_push_root(vm, h)
         local ubytes: u64 = (proto.upval_len as u64) * 8
         local up: *u8 = heap_alloc_raw(vm, ubytes)
@@ -1958,13 +2120,26 @@ export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
     vm.heap_base = base_addr as *u8
     vm.heap_size = avail
 
+    if avail >= 4096 then
+        vm.small_bins = base_addr as *u64
+        for bi in 0 ..< 18 do
+            vm.small_bins[bi] = 0
+        end
+        base_addr += 144
+        avail -= 144
+    end
+
     local init_blk: *BlockHdr = base_addr as *BlockHdr
     init_blk.size = avail as u32
     init_blk.flags = BLK_FREE
     init_blk.next_free = nil
     vm.free_list = init_blk
     vm.gc_used = 0
-    vm.gc_threshold = avail >> 1
+    local init_th: u64 = avail >> 1
+    if init_th > 262144 then
+        init_th = 262144
+    end
+    vm.gc_threshold = init_th
     vm.gc_paused = 1
 
     // Allocate stack, frames, gc_roots from heap

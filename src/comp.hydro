@@ -187,6 +187,7 @@ const LHS_LOCAL:  u32 = 1
 const LHS_UPVAL:  u32 = 2
 const LHS_GLOBAL: u32 = 3
 const LHS_INDEX:  u32 = 4
+const LHS_FIELD:  u32 = 5
 
 // ---- Structs ----
 
@@ -615,6 +616,26 @@ function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
 end
 
 function add_str_const(c: *Compiler, fs: *FuncState, ptr: *const u8, len: u64): u32
+    // Reuse an existing KStr from any open enclosing proto so inner closures and
+    // outer chunks share the exact same *KStr pointer for pointer-equality hits.
+    local fi: i32 = 0
+    while fi < c.num_funcs do
+        local ep: *core.KProto = get_fs(c, fi).proto
+        if (ep as u64) ~= 0 and (ep.consts as u64) ~= 0 then
+            for i in 0 ..< (ep.const_len as u64) do
+                local kv: *core.KVal = ((ep.consts as u64) + i * 16) as *core.KVal
+                if kv.tag == KVAL_STR then
+                    local ks: *core.KStr = kv.data as *core.KStr
+                    if (ks.len as u64) == len and (len == 0 or rt.rt_memcmp(ks.ptr, ptr, len) == 0) then
+                        local v: core.KVal
+                        core.kval_set_str(&v, ks)
+                        return add_const(c, fs, &v)
+                    end
+                end
+            end
+        end
+        fi += 1
+    end
     local s: *core.KStr = core.kstr_new(c.vm, ptr, len)
     if (s as u64) == 0 then
         comp_err(c, RT_STR_ERR_SYNTAX)
@@ -1760,12 +1781,10 @@ function parse_table_ctor_to(c: *Compiler, dst: u32)
         local iter_free: u32 = cur_fs(c).free_reg
         if c.cur.kind == TOK_LBRACK then
             advance(c)
-            local kr: u32 = alloc_reg(c)
-            parse_expr_to(c, kr)
+            local kr, _ = parse_subexpr_reg(c, 1)
             expect(c, TOK_RBRACK)
             expect(c, TOK_EQ)
-            local vr: u32 = alloc_reg(c)
-            parse_expr_to(c, vr)
+            local vr, _ = parse_subexpr_reg(c, 1)
             emit_abc(c, OP_SET_TABLE, tbl_reg, kr, vr)
             cur_fs(c).free_reg = iter_free
             rec_cnt += 1
@@ -1774,14 +1793,12 @@ function parse_table_ctor_to(c: *Compiler, dst: u32)
             advance(c)
             advance(c)
             if ci < 256 then
-                local vr: u32 = alloc_reg(c)
-                parse_expr_to(c, vr)
+                local vr, _ = parse_subexpr_reg(c, 1)
                 emit_abc(c, OP_SET_FIELD, tbl_reg, ci, vr)
             else
                 local kr: u32 = alloc_reg(c)
                 emit_abx(c, OP_LOAD_K, kr, ci)
-                local vr: u32 = alloc_reg(c)
-                parse_expr_to(c, vr)
+                local vr, _ = parse_subexpr_reg(c, 1)
                 emit_abc(c, OP_SET_TABLE, tbl_reg, kr, vr)
             end
             cur_fs(c).free_reg = iter_free
@@ -2964,8 +2981,10 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
 
     local last_was_call: bool = false
     local last_was_index: bool = false
+    local last_was_field: bool = false
     local tbl_r: u32 = 0
     local key_r: u32 = 0
+    local field_ci: u32 = 0
 
     while c.has_err == 0 do
         local k: u32 = c.cur.kind
@@ -2980,9 +2999,16 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
             advance(c)
             if c.cur.kind == TOK_EQ or c.cur.kind == TOK_COMMA then
                 tbl_r = cur_reg
-                key_r = alloc_reg(c)
-                emit_abx(c, OP_LOAD_K, key_r, ci)
-                last_was_index = true
+                if ci < 256 then
+                    field_ci = ci
+                    last_was_field = true
+                    last_was_index = false
+                else
+                    key_r = alloc_reg(c)
+                    emit_abx(c, OP_LOAD_K, key_r, ci)
+                    last_was_index = true
+                    last_was_field = false
+                end
                 last_was_call = false
                 break
             else
@@ -2995,6 +3021,7 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
                     cur_fs(c).free_reg = cur_reg + 1
                 end
                 last_was_index = false
+                last_was_field = false
                 last_was_call = false
             end
         elseif k == TOK_LBRACK then
@@ -3051,6 +3078,14 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
             patch_c(c, c.last_multret_pc as u32, 1) // C=1 -> want 0 results!
         end
         return true
+    end
+
+    if last_was_field then
+        out.kind = LHS_FIELD as u16
+        out.ty = TY_ANY
+        out.tbl_slot = tbl_r
+        out.idx = field_ci
+        return false
     end
 
     if last_was_index then
@@ -3140,6 +3175,8 @@ function parse_expr_or_assign_stmt(c: *Compiler)
             emit_abx(c, OP_SET_UPVAL, vr, t.idx)
         elseif (t.kind as u32) == LHS_GLOBAL then
             emit_abx(c, OP_SET_GLOBAL, vr, t.idx)
+        elseif (t.kind as u32) == LHS_FIELD then
+            emit_abc(c, OP_SET_FIELD, t.tbl_slot, t.idx, vr)
         else
             emit_abc(c, OP_SET_TABLE, t.tbl_slot, t.key_slot, vr)
         end
