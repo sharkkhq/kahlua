@@ -27,23 +27,41 @@ const NATIVE_SELECT:       u32 = 9
 const NATIVE_PCALL:        u32 = 10
 const NATIVE_ERROR:        u32 = 11
 const NATIVE_ASSERT:       u32 = 12
+const NATIVE_RAWGET:       u32 = 13
+const NATIVE_RAWSET:       u32 = 14
+const NATIVE_RAWEQUAL:     u32 = 15
+const NATIVE_RAWLEN:       u32 = 16
 
 const NATIVE_TABLE_CREATE: u32 = 20
 const NATIVE_TABLE_INSERT: u32 = 21
 const NATIVE_TABLE_REMOVE: u32 = 22
 const NATIVE_TABLE_CONCAT: u32 = 23
+const NATIVE_TABLE_PACK:   u32 = 24
+const NATIVE_TABLE_UNPACK: u32 = 25
+const NATIVE_TABLE_MOVE:   u32 = 26
+const NATIVE_TABLE_SORT:   u32 = 27
 
-const NATIVE_STRING_LEN:   u32 = 30
-const NATIVE_STRING_SUB:   u32 = 31
-const NATIVE_STRING_FIND:  u32 = 32
-const NATIVE_STRING_LOWER: u32 = 33
-const NATIVE_STRING_UPPER: u32 = 34
+const NATIVE_STRING_LEN:     u32 = 30
+const NATIVE_STRING_SUB:     u32 = 31
+const NATIVE_STRING_FIND:    u32 = 32
+const NATIVE_STRING_LOWER:   u32 = 33
+const NATIVE_STRING_UPPER:   u32 = 34
+const NATIVE_STRING_BYTE:    u32 = 35
+const NATIVE_STRING_CHAR:    u32 = 36
+const NATIVE_STRING_REP:     u32 = 37
+const NATIVE_STRING_REVERSE: u32 = 38
+const NATIVE_STRING_FORMAT:  u32 = 39
 
-const NATIVE_MATH_ABS:     u32 = 40
-const NATIVE_MATH_MIN:     u32 = 41
-const NATIVE_MATH_MAX:     u32 = 42
-const NATIVE_MATH_FLOOR:   u32 = 43
-const NATIVE_MATH_CEIL:    u32 = 44
+const NATIVE_MATH_ABS:       u32 = 40
+const NATIVE_MATH_MIN:       u32 = 41
+const NATIVE_MATH_MAX:       u32 = 42
+const NATIVE_MATH_FLOOR:     u32 = 43
+const NATIVE_MATH_CEIL:      u32 = 44
+const NATIVE_MATH_TYPE:      u32 = 45
+const NATIVE_MATH_TOINTEGER: u32 = 46
+const NATIVE_MATH_ULT:       u32 = 47
+const NATIVE_MATH_SQRT:      u32 = 48
+const NATIVE_MATH_FMOD:      u32 = 49
 
 // ---- RT String IDs ----
 const RT_STR_NIL:        u32 = 0
@@ -79,13 +97,40 @@ const RT_STR_MIN:        u32 = 31
 const RT_STR_MAX:        u32 = 32
 const RT_STR_FLOOR:      u32 = 33
 const RT_STR_CEIL:       u32 = 34
+const RT_STR_N:          u32 = 35
 const RT_STR_ENV:        u32 = 36
 const ERR_FUEL:          u32 = 3
 const ERR_OOM:           u32 = 4
+const RT_STR_ERR_STACK:  u32 = 51
 const RT_STR_ERR_ASSERT: u32 = 52
 const RT_STR_ERR_BADARG: u32 = 53
+const RT_STR_PACK:       u32 = 64
+const RT_STR_UNPACK:     u32 = 65
+const RT_STR_MOVE:       u32 = 66
+const RT_STR_SORT:       u32 = 67
+const RT_STR_BYTE:       u32 = 68
+const RT_STR_CHAR:       u32 = 69
+const RT_STR_REP:        u32 = 70
+const RT_STR_REVERSE:    u32 = 71
+const RT_STR_FORMAT:     u32 = 72
+const RT_STR_HUGE:       u32 = 73
+const RT_STR_PI:         u32 = 74
+const RT_STR_MAXINT:     u32 = 75
+const RT_STR_MININT:     u32 = 76
+const RT_STR_TOINTEGER:  u32 = 77
+const RT_STR_ULT:        u32 = 78
+const RT_STR_SQRT:       u32 = 79
+const RT_STR_FMOD:       u32 = 80
+const RT_STR_INTEGER:    u32 = 81
+const RT_STR_FLOAT:      u32 = 82
+const RT_STR_RAWGET:     u32 = 83
+const RT_STR_RAWSET:     u32 = 84
+const RT_STR_RAWEQUAL:   u32 = 85
+const RT_STR_RAWLEN:     u32 = 86
 
 const F64_SIGN_MASK: u64 = 0x8000000000000000
+const F64_POS_INF:   u64 = 0x7FF0000000000000
+const F64_PI:        u64 = 0x400921FB54442D18
 
 
 region text
@@ -141,15 +186,23 @@ export function kahlua_open_stdlib(vm: *core.VmState)
     reg_fn(vm, env, RT_STR_PCALL,    NATIVE_PCALL)
     reg_fn(vm, env, RT_STR_ERROR,    NATIVE_ERROR)
     reg_fn(vm, env, RT_STR_ASSERT,   NATIVE_ASSERT)
+    reg_fn(vm, env, RT_STR_RAWGET,   NATIVE_RAWGET)
+    reg_fn(vm, env, RT_STR_RAWSET,   NATIVE_RAWSET)
+    reg_fn(vm, env, RT_STR_RAWEQUAL, NATIVE_RAWEQUAL)
+    reg_fn(vm, env, RT_STR_RAWLEN,   NATIVE_RAWLEN)
 
     // table library
-    local t_tbl: *core.KTable = core.ktable_new(vm, 0, 8)
+    local t_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
     if (t_tbl as u64) ~= 0 then
         core.gc_push_root(vm, (t_tbl) as *core.GCHdr)
         reg_fn(vm, t_tbl, RT_STR_CREATE, NATIVE_TABLE_CREATE)
         reg_fn(vm, t_tbl, RT_STR_INSERT, NATIVE_TABLE_INSERT)
         reg_fn(vm, t_tbl, RT_STR_REMOVE, NATIVE_TABLE_REMOVE)
         reg_fn(vm, t_tbl, RT_STR_CONCAT, NATIVE_TABLE_CONCAT)
+        reg_fn(vm, t_tbl, RT_STR_PACK,   NATIVE_TABLE_PACK)
+        reg_fn(vm, t_tbl, RT_STR_UNPACK, NATIVE_TABLE_UNPACK)
+        reg_fn(vm, t_tbl, RT_STR_MOVE,   NATIVE_TABLE_MOVE)
+        reg_fn(vm, t_tbl, RT_STR_SORT,   NATIVE_TABLE_SORT)
         local tk: *core.KStr = core.kstr_new_rt(vm, RT_STR_TABLE)
         local tv: core.KVal
         core.kval_set_table(&tv, t_tbl)
@@ -158,14 +211,19 @@ export function kahlua_open_stdlib(vm: *core.VmState)
     end
 
     // string library
-    local s_tbl: *core.KTable = core.ktable_new(vm, 0, 8)
+    local s_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
     if (s_tbl as u64) ~= 0 then
         core.gc_push_root(vm, (s_tbl) as *core.GCHdr)
-        reg_fn(vm, s_tbl, RT_STR_LEN,   NATIVE_STRING_LEN)
-        reg_fn(vm, s_tbl, RT_STR_SUB,   NATIVE_STRING_SUB)
-        reg_fn(vm, s_tbl, RT_STR_FIND,  NATIVE_STRING_FIND)
-        reg_fn(vm, s_tbl, RT_STR_LOWER, NATIVE_STRING_LOWER)
-        reg_fn(vm, s_tbl, RT_STR_UPPER, NATIVE_STRING_UPPER)
+        reg_fn(vm, s_tbl, RT_STR_LEN,     NATIVE_STRING_LEN)
+        reg_fn(vm, s_tbl, RT_STR_SUB,     NATIVE_STRING_SUB)
+        reg_fn(vm, s_tbl, RT_STR_FIND,    NATIVE_STRING_FIND)
+        reg_fn(vm, s_tbl, RT_STR_LOWER,   NATIVE_STRING_LOWER)
+        reg_fn(vm, s_tbl, RT_STR_UPPER,   NATIVE_STRING_UPPER)
+        reg_fn(vm, s_tbl, RT_STR_BYTE,    NATIVE_STRING_BYTE)
+        reg_fn(vm, s_tbl, RT_STR_CHAR,    NATIVE_STRING_CHAR)
+        reg_fn(vm, s_tbl, RT_STR_REP,     NATIVE_STRING_REP)
+        reg_fn(vm, s_tbl, RT_STR_REVERSE, NATIVE_STRING_REVERSE)
+        reg_fn(vm, s_tbl, RT_STR_FORMAT,  NATIVE_STRING_FORMAT)
         local sk: *core.KStr = core.kstr_new_rt(vm, RT_STR_STRING)
         local sv: core.KVal
         core.kval_set_table(&sv, s_tbl)
@@ -174,14 +232,41 @@ export function kahlua_open_stdlib(vm: *core.VmState)
     end
 
     // math library
-    local m_tbl: *core.KTable = core.ktable_new(vm, 0, 8)
+    local m_tbl: *core.KTable = core.ktable_new(vm, 0, 16)
     if (m_tbl as u64) ~= 0 then
         core.gc_push_root(vm, (m_tbl) as *core.GCHdr)
-        reg_fn(vm, m_tbl, RT_STR_ABS,   NATIVE_MATH_ABS)
-        reg_fn(vm, m_tbl, RT_STR_MIN,   NATIVE_MATH_MIN)
-        reg_fn(vm, m_tbl, RT_STR_MAX,   NATIVE_MATH_MAX)
-        reg_fn(vm, m_tbl, RT_STR_FLOOR, NATIVE_MATH_FLOOR)
-        reg_fn(vm, m_tbl, RT_STR_CEIL,  NATIVE_MATH_CEIL)
+        reg_fn(vm, m_tbl, RT_STR_ABS,       NATIVE_MATH_ABS)
+        reg_fn(vm, m_tbl, RT_STR_MIN,       NATIVE_MATH_MIN)
+        reg_fn(vm, m_tbl, RT_STR_MAX,       NATIVE_MATH_MAX)
+        reg_fn(vm, m_tbl, RT_STR_FLOOR,     NATIVE_MATH_FLOOR)
+        reg_fn(vm, m_tbl, RT_STR_CEIL,      NATIVE_MATH_CEIL)
+        reg_fn(vm, m_tbl, RT_STR_TYPE,      NATIVE_MATH_TYPE)
+        reg_fn(vm, m_tbl, RT_STR_TOINTEGER, NATIVE_MATH_TOINTEGER)
+        reg_fn(vm, m_tbl, RT_STR_ULT,       NATIVE_MATH_ULT)
+        reg_fn(vm, m_tbl, RT_STR_SQRT,      NATIVE_MATH_SQRT)
+        reg_fn(vm, m_tbl, RT_STR_FMOD,      NATIVE_MATH_FMOD)
+        // math constants: huge, pi, maxinteger, mininteger
+        local cv: core.KVal
+        local ck: *core.KStr = core.kstr_new_rt(vm, RT_STR_HUGE)
+        if (ck as u64) ~= 0 then
+            core.kval_set_float(&cv, F64_POS_INF)
+            core.ktable_set_str(vm, m_tbl, ck, &cv)
+        end
+        ck = core.kstr_new_rt(vm, RT_STR_PI)
+        if (ck as u64) ~= 0 then
+            core.kval_set_float(&cv, F64_PI)
+            core.ktable_set_str(vm, m_tbl, ck, &cv)
+        end
+        ck = core.kstr_new_rt(vm, RT_STR_MAXINT)
+        if (ck as u64) ~= 0 then
+            core.kval_set_int(&cv, 0x7FFFFFFFFFFFFFFF as i64)
+            core.ktable_set_str(vm, m_tbl, ck, &cv)
+        end
+        ck = core.kstr_new_rt(vm, RT_STR_MININT)
+        if (ck as u64) ~= 0 then
+            core.kval_set_int(&cv, 0x8000000000000000 as i64)
+            core.ktable_set_str(vm, m_tbl, ck, &cv)
+        end
         local mk: *core.KStr = core.kstr_new_rt(vm, RT_STR_MATH)
         local mv: core.KVal
         core.kval_set_table(&mv, m_tbl)
@@ -838,6 +923,639 @@ function nat_math_floor_ceil(vm: *core.VmState, base: u32, nargs: u32, is_ceil: 
     return set_err_rt(vm, RT_STR_ERR_BADARG)
 end
 
+// ---- Lua 5.5 Additional Stdlib Natives ----
+
+function nat_rawget(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local res: core.KVal
+    core.ktable_get(a0.data as *core.KTable, slot_ptr(vm, base + 1), &res)
+    core.kval_copy(a0, &res)
+    return 1
+end
+
+function nat_rawset(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 3 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local rc: i32 = core.ktable_set(vm, a0.data as *core.KTable, slot_ptr(vm, base + 1), slot_ptr(vm, base + 2))
+    if rc ~= 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    return 1
+end
+
+function nat_rawequal(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local eq: bool = core.kval_eq(slot_ptr(vm, base), slot_ptr(vm, base + 1))
+    if eq then
+        core.kval_set_bool(slot_ptr(vm, base), 1)
+    else
+        core.kval_set_bool(slot_ptr(vm, base), 0)
+    end
+    return 1
+end
+
+function nat_rawlen(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag == KVAL_STR then
+        local s: *core.KStr = a0.data as *core.KStr
+        core.kval_set_int(a0, s.len as i64)
+        return 1
+    elseif a0.tag == KVAL_TABLE then
+        core.kval_set_int(a0, core.ktable_len(a0.data as *core.KTable))
+        return 1
+    end
+    return set_err_rt(vm, RT_STR_ERR_BADARG)
+end
+
+function nat_table_pack(vm: *core.VmState, base: u32, nargs: u32): i64
+    local tbl: *core.KTable = core.ktable_new(vm, nargs, 1)
+    if (tbl as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    core.gc_push_root(vm, tbl as *core.GCHdr)
+    for i in 0 ..< (nargs as u64) do
+        core.ktable_set_int(vm, tbl, (i as i64) + 1, slot_ptr(vm, base + (i as u32)))
+    end
+    local nk: *core.KStr = core.kstr_new_rt(vm, RT_STR_N)
+    if (nk as u64) ~= 0 then
+        local nv: core.KVal
+        core.kval_set_int(&nv, nargs as i64)
+        core.ktable_set_str(vm, tbl, nk, &nv)
+    end
+    core.gc_pop_roots(vm, 1)
+    core.kval_set_table(slot_ptr(vm, base), tbl)
+    return 1
+end
+
+function nat_table_unpack(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local tbl: *core.KTable = a0.data as *core.KTable
+    local lo: i64 = 1
+    if nargs >= 2 and slot_ptr(vm, base + 1).tag ~= KVAL_NIL then
+        local v, ok = core.kval_to_i64(slot_ptr(vm, base + 1))
+        if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        lo = v
+    end
+    local hi: i64 = 0
+    if nargs >= 3 and slot_ptr(vm, base + 2).tag ~= KVAL_NIL then
+        local v, ok = core.kval_to_i64(slot_ptr(vm, base + 2))
+        if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        hi = v
+    else
+        hi = core.ktable_len(tbl)
+    end
+    if lo > hi then return 0 end
+    local cnt: u64 = ((hi - lo) as u64) + 1
+    if (base as u64) + cnt + 4 > (vm.stack_cap as u64) then
+        return set_err_rt(vm, RT_STR_ERR_STACK)
+    end
+    for i in 0 ..< cnt do
+        if vm.fuel == 0 then
+            vm.err_kind = ERR_FUEL
+            return -1
+        end
+        vm.fuel -= 1
+        core.ktable_get_int(tbl, lo + (i as i64), slot_ptr(vm, base + (i as u32)))
+    end
+    return cnt as i64
+end
+
+function nat_table_move(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 4 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local src_t: *core.KTable = a0.data as *core.KTable
+    local f, ok1 = core.kval_to_i64(slot_ptr(vm, base + 1))
+    local e, ok2 = core.kval_to_i64(slot_ptr(vm, base + 2))
+    local t, ok3 = core.kval_to_i64(slot_ptr(vm, base + 3))
+    if (not ok1) or (not ok2) or (not ok3) then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local dst_t: *core.KTable = src_t
+    if nargs >= 5 and slot_ptr(vm, base + 4).tag ~= KVAL_NIL then
+        local a4: *core.KVal = slot_ptr(vm, base + 4)
+        if a4.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        dst_t = a4.data as *core.KTable
+    end
+    if e >= f then
+        local n: i64 = e - f + 1
+        local tmp: core.KVal
+        if (src_t as u64) == (dst_t as u64) and t > f and t <= e then
+            local i: i64 = n - 1
+            while i >= 0 do
+                if vm.fuel == 0 then vm.err_kind = ERR_FUEL; return -1 end
+                vm.fuel -= 1
+                core.ktable_get_int(src_t, f + i, &tmp)
+                core.ktable_set_int(vm, dst_t, t + i, &tmp)
+                i -= 1
+            end
+        else
+            local i: i64 = 0
+            while i < n do
+                if vm.fuel == 0 then vm.err_kind = ERR_FUEL; return -1 end
+                vm.fuel -= 1
+                core.ktable_get_int(src_t, f + i, &tmp)
+                core.ktable_set_int(vm, dst_t, t + i, &tmp)
+                i += 1
+            end
+        end
+    end
+    core.kval_set_table(slot_ptr(vm, base), dst_t)
+    return 1
+end
+
+function sort_sift_down(vm: *core.VmState, tbl: *core.KTable, start: i64, end_i: i64): i32
+    // Max-heap sift-down (1-based indices)
+    local root: i64 = start
+    local rv: core.KVal
+    local cv: core.KVal
+    local sv: core.KVal
+    while root * 2 <= end_i do
+        if vm.fuel == 0 then
+            vm.err_kind = ERR_FUEL
+            return -1
+        end
+        vm.fuel -= 1
+        local child: i64 = root * 2
+        local swap_i: i64 = root
+        core.ktable_get_int(tbl, swap_i, &sv)
+        core.ktable_get_int(tbl, child, &cv)
+        local c1: i32 = core.kval_lt(&sv, &cv)
+        if c1 < 0 then return -2 end
+        if c1 == 1 then
+            swap_i = child
+            core.kval_copy(&sv, &cv)
+        end
+        if child + 1 <= end_i then
+            core.ktable_get_int(tbl, child + 1, &cv)
+            local c2: i32 = core.kval_lt(&sv, &cv)
+            if c2 < 0 then return -2 end
+            if c2 == 1 then
+                swap_i = child + 1
+                core.kval_copy(&sv, &cv)
+            end
+        end
+        if swap_i == root then
+            return 0
+        end
+        core.ktable_get_int(tbl, root, &rv)
+        core.ktable_set_int(vm, tbl, root, &sv)
+        core.ktable_set_int(vm, tbl, swap_i, &rv)
+        root = swap_i
+    end
+    return 0
+end
+
+function nat_table_sort(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_TABLE then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local tbl: *core.KTable = a0.data as *core.KTable
+    local n: i64 = core.ktable_len(tbl)
+    if n <= 1 then return 0 end
+    // Build max-heap
+    local start: i64 = n >> 1
+    while start >= 1 do
+        local rc: i32 = sort_sift_down(vm, tbl, start, n)
+        if rc == -1 then return -1 end
+        if rc == -2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        start -= 1
+    end
+    // Extract elements
+    local end_i: i64 = n
+    local v1: core.KVal
+    local v2: core.KVal
+    while end_i > 1 do
+        core.ktable_get_int(tbl, 1, &v1)
+        core.ktable_get_int(tbl, end_i, &v2)
+        core.ktable_set_int(vm, tbl, end_i, &v1)
+        core.ktable_set_int(vm, tbl, 1, &v2)
+        end_i -= 1
+        local rc: i32 = sort_sift_down(vm, tbl, 1, end_i)
+        if rc == -1 then return -1 end
+        if rc == -2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    end
+    return 0
+end
+
+function nat_string_byte(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local s: *core.KStr = a0.data as *core.KStr
+    local slen: i64 = s.len as i64
+    local lo: i64 = 1
+    if nargs >= 2 and slot_ptr(vm, base + 1).tag ~= KVAL_NIL then
+        local v, ok = core.kval_to_i64(slot_ptr(vm, base + 1))
+        if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        lo = v
+    end
+    local hi: i64 = lo
+    if nargs >= 3 and slot_ptr(vm, base + 2).tag ~= KVAL_NIL then
+        local v, ok = core.kval_to_i64(slot_ptr(vm, base + 2))
+        if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        hi = v
+    end
+    if lo < 0 then lo = slen + lo + 1 end
+    if hi < 0 then hi = slen + hi + 1 end
+    if lo < 1 then lo = 1 end
+    if hi > slen then hi = slen end
+    if lo > hi then return 0 end
+    local cnt: u64 = ((hi - lo) as u64) + 1
+    if (base as u64) + cnt + 4 > (vm.stack_cap as u64) then
+        return set_err_rt(vm, RT_STR_ERR_STACK)
+    end
+    for i in 0 ..< cnt do
+        local b: u8 = s.ptr[(lo - 1 + (i as i64)) as u64]
+        core.kval_set_int(slot_ptr(vm, base + (i as u32)), b as i64)
+    end
+    return cnt as i64
+end
+
+function nat_string_char(vm: *core.VmState, base: u32, nargs: u32): i64
+    local res: *core.KStr = core.kstr_new(vm, nil, nargs as u64)
+    if (res as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    local dst: *u8 = res.ptr as *u8
+    local h: u32 = 2166136261
+    for i in 0 ..< (nargs as u64) do
+        local v, ok = core.kval_to_i64(slot_ptr(vm, base + (i as u32)))
+        if (not ok) or v < 0 or v > 255 then
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+        end
+        local b: u8 = v as u8
+        dst[i] = b
+        h = h ^ (b as u32)
+        h = h * 16777619
+    end
+    res.hash = h
+    core.kval_set_str(slot_ptr(vm, base), res)
+    return 1
+end
+
+function nat_string_rep(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local s: *core.KStr = a0.data as *core.KStr
+    local n, ok = core.kval_to_i64(slot_ptr(vm, base + 1))
+    if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    if n <= 0 then
+        local empty: *core.KStr = core.kstr_new(vm, nil, 0)
+        if (empty as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+        core.kval_set_str(a0, empty)
+        return 1
+    end
+    local sep: *core.KStr = nil
+    local sep_len: u64 = 0
+    if nargs >= 3 and slot_ptr(vm, base + 2).tag ~= KVAL_NIL then
+        if slot_ptr(vm, base + 2).tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        sep = slot_ptr(vm, base + 2).data as *core.KStr
+        sep_len = sep.len as u64
+    end
+    local nu: u64 = n as u64
+    local slen: u64 = s.len as u64
+    if nu > 1048576 or (slen + sep_len) > 0 and nu > (vm.heap_size / (slen + sep_len) + 1) then
+        vm.err_kind = ERR_OOM
+        return -1
+    end
+    local total: u64 = nu * slen + (nu - 1) * sep_len
+    local res: *core.KStr = core.kstr_new(vm, nil, total)
+    if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    local dst: *u8 = res.ptr as *u8
+    local pos: u64 = 0
+    for i in 0 ..< nu do
+        if vm.fuel == 0 then vm.err_kind = ERR_FUEL; return -1 end
+        vm.fuel -= 1
+        if i > 0 and sep_len > 0 then
+            rt.rt_memcpy(((dst as u64) + pos) as *u8, sep.ptr, sep_len)
+            pos += sep_len
+        end
+        if slen > 0 then
+            rt.rt_memcpy(((dst as u64) + pos) as *u8, s.ptr, slen)
+            pos += slen
+        end
+    end
+    local h: u32 = 2166136261
+    for i in 0 ..< total do
+        h = h ^ (dst[i] as u32)
+        h = h * 16777619
+    end
+    res.hash = h
+    core.kval_set_str(a0, res)
+    return 1
+end
+
+function nat_string_reverse(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local s: *core.KStr = a0.data as *core.KStr
+    local n: u64 = s.len as u64
+    local res: *core.KStr = core.kstr_new(vm, nil, n)
+    if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    local dst: *u8 = res.ptr as *u8
+    local h: u32 = 2166136261
+    for i in 0 ..< n do
+        local b: u8 = s.ptr[n - 1 - i]
+        dst[i] = b
+        h = h ^ (b as u32)
+        h = h * 16777619
+    end
+    res.hash = h
+    core.kval_set_str(a0, res)
+    return 1
+end
+
+function fmt_hex_u64(v: u64, upper: bool, buf: *u8): u64
+    if v == 0 then
+        buf[0] = 48
+        return 1
+    end
+    local tmp: [20]u8
+    local n: u64 = 0
+    local x: u64 = v
+    while x > 0 do
+        local d: u64 = x & 15
+        if d < 10 then
+            tmp[n] = (48 + d) as u8
+        elseif upper then
+            tmp[n] = (65 + (d - 10)) as u8
+        else
+            tmp[n] = (97 + (d - 10)) as u8
+        end
+        n += 1
+        x = x >> 4
+    end
+    for i in 0 ..< n do
+        buf[i] = tmp[n - 1 - i]
+    end
+    return n
+end
+
+function fmt_u64_dec(v: u64, buf: *u8): u64
+    if v == 0 then
+        buf[0] = 48
+        return 1
+    end
+    local tmp: [24]u8
+    local n: u64 = 0
+    local x: u64 = v
+    while x > 0 do
+        local q: u64 = rt.rt_udiv_u64(x, 10)
+        local r: u64 = rt.rt_umod_u64(x, 10)
+        tmp[n] = (48 + r) as u8
+        n += 1
+        x = q
+    end
+    for i in 0 ..< n do
+        buf[i] = tmp[n - 1 - i]
+    end
+    return n
+end
+
+function nat_string_format(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag ~= KVAL_STR then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local fmt: *core.KStr = a0.data as *core.KStr
+    local cap: u64 = (fmt.len as u64) + 64
+    local buf: *u8 = core.heap_alloc_raw(vm, cap)
+    if (buf as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    local out_len: u64 = 0
+    local arg_i: u32 = 1
+    local fi: u64 = 0
+    local flen: u64 = fmt.len as u64
+    local num_buf: [32]u8
+    while fi < flen do
+        local c: u8 = fmt.ptr[fi]
+        if c ~= 37 then // '%'
+            if out_len + 1 > cap then
+                local nc: u64 = cap * 2
+                local nb: *u8 = core.heap_alloc_raw(vm, nc)
+                if (nb as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+                rt.rt_memcpy(nb, buf as *const u8, out_len)
+                core.heap_free_raw(vm, buf)
+                buf = nb
+                cap = nc
+            end
+            buf[out_len] = c
+            out_len += 1
+            fi += 1
+            continue
+        end
+        fi += 1
+        if fi >= flen then
+            core.heap_free_raw(vm, buf)
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+        end
+        if fmt.ptr[fi] == 37 then
+            if out_len + 1 > cap then
+                local nc: u64 = cap * 2
+                local nb: *u8 = core.heap_alloc_raw(vm, nc)
+                if (nb as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+                rt.rt_memcpy(nb, buf as *const u8, out_len)
+                core.heap_free_raw(vm, buf)
+                buf = nb
+                cap = nc
+            end
+            buf[out_len] = 37
+            out_len += 1
+            fi += 1
+            continue
+        end
+        // Parse optional flags ('-', '0') and width
+        local left_align: bool = false
+        local zero_pad: bool = false
+        while fi < flen and (fmt.ptr[fi] == 45 or fmt.ptr[fi] == 48) do
+            if fmt.ptr[fi] == 45 then left_align = true end
+            if fmt.ptr[fi] == 48 then zero_pad = true end
+            fi += 1
+        end
+        local width: u64 = 0
+        while fi < flen and fmt.ptr[fi] >= 48 and fmt.ptr[fi] <= 57 do
+            width = width * 10 + ((fmt.ptr[fi] - 48) as u64)
+            fi += 1
+        end
+        // Skip optional .precision
+        if fi < flen and fmt.ptr[fi] == 46 then
+            fi += 1
+            while fi < flen and fmt.ptr[fi] >= 48 and fmt.ptr[fi] <= 57 do
+                fi += 1
+            end
+        end
+        if fi >= flen or arg_i >= nargs then
+            core.heap_free_raw(vm, buf)
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+        end
+        local spec: u8 = fmt.ptr[fi]
+        fi += 1
+        local av: *core.KVal = slot_ptr(vm, base + arg_i)
+        arg_i += 1
+        local piece_ptr: *const u8 = nil
+        local piece_len: u64 = 0
+        local tmp_s: *core.KStr = nil
+        if spec == 115 then // 's'
+            tmp_s = core.kval_tostring(vm, av)
+            if (tmp_s as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+            piece_ptr = tmp_s.ptr
+            piece_len = tmp_s.len as u64
+        elseif spec == 100 or spec == 105 then // 'd', 'i'
+            local iv, ok = core.kval_to_i64(av)
+            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            if iv < 0 then
+                num_buf[0] = 45
+                local mag: u64 = (0 - (iv as u64))
+                piece_len = 1 + fmt_u64_dec(mag, (&num_buf[1]) as *u8)
+            else
+                piece_len = fmt_u64_dec(iv as u64, (&num_buf[0]) as *u8)
+            end
+            piece_ptr = (&num_buf[0]) as *const u8
+        elseif spec == 117 then // 'u'
+            local iv, ok = core.kval_to_i64(av)
+            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            piece_len = fmt_u64_dec(iv as u64, (&num_buf[0]) as *u8)
+            piece_ptr = (&num_buf[0]) as *const u8
+        elseif spec == 120 or spec == 88 then // 'x', 'X'
+            local iv, ok = core.kval_to_i64(av)
+            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            piece_len = fmt_hex_u64(iv as u64, spec == 88, (&num_buf[0]) as *u8)
+            piece_ptr = (&num_buf[0]) as *const u8
+        elseif spec == 99 then // 'c'
+            local iv, ok = core.kval_to_i64(av)
+            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            num_buf[0] = (iv & 0xFF) as u8
+            piece_ptr = (&num_buf[0]) as *const u8
+            piece_len = 1
+        elseif spec == 102 or spec == 103 then // 'f', 'g'
+            local fv, ok = core.kval_to_f64(av)
+            if not ok then core.heap_free_raw(vm, buf); return set_err_rt(vm, RT_STR_ERR_BADARG) end
+            local fval: core.KVal
+            core.kval_set_float(&fval, fv)
+            tmp_s = core.kval_tostring(vm, &fval)
+            if (tmp_s as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+            piece_ptr = tmp_s.ptr
+            piece_len = tmp_s.len as u64
+        else
+            core.heap_free_raw(vm, buf)
+            return set_err_rt(vm, RT_STR_ERR_BADARG)
+        end
+        local pad_n: u64 = 0
+        if width > piece_len then pad_n = width - piece_len end
+        local need: u64 = out_len + piece_len + pad_n
+        if need > cap then
+            local nc: u64 = cap * 2
+            while nc < need do nc = nc * 2 end
+            local nb: *u8 = core.heap_alloc_raw(vm, nc)
+            if (nb as u64) == 0 then core.heap_free_raw(vm, buf); vm.err_kind = ERR_OOM; return -1 end
+            rt.rt_memcpy(nb, buf as *const u8, out_len)
+            core.heap_free_raw(vm, buf)
+            buf = nb
+            cap = nc
+        end
+        local pad_ch: u8 = 32
+        if zero_pad and (not left_align) then pad_ch = 48 end
+        if not left_align then
+            for pi in 0 ..< pad_n do
+                buf[out_len] = pad_ch
+                out_len += 1
+            end
+        end
+        if piece_len > 0 then
+            rt.rt_memcpy(((buf as u64) + out_len) as *u8, piece_ptr, piece_len)
+            out_len += piece_len
+        end
+        if left_align then
+            for pi in 0 ..< pad_n do
+                buf[out_len] = 32
+                out_len += 1
+            end
+        end
+    end
+    local res: *core.KStr = core.kstr_new(vm, buf as *const u8, out_len)
+    core.heap_free_raw(vm, buf)
+    if (res as u64) == 0 then vm.err_kind = ERR_OOM; return -1 end
+    core.kval_set_str(slot_ptr(vm, base), res)
+    return 1
+end
+
+function nat_math_type(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    if a0.tag == KVAL_INT then
+        core.kval_set_str(a0, core.kstr_new_rt(vm, RT_STR_INTEGER))
+    elseif a0.tag == KVAL_FLOAT then
+        core.kval_set_str(a0, core.kstr_new_rt(vm, RT_STR_FLOAT))
+    else
+        core.kval_set_bool(a0, 0)
+    end
+    return 1
+end
+
+function nat_math_tointeger(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    local v, ok = core.kval_to_i64(a0)
+    if ok then
+        core.kval_set_int(a0, v)
+    else
+        core.kval_set_nil(a0)
+    end
+    return 1
+end
+
+function nat_math_ult(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a, ok1 = core.kval_to_i64(slot_ptr(vm, base))
+    local b, ok2 = core.kval_to_i64(slot_ptr(vm, base + 1))
+    if (not ok1) or (not ok2) then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    if (a as u64) < (b as u64) then
+        core.kval_set_bool(slot_ptr(vm, base), 1)
+    else
+        core.kval_set_bool(slot_ptr(vm, base), 0)
+    end
+    return 1
+end
+
+function nat_math_sqrt(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    local f, ok = core.kval_to_f64(a0)
+    if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    core.kval_set_float(a0, rt.rt_f64_sqrt(f))
+    return 1
+end
+
+function nat_math_fmod(vm: *core.VmState, base: u32, nargs: u32): i64
+    if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local a0: *core.KVal = slot_ptr(vm, base)
+    local a1: *core.KVal = slot_ptr(vm, base + 1)
+    if a0.tag == KVAL_INT and a1.tag == KVAL_INT then
+        local iv1: i64 = a0.data as i64
+        local iv2: i64 = a1.data as i64
+        if iv2 == 0 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+        core.kval_set_int(a0, rt.rt_imod_i64(iv1, iv2))
+        return 1
+    end
+    local f1, ok1 = core.kval_to_f64(a0)
+    local f2, ok2 = core.kval_to_f64(a1)
+    if (not ok1) or (not ok2) then return set_err_rt(vm, RT_STR_ERR_BADARG) end
+    local q: u64 = rt.rt_f64_div(f1, f2)
+    local t: u64 = 0
+    if rt.rt_f64_cmp(q, 0) < 0 then
+        t = rt.rt_f64_ceil(q)
+    else
+        t = rt.rt_f64_floor(q)
+    end
+    core.kval_set_float(a0, rt.rt_f64_sub(f1, rt.rt_f64_mul(t, f2)))
+    return 1
+end
+
 // ---- Central Native Dispatcher ----
 
 export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32): i64
@@ -846,31 +1564,49 @@ export function kahlua_call_native(vm: *core.VmState, nat_id: u32, base: u32, na
         return rt.rt_host_call(vm.host_dispatch_fn, vm as *u8, nat_id, nargs)
     end
     match nat_id
-        when NATIVE_PRINT        then return nat_print(vm, base, nargs)
-        when NATIVE_TOSTRING     then return nat_tostring(vm, base, nargs)
-        when NATIVE_TONUMBER     then return nat_tonumber(vm, base, nargs)
-        when NATIVE_TYPE         then return nat_type(vm, base, nargs)
-        when NATIVE_PAIRS        then return nat_pairs(vm, base, nargs)
-        when NATIVE_IPAIRS       then return nat_ipairs(vm, base, nargs)
-        when NATIVE_IPAIRS_ITER  then return nat_ipairs_iter(vm, base, nargs)
-        when NATIVE_NEXT         then return nat_next(vm, base, nargs)
-        when NATIVE_SELECT       then return nat_select(vm, base, nargs)
-        when NATIVE_ERROR        then return nat_error(vm, base, nargs)
-        when NATIVE_ASSERT       then return nat_assert(vm, base, nargs)
-        when NATIVE_TABLE_CREATE then return nat_table_create(vm, base, nargs)
-        when NATIVE_TABLE_INSERT then return nat_table_insert(vm, base, nargs)
-        when NATIVE_TABLE_REMOVE then return nat_table_remove(vm, base, nargs)
-        when NATIVE_TABLE_CONCAT then return nat_table_concat(vm, base, nargs)
-        when NATIVE_STRING_LEN   then return nat_string_len(vm, base, nargs)
-        when NATIVE_STRING_SUB   then return nat_string_sub(vm, base, nargs)
-        when NATIVE_STRING_FIND  then return nat_string_find(vm, base, nargs)
-        when NATIVE_STRING_LOWER then return nat_string_case(vm, base, nargs, false)
-        when NATIVE_STRING_UPPER then return nat_string_case(vm, base, nargs, true)
-        when NATIVE_MATH_ABS     then return nat_math_abs(vm, base, nargs)
-        when NATIVE_MATH_MIN     then return nat_math_minmax(vm, base, nargs, false)
-        when NATIVE_MATH_MAX     then return nat_math_minmax(vm, base, nargs, true)
-        when NATIVE_MATH_FLOOR   then return nat_math_floor_ceil(vm, base, nargs, false)
-        when NATIVE_MATH_CEIL    then return nat_math_floor_ceil(vm, base, nargs, true)
+        when NATIVE_PRINT          then return nat_print(vm, base, nargs)
+        when NATIVE_TOSTRING       then return nat_tostring(vm, base, nargs)
+        when NATIVE_TONUMBER       then return nat_tonumber(vm, base, nargs)
+        when NATIVE_TYPE           then return nat_type(vm, base, nargs)
+        when NATIVE_PAIRS          then return nat_pairs(vm, base, nargs)
+        when NATIVE_IPAIRS         then return nat_ipairs(vm, base, nargs)
+        when NATIVE_IPAIRS_ITER    then return nat_ipairs_iter(vm, base, nargs)
+        when NATIVE_NEXT           then return nat_next(vm, base, nargs)
+        when NATIVE_SELECT         then return nat_select(vm, base, nargs)
+        when NATIVE_ERROR          then return nat_error(vm, base, nargs)
+        when NATIVE_ASSERT         then return nat_assert(vm, base, nargs)
+        when NATIVE_RAWGET         then return nat_rawget(vm, base, nargs)
+        when NATIVE_RAWSET         then return nat_rawset(vm, base, nargs)
+        when NATIVE_RAWEQUAL       then return nat_rawequal(vm, base, nargs)
+        when NATIVE_RAWLEN         then return nat_rawlen(vm, base, nargs)
+        when NATIVE_TABLE_CREATE   then return nat_table_create(vm, base, nargs)
+        when NATIVE_TABLE_INSERT   then return nat_table_insert(vm, base, nargs)
+        when NATIVE_TABLE_REMOVE   then return nat_table_remove(vm, base, nargs)
+        when NATIVE_TABLE_CONCAT   then return nat_table_concat(vm, base, nargs)
+        when NATIVE_TABLE_PACK     then return nat_table_pack(vm, base, nargs)
+        when NATIVE_TABLE_UNPACK   then return nat_table_unpack(vm, base, nargs)
+        when NATIVE_TABLE_MOVE     then return nat_table_move(vm, base, nargs)
+        when NATIVE_TABLE_SORT     then return nat_table_sort(vm, base, nargs)
+        when NATIVE_STRING_LEN     then return nat_string_len(vm, base, nargs)
+        when NATIVE_STRING_SUB     then return nat_string_sub(vm, base, nargs)
+        when NATIVE_STRING_FIND    then return nat_string_find(vm, base, nargs)
+        when NATIVE_STRING_LOWER   then return nat_string_case(vm, base, nargs, false)
+        when NATIVE_STRING_UPPER   then return nat_string_case(vm, base, nargs, true)
+        when NATIVE_STRING_BYTE    then return nat_string_byte(vm, base, nargs)
+        when NATIVE_STRING_CHAR    then return nat_string_char(vm, base, nargs)
+        when NATIVE_STRING_REP     then return nat_string_rep(vm, base, nargs)
+        when NATIVE_STRING_REVERSE then return nat_string_reverse(vm, base, nargs)
+        when NATIVE_STRING_FORMAT  then return nat_string_format(vm, base, nargs)
+        when NATIVE_MATH_ABS       then return nat_math_abs(vm, base, nargs)
+        when NATIVE_MATH_MIN       then return nat_math_minmax(vm, base, nargs, false)
+        when NATIVE_MATH_MAX       then return nat_math_minmax(vm, base, nargs, true)
+        when NATIVE_MATH_FLOOR     then return nat_math_floor_ceil(vm, base, nargs, false)
+        when NATIVE_MATH_CEIL      then return nat_math_floor_ceil(vm, base, nargs, true)
+        when NATIVE_MATH_TYPE      then return nat_math_type(vm, base, nargs)
+        when NATIVE_MATH_TOINTEGER then return nat_math_tointeger(vm, base, nargs)
+        when NATIVE_MATH_ULT       then return nat_math_ult(vm, base, nargs)
+        when NATIVE_MATH_SQRT      then return nat_math_sqrt(vm, base, nargs)
+        when NATIVE_MATH_FMOD      then return nat_math_fmod(vm, base, nargs)
         else
             if vm.host_dispatch_fn ~= 0 then
                 return rt.rt_host_call(vm.host_dispatch_fn, vm as *u8, nat_id, nargs)

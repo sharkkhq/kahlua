@@ -18,6 +18,7 @@
 // hydro: function rt_f64_cmp(a: u64, b: u64): i64
 // hydro: function rt_f64_floor(a: u64): u64
 // hydro: function rt_f64_ceil(a: u64): u64
+// hydro: function rt_f64_sqrt(a: u64): u64
 // hydro: function rt_memcpy(dst: *u8, src: *const u8, n: u64): *u8
 // hydro: function rt_memset(dst: *u8, val: u64, n: u64): *u8
 // hydro: function rt_memcmp(a: *const u8, b: *const u8, n: u64): i64
@@ -119,6 +120,12 @@ contract rt_f64_ceil
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
+contract rt_f64_sqrt
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
 contract rt_memcpy
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -163,7 +170,7 @@ contract rt_host_call
     stack_net 0
 end
 
-RT_STR_COUNT = 64
+RT_STR_COUNT = 87
 
 region rodata
     align 8
@@ -231,6 +238,29 @@ region rodata
     rs_61: byte "too many constants", 0
     rs_62: byte "jump offset too large", 0
     rs_63: byte "type mismatch", 0
+    rs_64: byte "pack", 0
+    rs_65: byte "unpack", 0
+    rs_66: byte "move", 0
+    rs_67: byte "sort", 0
+    rs_68: byte "byte", 0
+    rs_69: byte "char", 0
+    rs_70: byte "rep", 0
+    rs_71: byte "reverse", 0
+    rs_72: byte "format", 0
+    rs_73: byte "huge", 0
+    rs_74: byte "pi", 0
+    rs_75: byte "maxinteger", 0
+    rs_76: byte "mininteger", 0
+    rs_77: byte "tointeger", 0
+    rs_78: byte "ult", 0
+    rs_79: byte "sqrt", 0
+    rs_80: byte "fmod", 0
+    rs_81: byte "integer", 0
+    rs_82: byte "float", 0
+    rs_83: byte "rawget", 0
+    rs_84: byte "rawset", 0
+    rs_85: byte "rawequal", 0
+    rs_86: byte "rawlen", 0
 
     align 8
     rs_offs:
@@ -250,6 +280,12 @@ region rodata
         dword rs_52 - rs_0,  rs_53 - rs_0,  rs_54 - rs_0,  rs_55 - rs_0
         dword rs_56 - rs_0,  rs_57 - rs_0,  rs_58 - rs_0,  rs_59 - rs_0
         dword rs_60 - rs_0,  rs_61 - rs_0,  rs_62 - rs_0,  rs_63 - rs_0
+        dword rs_64 - rs_0,  rs_65 - rs_0,  rs_66 - rs_0,  rs_67 - rs_0
+        dword rs_68 - rs_0,  rs_69 - rs_0,  rs_70 - rs_0,  rs_71 - rs_0
+        dword rs_72 - rs_0,  rs_73 - rs_0,  rs_74 - rs_0,  rs_75 - rs_0
+        dword rs_76 - rs_0,  rs_77 - rs_0,  rs_78 - rs_0,  rs_79 - rs_0
+        dword rs_80 - rs_0,  rs_81 - rs_0,  rs_82 - rs_0,  rs_83 - rs_0
+        dword rs_84 - rs_0,  rs_85 - rs_0,  rs_86 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -260,6 +296,9 @@ region rodata
         byte 22, 25, 45, 32, 34, 36, 36, 37
         byte 25, 26, 13, 14, 17, 12, 18, 42
         byte 3, 3, 24, 17, 23, 18, 21, 13
+        byte 4, 6, 4, 4, 4, 4, 3, 7
+        byte 6, 4, 2, 10, 10, 9, 3, 4
+        byte 4, 7, 5, 6, 6, 8, 6
 end
 
 region text
@@ -702,6 +741,28 @@ region text
                     end
                 end
             end
+            ret
+        end
+
+    align 4
+    rt_f64_sqrt:
+        if_arch x86
+            sub rsp, 16
+            movdqu [rsp], xmm0
+            movq xmm0, rdi
+            sqrtsd xmm0, xmm0
+            movq rax, xmm0
+            movdqu xmm0, [rsp]
+            add rsp, 16
+            ret
+        elseif_arch aarch64
+            sub sp, sp, #16
+            str q0, [sp]
+            fmov d0, x0
+            fsqrt d0, d0
+            fmov x0, d0
+            ldr q0, [sp]
+            add sp, sp, #16
             ret
         end
 
