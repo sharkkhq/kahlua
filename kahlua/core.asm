@@ -44,11 +44,13 @@ ERR_COMPILE = 1
 ERR_RUNTIME = 2
 ERR_FUEL = 3
 ERR_OOM = 4
+ERR_YIELD = 5
 VM_EXT_HOST_CTX = 22
 VM_EXT_STR_MT = 23
 VM_EXT_REGISTRY = 24
 VM_EXT_HANDLE_MTS = 25
 VM_EXT_PKG_TBL = 26
+VM_EXT_YIELD_QUEUE = 27
 VM_EXT_HASH_K0 = 28
 VM_EXT_HASH_K1 = 29
 VM_EXT_GC_TOMB_CUR = 30
@@ -1107,6 +1109,47 @@ contract kahlua_vm_get_result
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+// hydro: function kahlua_vm_get_fuel(vm: *const VmState): u64
+contract kahlua_vm_get_fuel
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+// hydro: function kahlua_vm_yield(vm: *VmState, nvals: u32): i64
+contract kahlua_vm_yield
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract vm_ensure_yield_queue
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+// hydro: function vm_yield_queue_push(vm: *VmState, co: *KCoro): i64
+contract vm_yield_queue_push
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+// hydro: function vm_yield_queue_pop(vm: *VmState, yield_id: i64): *KCoro
+contract vm_yield_queue_pop
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+// hydro: function kahlua_vm_last_yield_id(vm: *const VmState): i64
+contract kahlua_vm_last_yield_id
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 // hydro: function kahlua_vm_set_host_ctx(vm: *VmState, ctx: *u8)
@@ -12201,41 +12244,474 @@ kahlua_vm_get_result:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, e0: u64), align 16
             r_s0 := a0
-            r_s1 := a1
-            r_s1:32 := r_s1:32
-            r_s2 := a2
-            t0 = mem64[r_s0 + 56]
+            r_s2 := a1
+            r_s2:32 := r_s2:32
+            r_s3 := a2
+            r_s4 = 0
+            t0 = mem32[r_s0 + 52]
+            if t0 ~= 5 then
+                goto .L404
+            end
+            t0 = mem64[r_s0 + 248]
             if t0 == 0 then
                 goto .L404
             end
-            t0 = mem32[r_s0 + 148]
-            if r_s1 >=u t0 then
-                goto .L404
+            t0 = mem64[r_s0 + 248]
+            r_s1 := t0
+            t0 = mem8[r_s1 + 91]
+            if t0 == 0 then
+                goto .L405
             end
+            t0 = mem8[r_s1 + 88]
+            if t0 ~= 0 then
+                goto .L405
+            end
+            t0 = mem32[r_s1 + 80]
+            t0 += 1
+            t0:32 := t0:32
+            r_s4 := t0
+            .L405:
+            .L404:
+            t0 := r_s4
+            t0 += r_s2
+            t0:32 := t0:32
+            mem64[stack + frame.l5] = t0
+            t0 = mem64[r_s0 + 56]
+            if t0 == 0 then
+                goto .L406
+            end
+            t0 = mem32[r_s0 + 148]
+            if r_s2 >=u t0 then
+                goto .L406
+            end
+            t0 = mem64[stack + frame.l5]
+            mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 192]
-            if r_s1 >=u t0 then
-                goto .L404
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t0 >=u t1 then
+                goto .L406
             end
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
-            t0 := r_s1
+            t0 = mem64[stack + frame.l5]
             t0 <<= 4
             t1 := t0
             t0 = mem64[stack + frame.e0]
             t0 += t1
-            r_s3 := t0
-            a0 := r_s2
-            a1 := r_s3
+            mem64[stack + frame.l6] = t0
+            a0 := r_s3
+            a1 = mem64[stack + frame.l6]
             invoke kval_copy
             t0 = 1
             r0 := t0
             goto .ret
-            .L404:
-            a0 := r_s2
+            .L406:
+            a0 := r_s3
             invoke kval_set_nil
+            t0 = 0
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+kahlua_vm_get_fuel:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0
+        frame save abi.s0, align 16
+            r_s0 := a0
+            t0 := r_s0
+            if t0 == 0 then
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[r_s0 + 120]
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+kahlua_vm_yield:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+            r_s0 := a0
+            r_s1 := a1
+            r_s1:32 := r_s1:32
+            t0 := r_s0
+            if t0 == 0 then
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            t0 = 5
+            mem32[r_s0 + 52] = t0
+            t0 := r_s0
+            t0 += 152
+            a0 := t0
+            invoke kval_set_nil
+            t0 := r_s1
+            mem32[r_s0 + 148] = t0
+            t0 = 2
+            t0 = -t0
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+vm_ensure_yield_queue:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[16], e0: u64), align 16
+            r_s0 := a0
+            t0 = mem64[r_s0 + 232]
+            if t0 == 0 then
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[r_s0 + 232]
+            t0 = mem64[t0 + 216]
+            r_s1 := t0
+            t0 := r_s1
+            if t0 == 0 then
+            a0 := r_s0
+            a1 = 16
+            a2 = 4
+            invoke ktable_new
+            t0 := r0
+            r_s1 := t0
+            t0 := r_s1
+            if t0 == 0 then
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            t0 = mem64[r_s0 + 232]
+            mem64[stack + frame.e0] = t0
+            t0 = 27
+            t0 <<= 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            addr_stack @t0, frame.l2
+            a0 := t0
+            a1 = 0
+            invoke kval_set_int
+            a0 := r_s0
+            a1 := r_s1
+            a2 = 0
+            addr_stack @t0, frame.l2
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t0 = sext32(t0)
+            if t0 ~= 0 then
+                goto .L408
+            end
+            a0 := r_s0
+            a1 := r_s1
+            t0 = 1
+            t0 = -t0
+            a2 := t0
+            addr_stack @t0, frame.l2
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t0 = sext32(t0)
+            if t0 == 0 then
+                goto .L407
+            end
+            .L408:
+            t0 = mem64[r_s0 + 232]
+            mem64[stack + frame.e0] = t0
+            t0 = 27
+            t0 <<= 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L407:
+            end
+            t0 := r_s1
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+vm_yield_queue_push:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l3: u8[16], l5: u8[16], l6: u8[16]), align 16
+            r_s0 := a0
+            r_s3 := a1
+            t0 := r_s0
+            if t0 == 0 then
+                goto .L410
+            end
+            t0 := r_s3
+            if t0 ~= 0 then
+                goto .L409
+            end
+            .L410:
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            .L409:
+            a0 := r_s0
+            t0 := r_s3
+            a1 := t0
+            invoke gc_push_root
+            a0 := r_s0
+            invoke vm_ensure_yield_queue
+            t0 := r0
+            r_s1 := t0
+            t0 := r_s1
+            if t0 == 0 then
+            a0 := r_s0
+            a1 = 1
+            invoke gc_pop_roots
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            a0 := r_s1
+            a1 = 0
+            addr_stack @t0, frame.l3
+            a2 := t0
+            invoke ktable_get_int
+            r_s2 = 1
+            addr_stack @t0, frame.l3
+            t0 = mem32[t0]
+            if t0 == 2 then
+            addr_stack @t0, frame.l3
+            t0 = mem64[t0 + 8]
+            t0 += 1
+            r_s2 := t0
+            end
+            addr_stack @t0, frame.l5
+            a0 := t0
+            a1 := r_s2
+            invoke kval_set_int
+            addr_stack @t0, frame.l6
+            a0 := t0
+            a1 := r_s3
+            invoke kval_set_thread
+            a0 := r_s0
+            a1 := r_s1
+            a2 := r_s2
+            addr_stack @t0, frame.l6
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t0 = sext32(t0)
+            if t0 ~= 0 then
+            a0 := r_s0
+            a1 = 1
+            invoke gc_pop_roots
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            end
+            a0 := r_s0
+            a1 := r_s1
+            a2 = 0
+            addr_stack @t0, frame.l5
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t0 = sext32(t0)
+            if t0 ~= 0 then
+                goto .L412
+            end
+            a0 := r_s0
+            a1 := r_s1
+            t0 = 1
+            t0 = -t0
+            a2 := t0
+            addr_stack @t0, frame.l5
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t0 = sext32(t0)
+            if t0 == 0 then
+                goto .L411
+            end
+            .L412:
+            a0 := r_s0
+            a1 = 1
+            invoke gc_pop_roots
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            .L411:
+            a0 := r_s0
+            a1 = 1
+            invoke gc_pop_roots
+            t0 := r_s2
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+vm_yield_queue_pop:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[16], l4: u8[16], e0: u64), align 16
+            r_s0 := a0
+            r_s1 := a1
+            t0 := r_s0
+            if t0 == 0 then
+                goto .L414
+            end
+            if r_s1 <=s 0 then
+                goto .L414
+            end
+            t0 = mem64[r_s0 + 232]
+            if t0 ~= 0 then
+                goto .L413
+            end
+            .L414:
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L413:
+            t0 = mem64[r_s0 + 232]
+            t0 = mem64[t0 + 216]
+            r_s2 := t0
+            t0 := r_s2
+            if t0 == 0 then
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            a0 := r_s2
+            a1 := r_s1
+            addr_stack @t0, frame.l3
+            a2 := t0
+            invoke ktable_get_int
+            addr_stack @t0, frame.l3
+            t0 = mem32[t0]
+            if t0 ~= 9 then
+                goto .L416
+            end
+            addr_stack @t0, frame.l3
+            t0 = mem64[t0 + 8]
+            if t0 ~= 0 then
+                goto .L415
+            end
+            .L416:
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L415:
+            addr_stack @t0, frame.l4
+            a0 := t0
+            invoke kval_set_nil
+            a0 := r_s0
+            a1 := r_s2
+            a2 := r_s1
+            addr_stack @t0, frame.l4
+            a3 := t0
+            invoke ktable_set_int
+            t0 := r0
+            t0 = sext32(t0)
+            addr_stack @t0, frame.l3
+            t0 = mem64[t0 + 8]
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+kahlua_vm_last_yield_id:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[16], e0: u64), align 16
+            r_s0 := a0
+            t0 := r_s0
+            if t0 == 0 then
+                goto .L418
+            end
+            t0 = mem64[r_s0 + 232]
+            if t0 ~= 0 then
+                goto .L417
+            end
+            .L418:
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L417:
+            t0 = mem64[r_s0 + 232]
+            t0 = mem64[t0 + 216]
+            r_s1 := t0
+            t0 := r_s1
+            if t0 == 0 then
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            a0 := r_s1
+            t0 = 1
+            t0 = -t0
+            a1 := t0
+            addr_stack @t0, frame.l2
+            a2 := t0
+            invoke ktable_get_int
+            addr_stack @t0, frame.l2
+            t0 = mem32[t0]
+            if t0 == 2 then
+            addr_stack @t0, frame.l2
+            t0 = mem64[t0 + 8]
+            r0 := t0
+            goto .ret
+            end
             t0 = 0
             r0 := t0
         .ret:
@@ -12642,7 +13118,7 @@ vm_ensure_registry:
             t0 := r0
             t0 = sext32(t0)
             if t0 ~= 0 then
-                goto .L406
+                goto .L420
             end
             a0 := r_s0
             a1 := r_s1
@@ -12655,9 +13131,9 @@ vm_ensure_registry:
             t0 := r0
             t0 = sext32(t0)
             if t0 == 0 then
-                goto .L405
+                goto .L419
             end
-            .L406:
+            .L420:
             t0 = mem64[r_s0 + 232]
             mem64[stack + frame.e0] = t0
             t0 = 24
@@ -12671,7 +13147,7 @@ vm_ensure_registry:
             t0 = 0
             r0 := t0
             goto .ret
-            .L405:
+            .L419:
             end
             t0 := r_s1
             r0 := t0
@@ -12692,17 +13168,17 @@ kahlua_vm_ref:
             r_s4 := a1
             t0 := r_s4
             if t0 == 0 then
-                goto .L408
+                goto .L422
             end
             t0 = mem32[r_s4]
             if t0 ~= 0 then
-                goto .L407
+                goto .L421
             end
-            .L408:
+            .L422:
             t0 = 0
             r0 := t0
             goto .ret
-            .L407:
+            .L421:
             addr_stack @t0, frame.l2
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s4]
@@ -12756,12 +13232,12 @@ kahlua_vm_ref:
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             if t0 ~= 2 then
-                goto .L409
+                goto .L423
             end
             addr_stack @t0, frame.l5
             t0 = mem64[t0 + 8]
             if t0 <=s 0 then
-                goto .L409
+                goto .L423
             end
             t0 = 1
             mem64[stack + frame.l6] = t0
@@ -12781,8 +13257,8 @@ kahlua_vm_ref:
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l8] = t0
             end
-            goto .L410
-            .L409:
+            goto .L424
+            .L423:
             a0 := r_s1
             t0 = 1
             t0 = -t0
@@ -12802,7 +13278,7 @@ kahlua_vm_ref:
             t0 = mem64[stack + frame.l11]
             t0 += 1
             r_s3 := t0
-            .L410:
+            .L424:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s3
@@ -12877,15 +13353,15 @@ kahlua_vm_unref:
             r_s1 := a0
             r_s2 := a1
             if r_s2 <=s 0 then
-                goto .L412
+                goto .L426
             end
             t0 = mem64[r_s1 + 232]
             if t0 ~= 0 then
-                goto .L411
+                goto .L425
             end
-            .L412:
+            .L426:
             goto .ret
-            .L411:
+            .L425:
             t0 = mem64[r_s1 + 232]
             t0 = mem64[t0 + 192]
             r_s0 := t0
@@ -12901,17 +13377,17 @@ kahlua_vm_unref:
             addr_stack @t0, frame.l3
             t0 = mem32[t0]
             if t0 == 0 then
-                goto .L414
+                goto .L428
             end
             addr_stack @t0, frame.l3
             t0 = mem32[t0]
             movi @t1, 4294967295
             if t0 ~= t1 then
-                goto .L413
+                goto .L427
             end
-            .L414:
+            .L428:
             goto .ret
-            .L413:
+            .L427:
             a0 := r_s0
             a1 = 0
             addr_stack @t0, frame.l4
@@ -12985,19 +13461,19 @@ kahlua_vm_get_ref:
             goto .ret
             end
             if r_s2 <=s 0 then
-                goto .L416
+                goto .L430
             end
             t0 = mem64[r_s1 + 232]
             if t0 ~= 0 then
-                goto .L415
+                goto .L429
             end
-            .L416:
+            .L430:
             a0 := r_s0
             invoke kval_set_nil
             t0 = 0
             r0 := t0
             goto .ret
-            .L415:
+            .L429:
             t0 = mem64[r_s1 + 232]
             t0 = mem64[t0 + 192]
             r_s3 := t0
@@ -13015,20 +13491,20 @@ kahlua_vm_get_ref:
             invoke ktable_get_int
             t0 = mem32[r_s0]
             if t0 == 0 then
-                goto .L418
+                goto .L432
             end
             t0 = mem32[r_s0]
             movi @t1, 4294967295
             if t0 ~= t1 then
-                goto .L417
+                goto .L431
             end
-            .L418:
+            .L432:
             a0 := r_s0
             invoke kval_set_nil
             t0 = 0
             r0 := t0
             goto .ret
-            .L417:
+            .L431:
             t0 = 1
             r0 := t0
         .ret:
@@ -13039,7 +13515,7 @@ kahlua_vm_get_ref:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=55777743189e3aefc614e1c1884f35909e8aa13a1891a9307b7816c0148d9746 target=portable
-// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=475869a2cfa8cb89eb10ac60552b3befe81aec753aa0ec213bcb1ce6f3a9e5ac
+// @hydro-tool ver=0.1.0 commit=dev blake3=45a017bd0603e800f146b9c6170423da863959fc0b9df90770bb87f3f770a6eb target=portable
+// @hydro-input kind=hydro path=core.hydro ver=0.0.0 blake3=2119d15383350bb90688e2e6ff95c2f911f54340d3d50539f5241c3a9a1a7e6c
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
 // @hydro-provenance-end

@@ -87,6 +87,13 @@ contract run_test_15
     stack_net 0
 end
 
+contract run_test_16
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -1696,6 +1703,419 @@ run_test_15:
         ret
     end
 
+// Test 16: Issue #19 — Host-driven async coroutine yield (KAHLUA_ERR_YIELD=5 & VM_EXT_YIELD_QUEUE)
+align 16
+run_test_16:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_yid1 @ abi.s1, s_yid2 @ abi.s2, s_fuel @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_ok = 1
+            s_yid1 = 0
+            s_yid2 = 0
+            s_fuel = 0
+
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, host_fn_dispatch
+                invoke kahlua.kahlua_set_host_dispatch
+
+                addr @a0, test_vm
+                addr @a1, t16_fn_wait
+                a2 = 10
+                a3 = 108
+                invoke kahlua.kahlua_register_native
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_16_setup
+                movi @a2, tc_16_setup_e - tc_16_setup
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 1. Call quest(4): expects suspend #1 with KAHLUA_ERR_YIELD (5), payload 40, fuel < 50000
+            if s_ok ~= 0 then
+                addr @a0, t12_args
+                a1 = 4
+                invoke kahlua.kahlua_val_set_int
+
+                addr @a0, test_vm
+                addr @a1, t16_fn_quest
+                a2 = 5
+                addr @a3, t12_args
+                a4 = 1
+                movi @a5, 50000
+                invoke kahlua.kahlua_call_global
+                if r0:32 ~= kahlua.KAHLUA_ERR_YIELD then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_last_yield_id
+                s_yid1 := r0
+                if s_yid1 <=s 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 40 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_get_fuel
+                s_fuel := r0
+                if s_fuel == 0 then
+                    s_ok = 0
+                end
+                movi @t0, 50000
+                if s_fuel >=u t0 then
+                    s_ok = 0
+                end
+            end
+
+            // Run full GC while main coroutine is suspended (proves VM_EXT_YIELD_QUEUE roots stack/upvals)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_gc_collect
+            end
+
+            // Resume #1 with (100, 23) and remaining fuel -> expects suspend #2 with payload 20
+            if s_ok ~= 0 then
+                addr @a0, t12_args
+                a1 = 100
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, t12_args + 16
+                a1 = 23
+                invoke kahlua.kahlua_val_set_int
+
+                addr @a0, test_vm
+                a1 := s_yid1
+                addr @a2, t12_args
+                a3 = 2
+                a4 := s_fuel
+                invoke kahlua.kahlua_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_YIELD then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_last_yield_id
+                s_yid2 := r0
+                if s_yid2 <=s s_yid1 then
+                    s_ok = 0
+                end
+            end
+            // Double-resume of consumed s_yid1 must fail cleanly with ERR_RT
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_yid1
+                a2 = 0
+                a3 = 0
+                movi @a4, 10000
+                invoke kahlua.kahlua_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_RT then
+                    s_ok = 0
+                end
+            end
+            // Resume #2 with (7) -> quest(4) returns (4+5) + 100 + 23 + 7 = 139!
+            if s_ok ~= 0 then
+                addr @a0, t12_args
+                a1 = 7
+                invoke kahlua.kahlua_val_set_int
+
+                addr @a0, test_vm
+                a1 := s_yid2
+                addr @a2, t12_args
+                a3 = 1
+                a4 := s_fuel
+                invoke kahlua.kahlua_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_OK then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 139 then
+                    s_ok = 0
+                end
+            end
+
+            // 2. Error propagation caught by pcall: quest_pcall() -> kahlua_resume_err("rpc_timeout") -> (false, "rpc_timeout")
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t16_fn_qpcall
+                a2 = 11
+                a3 = 0
+                a4 = 0
+                movi @a5, 50000
+                invoke kahlua.kahlua_call_global
+                if r0:32 ~= kahlua.KAHLUA_ERR_YIELD then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_last_yield_id
+                s_yid1 := r0
+
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                addr @a2, t16_err_msg
+                a3 = 11
+                invoke kahlua.kahlua_val_set_str
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_yid1
+                addr @a2, t12_val0
+                movi @a3, 50000
+                invoke kahlua.kahlua_resume_err
+                if r0:32 ~= kahlua.KAHLUA_ERR_OK then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                // Result 0 == false
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_bool
+                r0 &= 0xff
+                if r0 ~= 0 then
+                    s_ok = 0
+                end
+                // Result 1 == "rpc_timeout" (len 11)
+                addr @a0, test_vm
+                a1 = 1
+                addr @a2, t12_val1
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_val1
+                invoke kahlua.kahlua_val_as_str
+                if r1 ~= 11 then
+                    s_ok = 0
+                end
+            end
+
+            // 3. Uncaught error propagation: quest_uncaught() -> kahlua_resume_err -> KAHLUA_ERR_RT
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t16_fn_quncaught
+                a2 = 14
+                a3 = 0
+                a4 = 0
+                movi @a5, 50000
+                invoke kahlua.kahlua_call_global
+                if r0:32 ~= kahlua.KAHLUA_ERR_YIELD then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_last_yield_id
+                s_yid1 := r0
+
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                addr @a2, t16_err_msg
+                a3 = 11
+                invoke kahlua.kahlua_val_set_str
+
+                addr @a0, test_vm
+                a1 := s_yid1
+                addr @a2, t12_val0
+                movi @a3, 50000
+                invoke kahlua.kahlua_resume_err
+                if r0:32 ~= kahlua.KAHLUA_ERR_RT then
+                    s_ok = 0
+                end
+            end
+
+            // 4. Out-of-order concurrent multi-coroutine scheduling via kahlua_coro_resume + kahlua_resume
+            if s_ok ~= 0 then
+                // Start coA(3) -> yields 30 (yid1)
+                addr @a0, test_vm
+                addr @a1, t16_k_coA
+                a2 = 3
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                addr @a0, t12_args
+                a1 = 3
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 50000
+                invoke kahlua.kahlua_coro_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_YIELD then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_last_yield_id
+                s_yid1 := r0
+                // Start coB(5) -> yields 50 (yid2)
+                addr @a0, test_vm
+                addr @a1, t16_k_coB
+                a2 = 3
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_get_global
+                addr @a0, t12_args
+                a1 = 5
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                addr @a1, t12_val1
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 50000
+                invoke kahlua.kahlua_coro_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_YIELD then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_last_yield_id
+                s_yid2 := r0
+                // Resume coB FIRST with 17 -> 5*100 + 17 = 517
+                addr @a0, t12_args
+                a1 = 17
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                a1 := s_yid2
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 50000
+                invoke kahlua.kahlua_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_OK then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 517 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                // Resume coA SECOND with 42 -> 3*100 + 42 = 342
+                addr @a0, t12_args
+                a1 = 42
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                a1 := s_yid1
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 50000
+                invoke kahlua.kahlua_resume
+                if r0:32 ~= kahlua.KAHLUA_ERR_OK then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 342 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_16
+                movi @a1, tn_16_e - tn_16
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_16
+                movi @a1, tn_16_e - tn_16
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -1856,6 +2276,24 @@ host_fn_dispatch:
                         invoke kahlua.kahlua_val_set_int
                         s_ret = 1
                     end
+                end
+            elseif a1:32 == 108 then
+                // async_wait(ticks) -> yields payload (ticks * 10) cleanly via kahlua_yield(vm, 1)
+                if a2:32 >=u 1 then
+                    a0 = s_stk
+                    a0 += s_off
+                    invoke kahlua.kahlua_val_as_int
+                    s_acc := r0
+                    t0 = 10
+                    s_acc *= t0
+                    a0 = s_stk
+                    a0 += s_off
+                    a1 := s_acc
+                    invoke kahlua.kahlua_val_set_int
+                    a0 := s_vm
+                    a1 = 1
+                    invoke kahlua.kahlua_yield
+                    s_ret := r0
                 end
             end
             r0 := s_ret
@@ -2046,6 +2484,9 @@ host_main:
 
             // 15. Issue #22: budget-paced tri-color incremental GC (kahlua_gc_step) in 128 KiB heap
             invoke run_test_15
+
+            // 16. Issue #19: host-driven async coroutine yield (KAHLUA_ERR_YIELD=5 & VM_EXT_YIELD_QUEUE)
+            invoke run_test_16
 
             // Summary & return exit code
             addr @t0, n_fail
@@ -2287,6 +2728,19 @@ tc_15_setup_e:
 tc_15_verify: byte "for i = 1, 60 do assert(type(live[i].k) == 'string' and type(live[i].v) == 'number') end\nassert(live[(80 % 60) + 1].k == 'mut_80' and live[(80 % 60) + 1].v == 80)"
 tc_15_verify_e:
 t15_fn_tick: byte "tick"
+
+// Test 16: Issue #19 (Host-driven async coroutine yield & resume + error propagation)
+tn_16: byte "16. Async host coroutine yield (KAHLUA_ERR_YIELD=5, fuel, multi-coro, err)"
+tn_16_e:
+t16_fn_wait:     byte "async_wait"
+t16_fn_quest:    byte "quest"
+t16_fn_qpcall:   byte "quest_pcall"
+t16_fn_quncaught: byte "quest_uncaught"
+t16_k_coA:       byte "coA"
+t16_k_coB:       byte "coB"
+t16_err_msg:     byte "rpc_timeout"
+tc_16_setup: byte "function quest(x)\n  local captured = x + 5\n  local function get_cap() return captured end\n  local a, b = async_wait(x)\n  captured = captured + a + b\n  local c = async_wait(2)\n  return get_cap() + c\nend\nfunction quest_pcall()\n  local ok, err = pcall(async_wait, 9)\n  return ok, err\nend\nfunction quest_uncaught()\n  return async_wait(9)\nend\ncoA = coroutine.create(function(v) local r = async_wait(v); return v * 100 + r end)\ncoB = coroutine.create(function(v) local r = async_wait(v); return v * 100 + r end)"
+tc_16_setup_e:
 
 text_end:
 if_abi darwin_a64

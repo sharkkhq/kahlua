@@ -140,6 +140,7 @@ RT_STR_N = 35
 RT_STR_ENV = 36
 ERR_FUEL = 3
 ERR_OOM = 4
+ERR_YIELD = 5
 RT_STR_ERR_FUEL = 49
 RT_STR_ERR_STACK = 51
 RT_STR_ERR_ASSERT = 52
@@ -30494,7 +30495,7 @@ call_host_native:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l7: u64, e0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l7: u64, l8: u64, e0: u64), align 16
             r_s0 := a0
             t0 := a1
             t0:32 := t0:32
@@ -30517,12 +30518,12 @@ call_host_native:
             a3 := r_s4
             invoke rt.rt_host_call
             t0 := r0
-            r_s1 := t0
-            r_s2 = mem64[stack + frame.l4]
-            if r_s1 >s 0 then
+            r_s2 := t0
+            r_s1 = mem64[stack + frame.l4]
+            if r_s2 >s 0 then
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            t0 := r_s1
+            t0 := r_s2
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e0]
@@ -30530,13 +30531,36 @@ call_host_native:
             t0:32 := t0:32
             mem64[stack + frame.l7] = t0
             t0 = mem64[stack + frame.l7]
-            if t0 >u r_s2 then
-            r_s2 = mem64[stack + frame.l7]
+            if t0 >u r_s1 then
+            r_s1 = mem64[stack + frame.l7]
             end
+            else
+            t0 = 2
+            t0 = -t0
+            if r_s2 ~= t0 then
+                goto .L791
             end
-            t0 := r_s2
-            mem32[r_s0 + 136] = t0
+            t0 = mem32[r_s0 + 52]
+            if t0 ~= 5 then
+                goto .L791
+            end
+            t0 := r_s3
+            mem64[stack + frame.e0] = t0
+            t0 = mem32[r_s0 + 148]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.l8] = t0
+            t0 = mem64[stack + frame.l8]
+            if t0 >u r_s1 then
+            r_s1 = mem64[stack + frame.l8]
+            end
+            .L791:
+            end
             t0 := r_s1
+            mem32[r_s0 + 136] = t0
+            t0 := r_s2
             r0 := t0
         .ret:
         end
@@ -30557,7 +30581,7 @@ nat_collectgarbage:
             r_s4 := a2
             r_s4:32 := r_s4:32
             if r_s4 == 0 then
-                goto .L792
+                goto .L793
             end
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
@@ -30568,15 +30592,15 @@ nat_collectgarbage:
             t0 += t1
             t0 = mem32[t0]
             if t0 ~= 0 then
-                goto .L791
+                goto .L792
             end
-            .L792:
+            .L793:
             a0 := r_s0
             invoke core.gc_collect
             t0 = 0
             r0 := t0
             goto .ret
-            .L791:
+            .L792:
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -30603,7 +30627,7 @@ nat_collectgarbage:
             t0 = mem32[r_s1 + 16]
             t1 = mem64[stack + frame.l5]
             if t0 ~= t1 then
-                goto .L793
+                goto .L794
             end
             t0 = mem64[r_s1 + 24]
             mem64[stack + frame.e0] = t0
@@ -30618,14 +30642,14 @@ nat_collectgarbage:
             invoke rt.rt_memcmp
             t0 := r0
             if t0 ~= 0 then
-                goto .L793
+                goto .L794
             end
             a0 := r_s0
             invoke core.gc_collect
             t0 = 0
             r0 := t0
             goto .ret
-            .L793:
+            .L794:
             a0 = 151
             invoke rt.rt_str_len
             t0 := r0
@@ -30633,7 +30657,7 @@ nat_collectgarbage:
             t0 = mem32[r_s1 + 16]
             t1 = mem64[stack + frame.l6]
             if t0 ~= t1 then
-                goto .L794
+                goto .L795
             end
             t0 = mem64[r_s1 + 24]
             mem64[stack + frame.e0] = t0
@@ -30648,7 +30672,7 @@ nat_collectgarbage:
             invoke rt.rt_memcmp
             t0 := r0
             if t0 ~= 0 then
-                goto .L794
+                goto .L795
             end
             t0 = mem64[r_s0 + 32]
             a0 := t0
@@ -30675,34 +30699,34 @@ nat_collectgarbage:
             t0 = 1
             r0 := t0
             goto .ret
-            .L794:
+            .L795:
             t0 = mem32[r_s1 + 16]
             if t0 ~= 4 then
-                goto .L795
+                goto .L796
             end
             t0 = mem64[r_s1 + 24]
             t0 = mem8[t0]
             if t0 ~= 115 then
-                goto .L795
+                goto .L796
             end
             t0 = mem64[r_s1 + 24]
             t0 = mem8[t0 + 1]
             if t0 ~= 116 then
-                goto .L795
+                goto .L796
             end
             t0 = mem64[r_s1 + 24]
             t0 = mem8[t0 + 2]
             if t0 ~= 101 then
-                goto .L795
+                goto .L796
             end
             t0 = mem64[r_s1 + 24]
             t0 = mem8[t0 + 3]
             if t0 ~= 112 then
-                goto .L795
+                goto .L796
             end
             r_s3 = 64
             if r_s4 <u 2 then
-                goto .L796
+                goto .L797
             end
             t0 := r_s2
             t0 += 1
@@ -30717,7 +30741,7 @@ nat_collectgarbage:
             t0 += t1
             t0 = mem32[t0]
             if t0 == 0 then
-                goto .L796
+                goto .L797
             end
             t0 := r_s2
             t0 += 1
@@ -30736,13 +30760,13 @@ nat_collectgarbage:
             mem64[stack + frame.l10] = r1
             t0 = mem64[stack + frame.l10]
             if t0 ~= 0 then
-                goto .L797
+                goto .L798
             end
             a0 := r_s0
             a1 = 53
             invoke set_err_rt
             goto .ret
-            .L797:
+            .L798:
             t0 = mem64[stack + frame.l9]
             if t0 <=s 0 then
             r_s3 = 1
@@ -30750,7 +30774,7 @@ nat_collectgarbage:
             t0 = mem64[stack + frame.l9]
             r_s3 := t0
             end
-            .L796:
+            .L797:
             a0 := r_s0
             a1 := r_s3
             invoke core.kahlua_vm_gc_step
@@ -30779,7 +30803,7 @@ nat_collectgarbage:
             t0 = 1
             r0 := t0
             goto .ret
-            .L795:
+            .L796:
             a0 := r_s0
             a1 = 53
             invoke set_err_rt
@@ -30891,7 +30915,7 @@ nat_coro_isyieldable:
             r_s1 = 0
             t0 = mem64[stack + frame.l2]
             if t0 <u 1 then
-                goto .L798
+                goto .L799
             end
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
@@ -30902,7 +30926,7 @@ nat_coro_isyieldable:
             t0 += t1
             t0 = mem32[t0]
             if t0 == 0 then
-                goto .L798
+                goto .L799
             end
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
@@ -30929,44 +30953,44 @@ nat_coro_isyieldable:
             if t0 == t1 then
             t0 = mem8[r_s2 + 91]
             if t0 ~= 0 then
-                goto .L799
-            end
-            t0 = mem16[r_s0 + 244]
-            if t0 ~= 0 then
-                goto .L799
-            end
-            r_s1 = 1
-            .L799:
-            else
-            t0 = mem8[r_s2 + 91]
-            if t0 ~= 0 then
                 goto .L800
             end
-            t0 = mem32[r_s2 + 76]
+            t0 = mem16[r_s0 + 244]
             if t0 ~= 0 then
                 goto .L800
             end
             r_s1 = 1
             .L800:
+            else
+            t0 = mem8[r_s2 + 91]
+            if t0 ~= 0 then
+                goto .L801
             end
-            goto .L801
-            .L798:
+            t0 = mem32[r_s2 + 76]
+            if t0 ~= 0 then
+                goto .L801
+            end
+            r_s1 = 1
+            .L801:
+            end
+            goto .L802
+            .L799:
             t0 = mem64[r_s0 + 248]
             if t0 == 0 then
-                goto .L802
+                goto .L803
             end
             t0 = mem64[r_s0 + 248]
             t0 = mem8[t0 + 91]
             if t0 ~= 0 then
-                goto .L802
+                goto .L803
             end
             t0 = mem16[r_s0 + 244]
             if t0 ~= 0 then
-                goto .L802
+                goto .L803
             end
             r_s1 = 1
+            .L803:
             .L802:
-            .L801:
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -31008,13 +31032,13 @@ nat_coro_running:
             invoke core.vm_ensure_stack
             t0 := r0
             if t0 ~= 0 then
-                goto .L803
+                goto .L804
             end
             t0 = 1
             t0 = -t0
             r0 := t0
             goto .ret
-            .L803:
+            .L804:
             t0 = mem64[r_s0 + 248]
             if t0 == 0 then
             a0 := r_s0
@@ -31111,13 +31135,13 @@ nat_preload_searcher:
             else
             t0 = mem32[r_s3]
             if t0 == 2 then
-                goto .L805
+                goto .L806
             end
             t0 = mem32[r_s3]
             if t0 ~= 3 then
-                goto .L804
+                goto .L805
             end
-            .L805:
+            .L806:
             a0 := r_s0
             a1 := r_s3
             invoke core.kval_tostring
@@ -31144,13 +31168,13 @@ nat_preload_searcher:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-            goto .L806
-            .L804:
+            goto .L807
+            .L805:
             a0 := r_s0
             a1 = 53
             invoke set_err_rt
             goto .ret
-            .L806:
+            .L807:
             end
             a0 := r_s0
             invoke core.vm_get_pkg_tbl
@@ -31165,12 +31189,12 @@ nat_preload_searcher:
             invoke core.ktable_get_rt
             t0 := r0
             if t0 == 0 then
-                goto .L807
+                goto .L808
             end
             addr_stack @t0, frame.l6
             t0 = mem32[t0]
             if t0 ~= 5 then
-                goto .L807
+                goto .L808
             end
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 8]
@@ -31203,7 +31227,7 @@ nat_preload_searcher:
             invoke core.vm_ensure_stack
             t0 := r0
             if t0 ~= 0 then
-                goto .L808
+                goto .L809
             end
             if r_s4 ~= 0 then
             a0 := r_s0
@@ -31214,7 +31238,7 @@ nat_preload_searcher:
             a1 = 51
             invoke set_err_rt
             goto .ret
-            .L808:
+            .L809:
             addr_stack @t0, frame.l11
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -31353,7 +31377,7 @@ nat_preload_searcher:
             r0 := t0
             goto .ret
             end
-            .L807:
+            .L808:
             end
             addr_stack @t0, frame.l14
             mem64[stack + frame.e0] = t0
@@ -31665,27 +31689,6 @@ nat_preload_searcher:
             invoke fmt_buf_append
             t0 := r0
             if t0 ~= 0 then
-                goto .L809
-            end
-            a0 := r_s0
-            addr_stack @t0, frame.l14
-            a1 := t0
-            invoke fmt_buf_free
-            t0 = 1
-            t0 = -t0
-            r0 := t0
-            goto .ret
-            .L809:
-            a0 := r_s0
-            addr_stack @t0, frame.l14
-            a1 := t0
-            t0 = mem64[r_s1 + 24]
-            a2 := t0
-            t0 = mem32[r_s1 + 16]
-            a3 := t0
-            invoke fmt_buf_append
-            t0 := r0
-            if t0 ~= 0 then
                 goto .L810
             end
             a0 := r_s0
@@ -31700,13 +31703,10 @@ nat_preload_searcher:
             a0 := r_s0
             addr_stack @t0, frame.l14
             a1 := t0
-            addr_stack @t0, frame.l16
-            mem64[stack + frame.e0] = t0
-            t0 = 0
-            t1 = mem64[stack + frame.e0]
-            t0 += t1
+            t0 = mem64[r_s1 + 24]
             a2 := t0
-            a3 = 2
+            t0 = mem32[r_s1 + 16]
+            a3 := t0
             invoke fmt_buf_append
             t0 := r0
             if t0 ~= 0 then
@@ -31721,6 +31721,30 @@ nat_preload_searcher:
             r0 := t0
             goto .ret
             .L811:
+            a0 := r_s0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            addr_stack @t0, frame.l16
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a2 := t0
+            a3 = 2
+            invoke fmt_buf_append
+            t0 := r0
+            if t0 ~= 0 then
+                goto .L812
+            end
+            a0 := r_s0
+            addr_stack @t0, frame.l14
+            a1 := t0
+            invoke fmt_buf_free
+            t0 = 1
+            t0 = -t0
+            r0 := t0
+            goto .ret
+            .L812:
             a0 := r_s0
             addr_stack @t0, frame.l14
             t0 = mem64[t0]
@@ -31779,11 +31803,11 @@ kahlua_call_native:
             r_s2 := a3
             r_s2:32 := r_s2:32
             if r_s3 <u 100 then
-                goto .L812
+                goto .L813
             end
             t0 = mem64[r_s0 + 128]
             if t0 == 0 then
-                goto .L812
+                goto .L813
             end
             a0 := r_s0
             a1 := r_s3
@@ -31791,566 +31815,566 @@ kahlua_call_native:
             a3 := r_s2
             invoke call_host_native
             goto .ret
-            .L812:
+            .L813:
             t0 := r_s3
             match t0
-            when 1 goto .L813
-            when 2 goto .L814
-            when 3 goto .L815
-            when 4 goto .L816
-            when 5 goto .L817
-            when 6 goto .L818
-            when 7 goto .L819
-            when 8 goto .L820
-            when 9 goto .L821
-            when 11 goto .L822
-            when 12 goto .L823
-            when 13 goto .L824
-            when 14 goto .L825
-            when 15 goto .L826
-            when 16 goto .L827
-            when 20 goto .L828
-            when 21 goto .L829
-            when 22 goto .L830
-            when 23 goto .L831
-            when 24 goto .L832
-            when 25 goto .L833
-            when 26 goto .L834
-            when 27 goto .L835
-            when 30 goto .L836
-            when 31 goto .L837
-            when 32 goto .L838
-            when 33 goto .L839
-            when 34 goto .L840
-            when 35 goto .L841
-            when 36 goto .L842
-            when 37 goto .L843
-            when 38 goto .L844
-            when 39 goto .L845
-            when 40 goto .L846
-            when 41 goto .L847
-            when 42 goto .L848
-            when 43 goto .L849
-            when 44 goto .L850
-            when 45 goto .L851
-            when 46 goto .L852
-            when 47 goto .L853
-            when 48 goto .L854
-            when 49 goto .L855
-            when 50 goto .L856
-            when 51 goto .L857
-            when 53 goto .L858
-            when 54 goto .L859
-            when 55 goto .L860
-            when 56 goto .L861
-            when 57 goto .L862
-            when 58 goto .L863
-            when 59 goto .L864
-            when 60 goto .L865
-            when 61 goto .L866
-            when 62 goto .L867
-            when 63 goto .L868
-            when 64 goto .L869
-            when 65 goto .L870
-            when 66 goto .L871
-            when 67 goto .L872
-            when 68 goto .L873
-            when 69 goto .L874
-            when 70 goto .L875
-            when 71 goto .L876
-            when 72 goto .L877
-            when 73 goto .L878
-            when 74 goto .L879
-            when 75 goto .L880
-            when 76 goto .L881
-            when 77 goto .L882
-            when 78 goto .L883
-            when 79 goto .L884
-            when 80 goto .L885
-            when 82 goto .L886
-            when 86 goto .L887
-            when 88 goto .L888
-            when 89 goto .L889
-            when 91 goto .L890
-            else goto .L892
+            when 1 goto .L814
+            when 2 goto .L815
+            when 3 goto .L816
+            when 4 goto .L817
+            when 5 goto .L818
+            when 6 goto .L819
+            when 7 goto .L820
+            when 8 goto .L821
+            when 9 goto .L822
+            when 11 goto .L823
+            when 12 goto .L824
+            when 13 goto .L825
+            when 14 goto .L826
+            when 15 goto .L827
+            when 16 goto .L828
+            when 20 goto .L829
+            when 21 goto .L830
+            when 22 goto .L831
+            when 23 goto .L832
+            when 24 goto .L833
+            when 25 goto .L834
+            when 26 goto .L835
+            when 27 goto .L836
+            when 30 goto .L837
+            when 31 goto .L838
+            when 32 goto .L839
+            when 33 goto .L840
+            when 34 goto .L841
+            when 35 goto .L842
+            when 36 goto .L843
+            when 37 goto .L844
+            when 38 goto .L845
+            when 39 goto .L846
+            when 40 goto .L847
+            when 41 goto .L848
+            when 42 goto .L849
+            when 43 goto .L850
+            when 44 goto .L851
+            when 45 goto .L852
+            when 46 goto .L853
+            when 47 goto .L854
+            when 48 goto .L855
+            when 49 goto .L856
+            when 50 goto .L857
+            when 51 goto .L858
+            when 53 goto .L859
+            when 54 goto .L860
+            when 55 goto .L861
+            when 56 goto .L862
+            when 57 goto .L863
+            when 58 goto .L864
+            when 59 goto .L865
+            when 60 goto .L866
+            when 61 goto .L867
+            when 62 goto .L868
+            when 63 goto .L869
+            when 64 goto .L870
+            when 65 goto .L871
+            when 66 goto .L872
+            when 67 goto .L873
+            when 68 goto .L874
+            when 69 goto .L875
+            when 70 goto .L876
+            when 71 goto .L877
+            when 72 goto .L878
+            when 73 goto .L879
+            when 74 goto .L880
+            when 75 goto .L881
+            when 76 goto .L882
+            when 77 goto .L883
+            when 78 goto .L884
+            when 79 goto .L885
+            when 80 goto .L886
+            when 82 goto .L887
+            when 86 goto .L888
+            when 88 goto .L889
+            when 89 goto .L890
+            when 91 goto .L891
+            else goto .L893
             end
-            .L813:
-            a0 := r_s0
-            a1 := r_s1
-            a2 := r_s2
-            invoke nat_print
-            goto .L891
             .L814:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_tostring
-            goto .L891
+            invoke nat_print
+            goto .L892
             .L815:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_tonumber
-            goto .L891
+            invoke nat_tostring
+            goto .L892
             .L816:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_type
-            goto .L891
+            invoke nat_tonumber
+            goto .L892
             .L817:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_pairs
-            goto .L891
+            invoke nat_type
+            goto .L892
             .L818:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_ipairs
-            goto .L891
+            invoke nat_pairs
+            goto .L892
             .L819:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_ipairs_iter
-            goto .L891
+            invoke nat_ipairs
+            goto .L892
             .L820:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_next
-            goto .L891
+            invoke nat_ipairs_iter
+            goto .L892
             .L821:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_select
-            goto .L891
+            invoke nat_next
+            goto .L892
             .L822:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_error
-            goto .L891
+            invoke nat_select
+            goto .L892
             .L823:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_assert
-            goto .L891
+            invoke nat_error
+            goto .L892
             .L824:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_rawget
-            goto .L891
+            invoke nat_assert
+            goto .L892
             .L825:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_rawset
-            goto .L891
+            invoke nat_rawget
+            goto .L892
             .L826:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_rawequal
-            goto .L891
+            invoke nat_rawset
+            goto .L892
             .L827:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_rawlen
-            goto .L891
+            invoke nat_rawequal
+            goto .L892
             .L828:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_create
-            goto .L891
+            invoke nat_rawlen
+            goto .L892
             .L829:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_insert
-            goto .L891
+            invoke nat_table_create
+            goto .L892
             .L830:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_remove
-            goto .L891
+            invoke nat_table_insert
+            goto .L892
             .L831:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_concat
-            goto .L891
+            invoke nat_table_remove
+            goto .L892
             .L832:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_pack
-            goto .L891
+            invoke nat_table_concat
+            goto .L892
             .L833:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_unpack
-            goto .L891
+            invoke nat_table_pack
+            goto .L892
             .L834:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_move
-            goto .L891
+            invoke nat_table_unpack
+            goto .L892
             .L835:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_table_sort
-            goto .L891
+            invoke nat_table_move
+            goto .L892
             .L836:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_len
-            goto .L891
+            invoke nat_table_sort
+            goto .L892
             .L837:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_sub
-            goto .L891
+            invoke nat_string_len
+            goto .L892
             .L838:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_find
-            goto .L891
+            invoke nat_string_sub
+            goto .L892
             .L839:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            a3 = 0
-            invoke nat_string_case
-            goto .L891
+            invoke nat_string_find
+            goto .L892
             .L840:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            a3 = 1
+            a3 = 0
             invoke nat_string_case
-            goto .L891
+            goto .L892
             .L841:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_byte
-            goto .L891
+            a3 = 1
+            invoke nat_string_case
+            goto .L892
             .L842:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_char
-            goto .L891
+            invoke nat_string_byte
+            goto .L892
             .L843:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_rep
-            goto .L891
+            invoke nat_string_char
+            goto .L892
             .L844:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_reverse
-            goto .L891
+            invoke nat_string_rep
+            goto .L892
             .L845:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_format
-            goto .L891
+            invoke nat_string_reverse
+            goto .L892
             .L846:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_abs
-            goto .L891
+            invoke nat_string_format
+            goto .L892
             .L847:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            a3 = 0
-            invoke nat_math_minmax
-            goto .L891
+            invoke nat_math_abs
+            goto .L892
             .L848:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            a3 = 1
+            a3 = 0
             invoke nat_math_minmax
-            goto .L891
+            goto .L892
             .L849:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            a3 = 0
-            invoke nat_math_floor_ceil
-            goto .L891
+            a3 = 1
+            invoke nat_math_minmax
+            goto .L892
             .L850:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            a3 = 1
+            a3 = 0
             invoke nat_math_floor_ceil
-            goto .L891
+            goto .L892
             .L851:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_type
-            goto .L891
+            a3 = 1
+            invoke nat_math_floor_ceil
+            goto .L892
             .L852:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_tointeger
-            goto .L891
+            invoke nat_math_type
+            goto .L892
             .L853:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_ult
-            goto .L891
+            invoke nat_math_tointeger
+            goto .L892
             .L854:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_sqrt
-            goto .L891
+            invoke nat_math_ult
+            goto .L892
             .L855:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_fmod
-            goto .L891
+            invoke nat_math_sqrt
+            goto .L892
             .L856:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_setmetatable
-            goto .L891
+            invoke nat_math_fmod
+            goto .L892
             .L857:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_getmetatable
-            goto .L891
+            invoke nat_setmetatable
+            goto .L892
             .L858:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_debug_traceback
-            goto .L891
+            invoke nat_getmetatable
+            goto .L892
             .L859:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_random
-            goto .L891
+            invoke nat_debug_traceback
+            goto .L892
             .L860:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_randomseed
-            goto .L891
+            invoke nat_math_random
+            goto .L892
             .L861:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_sin
-            goto .L891
+            invoke nat_math_randomseed
+            goto .L892
             .L862:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_cos
-            goto .L891
+            invoke nat_math_sin
+            goto .L892
             .L863:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_tan
-            goto .L891
+            invoke nat_math_cos
+            goto .L892
             .L864:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_asin
-            goto .L891
+            invoke nat_math_tan
+            goto .L892
             .L865:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_acos
-            goto .L891
+            invoke nat_math_asin
+            goto .L892
             .L866:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_atan
-            goto .L891
+            invoke nat_math_acos
+            goto .L892
             .L867:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_exp
-            goto .L891
+            invoke nat_math_atan
+            goto .L892
             .L868:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_log
-            goto .L891
+            invoke nat_math_exp
+            goto .L892
             .L869:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_rad
-            goto .L891
+            invoke nat_math_log
+            goto .L892
             .L870:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_deg
-            goto .L891
+            invoke nat_math_rad
+            goto .L892
             .L871:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_math_modf
-            goto .L891
+            invoke nat_math_deg
+            goto .L892
             .L872:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_pack
-            goto .L891
+            invoke nat_math_modf
+            goto .L892
             .L873:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_unpack
-            goto .L891
+            invoke nat_string_pack
+            goto .L892
             .L874:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_packsize
-            goto .L891
+            invoke nat_string_unpack
+            goto .L892
             .L875:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_utf8_char
-            goto .L891
+            invoke nat_string_packsize
+            goto .L892
             .L876:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_utf8_codepoint
-            goto .L891
+            invoke nat_utf8_char
+            goto .L892
             .L877:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_utf8_codes
-            goto .L891
+            invoke nat_utf8_codepoint
+            goto .L892
             .L878:
+            a0 := r_s0
+            a1 := r_s1
+            a2 := r_s2
+            invoke nat_utf8_codes
+            goto .L892
+            .L879:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
             a3 = 0
             invoke nat_utf8_codes_iter
-            goto .L891
-            .L879:
+            goto .L892
+            .L880:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
             a3 = 1
             invoke nat_utf8_codes_iter
-            goto .L891
-            .L880:
-            a0 := r_s0
-            a1 := r_s1
-            a2 := r_s2
-            invoke nat_utf8_len
-            goto .L891
+            goto .L892
             .L881:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_utf8_offset
-            goto .L891
+            invoke nat_utf8_len
+            goto .L892
             .L882:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_match
-            goto .L891
+            invoke nat_utf8_offset
+            goto .L892
             .L883:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_gmatch
-            goto .L891
+            invoke nat_string_match
+            goto .L892
             .L884:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_gmatch_iter
-            goto .L891
+            invoke nat_string_gmatch
+            goto .L892
             .L885:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_string_gsub
-            goto .L891
+            invoke nat_string_gmatch_iter
+            goto .L892
             .L886:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_collectgarbage
-            goto .L891
+            invoke nat_string_gsub
+            goto .L892
             .L887:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_coro_status
-            goto .L891
+            invoke nat_collectgarbage
+            goto .L892
             .L888:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_coro_isyieldable
-            goto .L891
+            invoke nat_coro_status
+            goto .L892
             .L889:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
-            invoke nat_coro_running
-            goto .L891
+            invoke nat_coro_isyieldable
+            goto .L892
             .L890:
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
+            invoke nat_coro_running
+            goto .L892
+            .L891:
+            a0 := r_s0
+            a1 := r_s1
+            a2 := r_s2
             invoke nat_preload_searcher
-            goto .L891
-            .L892:
+            goto .L892
+            .L893:
             t0 = mem64[r_s0 + 128]
             if t0 ~= 0 then
             a0 := r_s0
@@ -32363,7 +32387,7 @@ kahlua_call_native:
             a0 := r_s0
             a1 = 53
             invoke set_err_rt
-            .L891:
+            .L892:
         .ret:
         end
         ret
@@ -32372,8 +32396,8 @@ kahlua_call_native:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=55777743189e3aefc614e1c1884f35909e8aa13a1891a9307b7816c0148d9746 target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=9604ebe5e078a58093b4a0efe6b8d21b5d7fa7e3a23746918770f7bfc100a212
+// @hydro-tool ver=0.1.0 commit=dev blake3=45a017bd0603e800f146b9c6170423da863959fc0b9df90770bb87f3f770a6eb target=portable
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=219cec6b48ad6912948df3d6d343bf9e48ea105bd3c3d2462c33eee544514396
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=3fdf325808b1f1b07b6afdd1cdb8f64d538e8e4a1f56dc726b5f365a8401c761
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=a602e282d8b9653b27f1122672a1db1efb24691b4de601d461039ac46a560b64
 // @hydro-provenance-end

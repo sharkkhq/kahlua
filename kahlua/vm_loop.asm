@@ -13,6 +13,7 @@ elseif_arch aarch64
 end
 
 // ABI offset assertions (verified statically against core.asm)
+assert core.VmState.err_kind == 52
 assert core.VmState.stack == 56
 assert core.VmState.frames == 64
 assert core.VmState.env == 80
@@ -114,6 +115,27 @@ contract kahlua_vm_call_val
 end
 
 contract kahlua_vm_call_ref
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract kahlua_vm_resume
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract kahlua_vm_resume_err
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract kahlua_vm_coro_resume
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -1472,6 +1494,17 @@ vm_run_fast:
                 invoke std.kahlua_call_native
                 s_fuel = mem64[s_vm + 120]
                 if r0 <s 0 then
+                    t0 = -2
+                    if r0 == t0 then
+                        a0 := s_vm
+                        a1 = mem64[stack + frame.nat_slot]
+                        a2 = 1
+                        invoke vm.vm_on_host_yield
+                        if r0 ~= 0 then
+                            goto .done
+                        end
+                        goto .reload_frame
+                    end
                     a0 := s_vm
                     invoke vm.vm_on_native_err
                     if r0 ~= 0 then
@@ -1966,7 +1999,11 @@ kahlua_vm_call_global:
             s_vm := a0
             invoke vm.vm_call_global_setup
             if r0 ~= 0 then
-                a1 := r0
+                if r0 == 5 then
+                    a1 = 2
+                else
+                    a1 := r0
+                end
                 a0 := s_vm
                 invoke vm.vm_eval_finish
                 r0 := r1
@@ -1995,7 +2032,11 @@ kahlua_vm_call_val:
             s_vm := a0
             invoke vm.vm_call_val_setup
             if r0 ~= 0 then
-                a1 := r0
+                if r0 == 5 then
+                    a1 = 2
+                else
+                    a1 := r0
+                end
                 a0 := s_vm
                 invoke vm.vm_eval_finish
                 r0 := r1
@@ -2024,7 +2065,11 @@ kahlua_vm_call_ref:
             s_vm := a0
             invoke vm.vm_call_ref_setup
             if r0 ~= 0 then
-                a1 := r0
+                if r0 == 5 then
+                    a1 = 2
+                else
+                    a1 := r0
+                end
                 a0 := s_vm
                 invoke vm.vm_eval_finish
                 r0 := r1
@@ -2036,6 +2081,107 @@ kahlua_vm_call_ref:
                 a0 := s_vm
                 invoke vm.vm_eval_finish
                 r0 := r1
+            end
+        end
+        ret
+    end
+
+// kahlua_vm_resume(a0=vm, a1=yield_id, a2=args, a3=nargs, a4=fuel) -> r0=err_kind
+align 16
+kahlua_vm_resume:
+    do
+        let s_vm @ abi.s0
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, align 16
+            s_vm := a0
+            invoke vm.vm_resume_setup
+            t0 = -2
+            if r0 == t0 then
+                r0 = mem32[s_vm + 52]       // vm.err_kind
+            elseif r0 ~= 0 then
+                if r0 == 1 then
+                    a1 = 2                  // VM_YIELD
+                else
+                    a1 := r0
+                end
+                a0 := s_vm
+                invoke vm.vm_resume_finish
+            else
+                a0 := s_vm
+                a1 = 0
+                invoke vm_run_fast
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_resume_finish
+            end
+        end
+        ret
+    end
+
+// kahlua_vm_resume_err(a0=vm, a1=yield_id, a2=err_val, a3=fuel) -> r0=err_kind
+align 16
+kahlua_vm_resume_err:
+    do
+        let s_vm @ abi.s0
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, align 16
+            s_vm := a0
+            invoke vm.vm_resume_err_setup
+            t0 = -2
+            if r0 == t0 then
+                r0 = mem32[s_vm + 52]       // vm.err_kind
+            elseif r0 ~= 0 then
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_resume_finish
+            else
+                a0 := s_vm
+                a1 = 0
+                invoke vm_run_fast
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_resume_finish
+            end
+        end
+        ret
+    end
+
+// kahlua_vm_coro_resume(a0=vm, a1=coro_val, a2=args, a3=nargs, a4=fuel) -> r0=err_kind
+align 16
+kahlua_vm_coro_resume:
+    do
+        let s_vm @ abi.s0
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, align 16
+            s_vm := a0
+            invoke vm.vm_coro_resume_host_setup
+            t0 = -2
+            if r0 == t0 then
+                r0 = mem32[s_vm + 52]       // vm.err_kind
+            elseif r0 ~= 0 then
+                if r0 == 1 then
+                    a1 = 2                  // VM_YIELD
+                else
+                    a1 := r0
+                end
+                a0 := s_vm
+                invoke vm.vm_resume_finish
+            else
+                a0 := s_vm
+                a1 = 0
+                invoke vm_run_fast
+                a1 := r0
+                a0 := s_vm
+                invoke vm.vm_resume_finish
             end
         end
         ret

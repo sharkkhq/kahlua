@@ -36,6 +36,7 @@ const ERR_COMPILE: u32 = 1
 const ERR_RUNTIME: u32 = 2
 const ERR_FUEL:    u32 = 3
 const ERR_OOM:     u32 = 4
+const ERR_YIELD:   u32 = 5
 
 const PROTO_VARARG:       u32 = 1
 const PROTO_NAMED_VARARG: u32 = 2
@@ -752,6 +753,43 @@ function vm_exec_coro_yield(vm: *core.VmState, call_slot: u32, nargs: u32, ret_w
     return true
 end
 
+function vm_suspend_host_yield(vm: *core.VmState, call_slot: u32, ret_want: u32, is_pcall: u32, pcall_slot: u32): bool
+    local nvals: u32 = vm.last_nret
+    vm.err_kind = ERR_OK
+    core.kval_set_nil(&vm.err_val)
+    if vm.c_nny ~= 0 then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_YIELD_CBOUND)
+        if is_pcall ~= 0 then
+            return vm_finish_pcall_err(vm, is_pcall, pcall_slot, ret_want)
+        end
+        return vm_handle_error(vm)
+    end
+    if call_slot + 1 + nvals > vm.stack_top then
+        vm.stack_top = call_slot + 1 + nvals
+    end
+    local co: *core.KCoro = vm_ensure_main_coro(vm)
+    if (co as u64) == 0 then
+        return false
+    end
+    co.yield_base = call_slot
+    co.yield_nret = nvals
+    co.yield_rwant = ret_want
+    co.yield_pcall = is_pcall as u8
+    co.started = 1
+    co.status = CORO_SUSPENDED
+    return true
+end
+
+export function vm_on_host_yield(vm: *core.VmState, call_slot: u32, ret_want: u32): i32
+    if not vm_suspend_host_yield(vm, call_slot, ret_want, 0, 0) then
+        return -1
+    end
+    if (vm.running_coro as u64) ~= 0 and vm.running_coro.status == CORO_SUSPENDED then
+        return VM_YIELD
+    end
+    return 0
+end
+
 function vm_coro_resume_impl(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32, flags: u32, pcall_slot: u32): bool
     local is_pcall: u32 = flags & 3
     local is_wrap: bool = (flags & 4) ~= 0
@@ -1207,6 +1245,9 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
         // Regular native call
         local nret_i: i64 = std.kahlua_call_native(vm, nat_id, call_slot + 1, nargs)
         if nret_i < 0 then
+            if nret_i == -2 and vm.err_kind == ERR_YIELD then
+                return vm_suspend_host_yield(vm, call_slot, ret_want, is_pcall, pcall_slot)
+            end
             if vm.err_kind == ERR_OK then
                 vm.err_kind = ERR_RUNTIME
             end
@@ -4096,7 +4137,23 @@ export function vm_eval_setup(vm: *core.VmState, src_ptr: *const u8, src_len: u6
 end
 
 export function vm_eval_finish(vm: *core.VmState, rc: i32): (u64, i32)
+    if rc == VM_YIELD then
+        local co: *core.KCoro = vm.running_coro
+        if (co as u64) ~= 0 then
+            if core.vm_yield_queue_push(vm, co) < 0 then
+                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                vm_close_upvals(vm, 0)
+                vm_detach_running_coro(vm)
+                vm_output_unhandled_err(vm)
+                return vm.out_len, ERR_OOM as i32
+            end
+            vm.last_nret = co.yield_nret
+            vm.err_kind = ERR_YIELD
+            return vm.out_len, ERR_YIELD as i32
+        end
+    end
     vm_close_upvals(vm, 0)
+    vm_detach_running_coro(vm)
     if rc ~= 0 then
         vm_output_unhandled_err(vm)
         return vm.out_len, vm.err_kind as i32
@@ -4235,6 +4292,9 @@ export function vm_call_val_setup(vm: *core.VmState, fn_val: *const core.KVal, a
     if not vm_do_call(vm, 0, nargs, MULTRET, 0, 0) then
         return vm.err_kind as i32
     end
+    if (vm.running_coro as u64) ~= 0 and vm.running_coro.status == CORO_SUSPENDED then
+        return ERR_YIELD as i32
+    end
     return 0
 end
 
@@ -4259,6 +4319,282 @@ export function vm_call_ref_setup(vm: *core.VmState, ref_id: i64, args: *const c
         return ERR_RUNTIME as i32
     end
     return vm_call_val_setup(vm, &fn_v, args, nargs, fuel)
+end
+
+// ---- Host-Driven Async Coroutine Yield & Resume (Issue #19) ----
+
+function vm_deliver_resume_args(vm: *core.VmState, co: *core.KCoro, args: *const core.KVal, nargs: u32): bool
+    local y_dst: u32 = co.yield_base
+    local y_extra: u32 = 0
+    if co.yield_pcall ~= 0 then
+        y_dst = co.yield_base - 1
+        y_extra = 1
+    end
+    local pushed: u32 = 0
+    if nargs > 0 and (args as u64) ~= 0 then
+        for i in 0 ..< (nargs as u64) do
+            local av: *core.KVal = ((args as u64) + i * 16) as *core.KVal
+            pushed += core.gc_push_val_root(vm, av)
+        end
+    end
+    local ok_st: bool = vm_ensure_stack(vm, y_dst + y_extra + nargs + 16)
+    if pushed > 0 then core.gc_pop_roots(vm, pushed) end
+    if not ok_st then
+        return false
+    end
+    if co.yield_pcall ~= 0 then
+        core.kval_set_bool(slot(vm, y_dst), 1)
+    end
+    for i in 0 ..< (nargs as u64) do
+        if (args as u64) ~= 0 then
+            local src: *core.KVal = ((args as u64) + i * 16) as *core.KVal
+            core.kval_copy(slot(vm, y_dst + y_extra + (i as u32)), src)
+        else
+            core.kval_set_nil(slot(vm, y_dst + y_extra + (i as u32)))
+        end
+    end
+    adjust_results(vm, y_dst, nargs + y_extra, co.yield_rwant)
+    return true
+end
+
+// Returns: 0 = run vm_run_fast, 1 = yielded during setup, -1 = error post-swap, -2 = pre-swap err (in vm.err_kind)
+export function vm_resume_setup(vm: *core.VmState, yield_id: i64, args: *const core.KVal, nargs: u32, fuel: u64): i32
+    local co: *core.KCoro = core.vm_yield_queue_pop(vm, yield_id)
+    if (co as u64) == 0 or co.status ~= CORO_SUSPENDED then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_RESUME_NON_SUSP)
+        return -2
+    end
+    if co.is_main ~= 0 then
+        if (vm.running_coro as u64) ~= (co as u64) then
+            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_RESUME_DEAD)
+            return -2
+        end
+        co.status = CORO_RUNNING
+    else
+        local pushed: u32 = 1
+        core.gc_push_root(vm, co as *core.GCHdr)
+        if nargs > 0 and (args as u64) ~= 0 then
+            for i in 0 ..< (nargs as u64) do
+                pushed += core.gc_push_val_root(vm, ((args as u64) + i * 16) as *core.KVal)
+            end
+        end
+        local caller: *core.KCoro = vm_ensure_main_coro(vm)
+        core.gc_pop_roots(vm, pushed)
+        if (caller as u64) == 0 then
+            return -2
+        end
+        caller.status = CORO_NORMAL
+        co.caller = caller
+        co.status = CORO_RUNNING
+        vm_swap_coro(vm, caller, co)
+        vm.running_coro = co
+    end
+    vm.fuel = fuel
+    vm.err_kind = ERR_OK
+    core.kval_set_nil(&vm.err_val)
+    if not vm_deliver_resume_args(vm, co, args, nargs) then
+        return -1
+    end
+    return 0
+end
+
+export function vm_resume_err_setup(vm: *core.VmState, yield_id: i64, err_val: *const core.KVal, fuel: u64): i32
+    local co: *core.KCoro = core.vm_yield_queue_pop(vm, yield_id)
+    if (co as u64) == 0 or co.status ~= CORO_SUSPENDED then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_RESUME_NON_SUSP)
+        return -2
+    end
+    local lev: core.KVal
+    if (err_val as u64) ~= 0 then
+        core.kval_copy(&lev, err_val as *core.KVal)
+    else
+        core.kval_set_nil(&lev)
+    end
+    if co.is_main ~= 0 then
+        if (vm.running_coro as u64) ~= (co as u64) then
+            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_RESUME_DEAD)
+            return -2
+        end
+        co.status = CORO_RUNNING
+    else
+        local pushed: u32 = 1
+        core.gc_push_root(vm, co as *core.GCHdr)
+        pushed += core.gc_push_val_root(vm, &lev)
+        local caller: *core.KCoro = vm_ensure_main_coro(vm)
+        core.gc_pop_roots(vm, pushed)
+        if (caller as u64) == 0 then
+            return -2
+        end
+        caller.status = CORO_NORMAL
+        co.caller = caller
+        co.status = CORO_RUNNING
+        vm_swap_coro(vm, caller, co)
+        vm.running_coro = co
+    end
+    vm.fuel = fuel
+    vm.err_kind = ERR_RUNTIME
+    core.kval_copy(&vm.err_val, &lev)
+    if co.yield_pcall ~= 0 then
+        if not vm_finish_pcall_err(vm, co.yield_pcall as u32, co.yield_base - 1, co.yield_rwant) then
+            return -1
+        end
+        return 0
+    end
+    if not vm_handle_error(vm) then
+        return -1
+    end
+    return 0
+end
+
+export function vm_coro_resume_host_setup(vm: *core.VmState, coro_val: *const core.KVal, args: *const core.KVal, nargs: u32, fuel: u64): i32
+    if (coro_val as u64) == 0 or coro_val.tag ~= KVAL_THREAD or coro_val.data == 0 then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_BADARG)
+        return -2
+    end
+    local co: *core.KCoro = coro_val.data as *core.KCoro
+    if co.is_main ~= 0 or co.status ~= CORO_SUSPENDED then
+        local sid: u32 = RT_STR_ERR_RESUME_NON_SUSP
+        if co.status == CORO_DEAD then sid = RT_STR_ERR_RESUME_DEAD end
+        vm_set_err_rt(vm, ERR_RUNTIME, sid)
+        return -2
+    end
+    local pushed: u32 = 1
+    core.gc_push_root(vm, co as *core.GCHdr)
+    if nargs > 0 and (args as u64) ~= 0 then
+        for i in 0 ..< (nargs as u64) do
+            pushed += core.gc_push_val_root(vm, ((args as u64) + i * 16) as *core.KVal)
+        end
+    end
+    local caller: *core.KCoro = vm_ensure_main_coro(vm)
+    core.gc_pop_roots(vm, pushed)
+    if (caller as u64) == 0 then
+        return -2
+    end
+    caller.status = CORO_NORMAL
+    co.caller = caller
+    co.status = CORO_RUNNING
+    vm_swap_coro(vm, caller, co)
+    vm.running_coro = co
+    vm.fuel = fuel
+    vm.err_kind = ERR_OK
+    core.kval_set_nil(&vm.err_val)
+
+    if co.started == 0 then
+        co.started = 1
+        local p2: u32 = 0
+        if nargs > 0 and (args as u64) ~= 0 then
+            for i in 0 ..< (nargs as u64) do
+                p2 += core.gc_push_val_root(vm, ((args as u64) + i * 16) as *core.KVal)
+            end
+        end
+        local ok_es: bool = vm_ensure_stack(vm, 1 + nargs + 16)
+        if p2 > 0 then core.gc_pop_roots(vm, p2) end
+        if not ok_es then
+            return -1
+        end
+        for i in 0 ..< (nargs as u64) do
+            if (args as u64) ~= 0 then
+                core.kval_copy(slot(vm, 1 + (i as u32)), ((args as u64) + i * 16) as *core.KVal)
+            else
+                core.kval_set_nil(slot(vm, 1 + (i as u32)))
+            end
+        end
+        vm.stack_top = 1 + nargs
+        if not vm_do_call(vm, 0, nargs, MULTRET, 0, 0) then
+            return -1
+        end
+        if co.status == CORO_SUSPENDED then
+            return 1
+        end
+        return 0
+    end
+    if not vm_deliver_resume_args(vm, co, args, nargs) then
+        return -1
+    end
+    return 0
+end
+
+export function vm_resume_finish(vm: *core.VmState, rc: i32): i32
+    local co: *core.KCoro = vm.running_coro
+    if (co as u64) ~= 0 and co.is_main == 0 and (co.caller as u64) ~= 0 then
+        local caller: *core.KCoro = co.caller
+        if rc == VM_YIELD then
+            co.status = CORO_SUSPENDED
+            local y_base: u32 = co.yield_base
+            local y_nret: u32 = co.yield_nret
+            vm_swap_coro(vm, co, caller)
+            vm.running_coro = caller
+            caller.status = CORO_RUNNING
+            co.caller = nil
+            core.gc_push_root(vm, co as *core.GCHdr)
+            local ok_st: bool = vm_ensure_stack(vm, y_nret + 2)
+            local yid: i64 = -1
+            if ok_st then
+                yid = core.vm_yield_queue_push(vm, co)
+            end
+            core.gc_pop_roots(vm, 1)
+            if (not ok_st) or yid < 0 then
+                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+                return ERR_OOM as i32
+            end
+            for i in 0 ..< (y_nret as u64) do
+                local src: *core.KVal = ((co.stack as u64) + ((y_base + 1 + (i as u32)) as u64) * 16) as *core.KVal
+                core.kval_copy(slot(vm, i as u32), src)
+            end
+            vm.last_nret = y_nret
+            vm.stack_top = y_nret
+            vm.err_kind = ERR_YIELD
+            return ERR_YIELD as i32
+        end
+        if rc == 0 then
+            vm_close_upvals(vm, 0)
+            local nret: u32 = vm.last_nret
+            vm_swap_coro(vm, co, caller)
+            vm.running_coro = caller
+            caller.status = CORO_RUNNING
+            co.caller = nil
+            co.status = CORO_DEAD
+            core.gc_push_root(vm, co as *core.GCHdr)
+            local ok_st: bool = vm_ensure_stack(vm, nret + 2)
+            core.gc_pop_roots(vm, 1)
+            if not ok_st then
+                core.heap_free_raw(vm, co.stack as *u8)
+                core.heap_free_raw(vm, co.frames as *u8)
+                co.stack = nil; co.frames = nil; co.stack_cap = 0; co.stack_top = 0; co.frame_cap = 0; co.frame_count = 0
+                return ERR_OOM as i32
+            end
+            for i in 0 ..< (nret as u64) do
+                local src: *core.KVal = ((co.stack as u64) + i * 16) as *core.KVal
+                core.kval_copy(slot(vm, i as u32), src)
+            end
+            core.heap_free_raw(vm, co.stack as *u8)
+            core.heap_free_raw(vm, co.frames as *u8)
+            co.stack = nil; co.frames = nil; co.stack_cap = 0; co.stack_top = 0; co.frame_cap = 0; co.frame_count = 0
+            vm.last_nret = nret
+            vm.stack_top = nret
+            vm.err_kind = ERR_OK
+            return 0
+        end
+        // Error / Fuel / OOM inside child coroutine
+        vm_close_upvals(vm, 0)
+        vm_output_unhandled_err(vm)
+        local ek: u32 = vm.err_kind
+        local ev: core.KVal
+        core.kval_copy(&ev, &vm.err_val)
+        vm_swap_coro(vm, co, caller)
+        vm.running_coro = caller
+        caller.status = CORO_RUNNING
+        co.caller = nil
+        co.status = CORO_DEAD
+        core.heap_free_raw(vm, co.stack as *u8)
+        core.heap_free_raw(vm, co.frames as *u8)
+        co.stack = nil; co.frames = nil; co.stack_cap = 0; co.stack_top = 0; co.frame_cap = 0; co.frame_count = 0
+        vm.err_kind = ek
+        core.kval_copy(&vm.err_val, &ev)
+        return ek as i32
+    end
+    local _, ek2 = vm_eval_finish(vm, rc)
+    return ek2
 end
 
 export function kahlua_vm_load_buffer(vm: *core.VmState, src_ptr: *const u8, src_len: u64, name_ptr: *const u8, name_len: u64, out_val: *core.KVal): i32

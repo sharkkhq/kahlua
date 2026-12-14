@@ -60,14 +60,15 @@ const ERR_COMPILE: u32 = 1
 const ERR_RUNTIME: u32 = 2
 const ERR_FUEL:    u32 = 3
 const ERR_OOM:     u32 = 4
+const ERR_YIELD:   u32 = 5
 
 // ---- VM Extension Slots (vm.small_bins[22..63], keeps sizeof(VmState) == 256) ----
-const VM_EXT_HOST_CTX:   u64 = 22
-const VM_EXT_STR_MT:     u64 = 23
-const VM_EXT_REGISTRY:   u64 = 24
-const VM_EXT_HANDLE_MTS: u64 = 25
-const VM_EXT_PKG_TBL:    u64 = 26
-// Slot 27 reserved for GC-rooted VM_EXT_YIELD_QUEUE (#19)
+const VM_EXT_HOST_CTX:     u64 = 22
+const VM_EXT_STR_MT:       u64 = 23
+const VM_EXT_REGISTRY:     u64 = 24
+const VM_EXT_HANDLE_MTS:   u64 = 25
+const VM_EXT_PKG_TBL:      u64 = 26
+const VM_EXT_YIELD_QUEUE:  u64 = 27
 const VM_EXT_HASH_K0:      u64 = 28
 const VM_EXT_HASH_K1:      u64 = 29
 const VM_EXT_GC_TOMB_CUR:  u64 = 30
@@ -3106,13 +3107,128 @@ export function kahlua_vm_set_global(vm: *VmState, name_ptr: *const u8, name_len
 end
 
 export function kahlua_vm_get_result(vm: *const VmState, idx: u32, out: *KVal): bool
-    if (vm.stack as u64) ~= 0 and idx < vm.last_nret and idx < vm.stack_cap then
-        local src: *KVal = ((vm.stack as u64) + (idx as u64) * 16) as *KVal
+    local base_off: u32 = 0
+    if vm.err_kind == ERR_YIELD and (vm.running_coro as u64) ~= 0 then
+        local rc: *KCoro = vm.running_coro
+        if rc.is_main ~= 0 and rc.status == CORO_SUSPENDED then
+            base_off = rc.yield_base + 1
+        end
+    end
+    local slot_idx: u32 = base_off + idx
+    if (vm.stack as u64) ~= 0 and idx < vm.last_nret and slot_idx < vm.stack_cap then
+        local src: *KVal = ((vm.stack as u64) + (slot_idx as u64) * 16) as *KVal
         kval_copy(out, src)
         return true
     end
     kval_set_nil(out)
     return false
+end
+
+export function kahlua_vm_get_fuel(vm: *const VmState): u64
+    if (vm as u64) == 0 then
+        return 0
+    end
+    return vm.fuel
+end
+
+// Called by a registered host callback to request a clean async coroutine yield.
+// Returns KAHLUA_HOST_YIELD (-2), which the host callback returns directly from host_dispatch.
+export function kahlua_vm_yield(vm: *VmState, nvals: u32): i64
+    if (vm as u64) == 0 then
+        return -1
+    end
+    vm.err_kind = ERR_YIELD
+    kval_set_nil(&vm.err_val)
+    vm.last_nret = nvals
+    return -2
+end
+
+function vm_ensure_yield_queue(vm: *VmState): *KTable
+    if (vm.small_bins as u64) == 0 then
+        return nil
+    end
+    local yq: *KTable = vm.small_bins[VM_EXT_YIELD_QUEUE] as *KTable
+    if (yq as u64) == 0 then
+        yq = ktable_new(vm, 16, 4)
+        if (yq as u64) == 0 then
+            return nil
+        end
+        vm.small_bins[VM_EXT_YIELD_QUEUE] = yq as u64
+        local zv: KVal
+        kval_set_int(&zv, 0)
+        if ktable_set_int(vm, yq, 0, &zv) ~= 0 or ktable_set_int(vm, yq, -1, &zv) ~= 0 then
+            vm.small_bins[VM_EXT_YIELD_QUEUE] = 0
+            return nil
+        end
+    end
+    return yq
+end
+
+export function vm_yield_queue_push(vm: *VmState, co: *KCoro): i64
+    if (vm as u64) == 0 or (co as u64) == 0 then
+        return -1
+    end
+    gc_push_root(vm, co as *GCHdr)
+    local yq: *KTable = vm_ensure_yield_queue(vm)
+    if (yq as u64) == 0 then
+        gc_pop_roots(vm, 1)
+        return -1
+    end
+    local cnt_v: KVal
+    ktable_get_int(yq, 0, &cnt_v)
+    local next_id: i64 = 1
+    if cnt_v.tag == KVAL_INT then
+        next_id = (cnt_v.data as i64) + 1
+    end
+    local id_v: KVal
+    kval_set_int(&id_v, next_id)
+    local co_v: KVal
+    kval_set_thread(&co_v, co)
+    if ktable_set_int(vm, yq, next_id, &co_v) ~= 0 then
+        gc_pop_roots(vm, 1)
+        return -1
+    end
+    if ktable_set_int(vm, yq, 0, &id_v) ~= 0 or ktable_set_int(vm, yq, -1, &id_v) ~= 0 then
+        gc_pop_roots(vm, 1)
+        return -1
+    end
+    gc_pop_roots(vm, 1)
+    return next_id
+end
+
+export function vm_yield_queue_pop(vm: *VmState, yield_id: i64): *KCoro
+    if (vm as u64) == 0 or yield_id <= 0 or (vm.small_bins as u64) == 0 then
+        return nil
+    end
+    local yq: *KTable = vm.small_bins[VM_EXT_YIELD_QUEUE] as *KTable
+    if (yq as u64) == 0 then
+        return nil
+    end
+    local cv: KVal
+    ktable_get_int(yq, yield_id, &cv)
+    if cv.tag ~= KVAL_THREAD or cv.data == 0 then
+        return nil
+    end
+    local nv: KVal
+    kval_set_nil(&nv)
+    ktable_set_int(vm, yq, yield_id, &nv)
+    return cv.data as *KCoro
+end
+
+export function kahlua_vm_last_yield_id(vm: *const VmState): i64
+    if (vm as u64) == 0 or (vm.small_bins as u64) == 0 then
+        return 0
+    end
+    local yq: *KTable = vm.small_bins[VM_EXT_YIELD_QUEUE] as *KTable
+    if (yq as u64) == 0 then
+        return 0
+    end
+    local lv: KVal
+    ktable_get_int(yq, -1, &lv)
+    if lv.tag == KVAL_INT then
+        return lv.data as i64
+    end
+    return 0
 end
 
 // ---- VM Extension Slot Accessors (small_bins[22..26]) & Value Metatable Lookup ----

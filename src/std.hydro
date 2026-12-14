@@ -154,6 +154,7 @@ const RT_STR_N:          u32 = 35
 const RT_STR_ENV:        u32 = 36
 const ERR_FUEL:          u32 = 3
 const ERR_OOM:           u32 = 4
+const ERR_YIELD:         u32 = 5
 const RT_STR_ERR_FUEL:   u32 = 49
 const RT_STR_ERR_STACK:  u32 = 51
 const RT_STR_ERR_ASSERT: u32 = 52
@@ -6016,6 +6017,12 @@ function call_host_native(vm: *core.VmState, nat_id: u32, base: u32, nargs: u32)
         local ret_end: u32 = base + (rv as u32)
         if ret_end > new_top then
             new_top = ret_end
+        end
+    elseif rv == -2 and vm.err_kind == ERR_YIELD then
+        // Keep yielded payload values at stack[base .. base + nvals - 1] GC-rooted across suspend
+        local y_end: u32 = base + vm.last_nret
+        if y_end > new_top then
+            new_top = y_end
         end
     end
     vm.stack_top = new_top
