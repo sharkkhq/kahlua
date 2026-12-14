@@ -10,6 +10,7 @@ else
     import "std/abi/linux.asm" as lsys
 end
 import "std/os/io.asm" as osio
+import "std/os/vm.asm" as osvm
 import "kahlua/lib.asm" as kahlua
 
 HEAP_BYTES = 131072   // Exact 128 KiB heap (proves GC stress test inside 128 KiB!)
@@ -88,6 +89,13 @@ contract run_test_15
 end
 
 contract run_test_16
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_17
     inputs    none
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -2116,6 +2124,356 @@ run_test_16:
         ret
     end
 
+// Test 17: Issue #20 — Shared PROT_READ KBC1 zero-copy across 2 VMs (different SipHash keys) + strict verifier
+align 16
+run_test_17:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_page @ abi.s1, s_len @ abi.s2, s_i @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_ok = 1
+            s_page = 0
+            s_len = 0
+
+            // 1. Compile source in VM1 (Seed A) & serialize to OS page-aligned KBC1 buffer
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            movi @a3, 0x1111222233334444
+            movi @a4, 0x5555666677778888
+            invoke kahlua.kahlua_init_seeded
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_17_src
+                movi @a2, tc_17_src_e - tc_17_src
+                addr @a3, t17_name
+                movi @a4, t17_name_e - t17_name
+                addr @a5, t12_val0
+                invoke kahlua.kahlua_load_buffer
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Query exact KBC1 serialized size
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 0
+                a3 = 0
+                invoke kahlua.kahlua_dump_kbc1
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                s_len := r0
+                if s_len <u 64 then
+                    s_ok = 0
+                end
+                movi @t0, 4096
+                if s_len >u t0 then
+                    s_ok = 0
+                end
+            end
+
+            // Allocate OS page (16 KiB — page-aligned on both 4 KiB x64/arm64 and 16 KiB Apple Silicon)
+            if s_ok ~= 0 then
+                movi @a0, 16384
+                invoke osvm.alloc_rw
+                s_page := r0
+                if s_page == 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Serialize KBC1 into s_page
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 := s_page
+                movi @a3, 16384
+                invoke kahlua.kahlua_dump_kbc1
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if r0 ~= s_len then
+                    s_ok = 0
+                end
+            end
+
+            // Copy KBC1 into mutable t17_bad_buf for adversarial corruption tests later
+            if s_ok ~= 0 then
+                s_i = 0
+                addr @a0, t17_bad_buf
+                while s_i <u s_len do
+                    t0 = mem8[s_page + s_i]
+                    mem8[a0 + s_i] = t0
+                    s_i += 1
+                end
+            end
+
+            // Hardware-protect s_page as strictly READ-ONLY (PROT_READ)! Any write -> SIGSEGV!
+            if s_ok ~= 0 then
+                a0 := s_page
+                movi @a1, 16384
+                a2 = osvm.PROT_READ
+                invoke osvm.protect
+                if r0 <s 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 2. Re-init VM1 (Seed A) and VM2 (Seed B — completely different 128-bit SipHash key!)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, test_heap
+                movi @a2, HEAP_BYTES
+                movi @a3, 0xAAAA1111BBBB2222
+                movi @a4, 0xCCCC3333DDDD4444
+                invoke kahlua.kahlua_init_seeded
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm2
+                addr @a1, test_heap2
+                movi @a2, HEAP_BYTES
+                movi @a3, 0x9999888877776666
+                movi @a4, 0x5555444433332222
+                invoke kahlua.kahlua_init_seeded
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Both VMs zero-copy load the EXACT SAME PROT_READ KBC1 buffer!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_page
+                a2 := s_len
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm2
+                a1 := s_page
+                a2 := s_len
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Interleave execution on VM1 (base=10 -> 85) and VM2 (base=20 -> 240) + GC!
+            if s_ok ~= 0 then
+                addr @a0, t12_args
+                a1 = 10
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_args + 16
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_args + 16
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 85 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_args
+                a1 = 20
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm2
+                addr @a1, t12_val1
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm2
+                a1 = 0
+                addr @a2, t12_args + 16
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_args + 16
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 240 then
+                    s_ok = 0
+                end
+            end
+
+            // Run GC on VM1 (sweeping VM1's proto MUST NOT free s_page!) then re-run VM2 from s_page!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_gc_collect
+
+                addr @a0, t12_args
+                a1 = 5
+                invoke kahlua.kahlua_val_set_int
+                addr @a0, test_vm2
+                addr @a1, t12_val1
+                addr @a2, t12_args
+                a3 = 1
+                movi @a4, 100000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm2
+                a1 = 0
+                addr @a2, t12_args + 16
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_args + 16
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 45 then
+                    s_ok = 0
+                end
+            end
+
+            // 3. Test Lua load(KBC_BIN, ..., "b") succeeds and mode "t" rejects cleanly
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_page
+                a2 := s_len
+                invoke kahlua.kahlua_new_ext_str
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    a3 := r0
+                    addr @a0, test_vm
+                    addr @a1, t17_k_bin
+                    a2 = 7
+                    invoke kahlua.kahlua_set_global_str
+                    if r0:32 ~= 0 then
+                        s_ok = 0
+                    end
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_17_load_ok
+                movi @a2, tc_17_load_ok_e - tc_17_load_ok
+                movi @a3, 100000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 4. Adversarial malformed KBC1 verification tests (must reject cleanly with ERR_COMP)
+            // 4a. Truncated buffer
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t17_bad_buf
+                a2 := s_len
+                a2 -= 4
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+            // 4b. Invalid opcode (0xFF) in first instruction (offset 16 + 36 = 52)
+            if s_ok ~= 0 then
+                addr @t0, t17_bad_buf
+                t1 = mem8[t0 + 52]
+                s_i := t1
+                t1 = 0xFF
+                mem8[t0 + 52] = t1
+                addr @a0, test_vm
+                addr @a1, t17_bad_buf
+                a2 := s_len
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+                addr @t0, t17_bad_buf
+                mem8[t0 + 52] = s_i
+            end
+            // 4c. Bad magic byte
+            if s_ok ~= 0 then
+                addr @t0, t17_bad_buf
+                t1 = 0x58
+                mem8[t0 + 0] = t1
+                addr @a0, test_vm
+                addr @a1, t17_bad_buf
+                a2 := s_len
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+
+            // Cleanup OS page
+            if s_page ~= 0 then
+                a0 := s_page
+                movi @a1, 16384
+                invoke osvm.free
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_17
+                movi @a1, tn_17_e - tn_17
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_17
+                movi @a1, tn_17_e - tn_17
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -2488,6 +2846,9 @@ host_main:
             // 16. Issue #19: host-driven async coroutine yield (KAHLUA_ERR_YIELD=5 & VM_EXT_YIELD_QUEUE)
             invoke run_test_16
 
+            // 17. Issue #20: shared PROT_READ KBC1 zero-copy across 2 VMs + strict verifier
+            invoke run_test_17
+
             // Summary & return exit code
             addr @t0, n_fail
             t1 = mem64[t0]
@@ -2508,6 +2869,7 @@ host_main:
 
 // ---- Emitted Code & Rodata ----
 emit osio.text
+emit osvm.text
 emit kahlua.text
 emit kahlua.rodata
 
@@ -2742,6 +3104,17 @@ t16_err_msg:     byte "rpc_timeout"
 tc_16_setup: byte "function quest(x)\n  local captured = x + 5\n  local function get_cap() return captured end\n  local a, b = async_wait(x)\n  captured = captured + a + b\n  local c = async_wait(2)\n  return get_cap() + c\nend\nfunction quest_pcall()\n  local ok, err = pcall(async_wait, 9)\n  return ok, err\nend\nfunction quest_uncaught()\n  return async_wait(9)\nend\ncoA = coroutine.create(function(v) local r = async_wait(v); return v * 100 + r end)\ncoB = coroutine.create(function(v) local r = async_wait(v); return v * 100 + r end)"
 tc_16_setup_e:
 
+// Test 17: Issue #20 (Shared PROT_READ KBC1 zero-copy across 2 VMs + strict verifier)
+tn_17: byte "17. Shared PROT_READ KBC1 bytecode across 2 VMs (diff SipHash) + verifier"
+tn_17_e:
+t17_name: byte "@shared_kbc1.lua"
+t17_name_e:
+tc_17_src: byte "local base = ...\nlocal tbl = { alpha = 10, beta = 20 }\nlocal function make_acc(k)\n  local s = tbl[k]\n  return function(n)\n    for i = 1, n do s = s + i end\n    return s\n  end\nend\nlocal f = make_acc('alpha')\nreturn f(base) + tbl.beta"
+tc_17_src_e:
+tc_17_load_ok: byte "local f, e = load(KBC_BIN, 'bin', 'b'); assert(f and not e); assert(f(5) == 45); local f2, e2 = load(KBC_BIN, 'txt', 't'); assert(not f2 and e2)"
+tc_17_load_ok_e:
+t17_k_bin: byte "KBC_BIN"
+
 text_end:
 if_abi darwin_a64
     align 0x4000
@@ -2752,14 +3125,17 @@ file_end:
 
 region bss, address=file_end
 bss_start:
-    test_vm:   reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
-    test_heap: reserve u8[HEAP_BYTES], align=16
-    test_out:  reserve u8[OUT_CAP], align=16
-    n_pass:    reserve u64, align=8
-    n_fail:    reserve u64, align=8
-    t12_args:  reserve u8[32], align=16
-    t12_val0:  reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
-    t12_val1:  reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
+    test_vm:    reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
+    test_heap:  reserve u8[HEAP_BYTES], align=16
+    test_vm2:   reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
+    test_heap2: reserve u8[HEAP_BYTES], align=16
+    test_out:   reserve u8[OUT_CAP], align=16
+    n_pass:     reserve u64, align=8
+    n_fail:     reserve u64, align=8
+    t12_args:   reserve u8[32], align=16
+    t12_val0:   reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
+    t12_val1:   reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
     t13_ctx_val: reserve u64, align=8
+    t17_bad_buf: reserve u8[4096], align=16
 bss_end:
 end

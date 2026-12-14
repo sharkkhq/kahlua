@@ -76,6 +76,8 @@
 // hydro: function kahlua_set_handle_mt(vm: *u8, aux: u32, mt_tbl: *u8): i32
 // hydro: function kahlua_get_handle_mt(vm: *const u8, aux: u32): *u8
 // hydro: function kahlua_load_buffer(vm: *u8, src_ptr: *const u8, src_len: u64, name_ptr: *const u8, name_len: u64, out_val: *u8): i32
+// hydro: function kahlua_dump_kbc1(vm: *u8, fn_val: *const u8, out_buf: *u8, out_cap: u64): (u64, i32)
+// hydro: function kahlua_load_kbc1(vm: *u8, buf_ptr: *const u8, buf_len: u64, out_val: *u8): i32
 // hydro: function kahlua_yield(vm: *u8, nvals: u32): i64
 // hydro: function kahlua_last_yield_id(vm: *const u8): i64
 // hydro: function kahlua_get_fuel(vm: *const u8): u64
@@ -174,6 +176,8 @@ alias kahlua_val_as_handle     = core.kval_as_handle
 alias kahlua_set_handle_mt     = core.kahlua_vm_set_handle_mt
 alias kahlua_get_handle_mt     = core.kahlua_vm_get_handle_mt
 alias kahlua_load_buffer       = vm.kahlua_vm_load_buffer
+alias kahlua_dump_kbc1         = vm.kahlua_vm_dump_kbc1
+alias kahlua_load_kbc1         = vm.kahlua_vm_load_kbc1
 alias kahlua_yield             = core.kahlua_vm_yield
 alias kahlua_last_yield_id     = core.kahlua_vm_last_yield_id
 alias kahlua_get_fuel          = core.kahlua_vm_get_fuel

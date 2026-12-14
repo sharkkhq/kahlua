@@ -40,6 +40,9 @@ const ERR_YIELD:   u32 = 5
 
 const PROTO_VARARG:       u32 = 1
 const PROTO_NAMED_VARARG: u32 = 2
+const PROTO_IMM_RO:       u32 = 4
+const KBC1_MAGIC:         u32 = 0x3143424B // "KBC1" little-endian
+const KBC1_VERSION:       u32 = 1
 
 const NATIVE_PRINT:            u32 = 1
 const NATIVE_TOSTRING:         u32 = 2
@@ -507,6 +510,682 @@ function vm_swap_coro(vm: *core.VmState, save_co: *core.KCoro, load_co: *core.KC
     core.gc_barrier_back(vm, load_co as *core.GCHdr)
 end
 
+// ---- Shared Read-Only KBC1 Binary Chunk Serializer & Zero-Copy Loader (Issue #20) ----
+
+function kbc_align4(n: u64): u64
+    return (n + 3) & (~(3 as u64))
+end
+
+function kbc_check(off: u64, need: u64, total: u64): bool
+    return need <= total and off <= (total - need)
+end
+
+function kbc_rd_u32(buf: *const u8, off: u64): u32
+    local p: *const u32 = ((buf as u64) + off) as *const u32
+    return p[0]
+end
+
+function kbc_rd_u64(buf: *const u8, off: u64): u64
+    local lo: u64 = kbc_rd_u32(buf, off) as u64
+    local hi: u64 = kbc_rd_u32(buf, off + 4) as u64
+    return lo | (hi << 32)
+end
+
+function kbc_wr_u32(buf: *u8, off: u64, v: u32)
+    local p: *u32 = ((buf as u64) + off) as *u32
+    p[0] = v
+end
+
+function kbc_wr_u64(buf: *u8, off: u64, v: u64)
+    kbc_wr_u32(buf, off, (v & 0xFFFFFFFF) as u32)
+    kbc_wr_u32(buf, off + 4, ((v >> 32) & 0xFFFFFFFF) as u32)
+end
+
+function kbc_verify_code(p: *core.KProto): bool
+    local imm: *core.KProtoImm = p.imm
+    local clen: u32 = imm.code_len
+    local klen: u32 = imm.const_len
+    local plen: u32 = imm.proto_len
+    local ulen: u32 = imm.upval_len
+    local mstk: u32 = imm.max_stack
+    local code: *u32 = imm.code
+    if clen == 0 or (code as u64) == 0 then
+        return false
+    end
+    for pc in 0 ..< (clen as u64) do
+        local ins: u32 = code[pc]
+        local op: u32 = ins & 0xFF
+        if op > OP_ADD_II then
+            return false
+        end
+        local a: u32 = (ins >> 8) & 0xFF
+        local b: u32 = (ins >> 16) & 0xFF
+        local cc: u32 = (ins >> 24) & 0xFF
+        local bx: u32 = (ins >> 16) & 0xFFFF
+
+        if op ~= OP_NOP and op ~= OP_JMP and op ~= OP_CLOSE then
+            if a >= mstk then
+                return false
+            end
+        end
+
+        if op == OP_MOVE or op == OP_UNM or op == OP_BNOT or op == OP_NOT or op == OP_LEN or op == OP_ADDI then
+            if b >= mstk then return false end
+        elseif op == OP_LOAD_NIL then
+            if a + b >= mstk then return false end
+        elseif op == OP_LOAD_BOOL then
+            if cc ~= 0 and (pc + 1) >= (clen as u64) then return false end
+        elseif op == OP_LOAD_K then
+            if bx >= klen then return false end
+        elseif op == OP_GET_LOCAL_W or op == OP_SET_LOCAL_W or op == OP_CLOSE then
+            if bx >= mstk then return false end
+        elseif op == OP_GET_UPVAL or op == OP_SET_UPVAL then
+            if bx >= ulen then return false end
+        elseif op == OP_GET_GLOBAL or op == OP_SET_GLOBAL or op == OP_INIT_GLOBAL then
+            if bx >= klen then return false end
+            if p.consts[bx as u64].tag ~= KVAL_STR then return false end
+        elseif op == OP_GET_TABLE or op == OP_SET_TABLE or (op >= OP_ADD and op <= OP_POW) or (op >= OP_BAND and op <= OP_SHR) or (op >= OP_EQ and op <= OP_LE) or op == OP_ADD_II then
+            if b >= mstk or cc >= mstk then return false end
+        elseif op == OP_GET_FIELD then
+            if b >= mstk or cc >= klen then return false end
+            if p.consts[cc as u64].tag ~= KVAL_STR then return false end
+        elseif op == OP_SET_FIELD then
+            if b >= klen or cc >= mstk then return false end
+            if p.consts[b as u64].tag ~= KVAL_STR then return false end
+        elseif op == OP_SELF then
+            if a + 1 >= mstk or b >= mstk or cc >= klen then return false end
+            if p.consts[cc as u64].tag ~= KVAL_STR then return false end
+        elseif op == OP_CONCAT then
+            if b > cc or cc >= mstk then return false end
+        elseif op == OP_JMP then
+            local sj: i64 = ((ins as i32) >> 8) as i64
+            local tgt: i64 = (pc as i64) + 1 + sj
+            if tgt < 0 or tgt >= (clen as i64) then return false end
+        elseif op == OP_JMP_FALSE or op == OP_JMP_TRUE then
+            local sbx: i64 = ((ins as i32) >> 16) as i64
+            local tgt: i64 = (pc as i64) + 1 + sbx
+            if tgt < 0 or tgt >= (clen as i64) then return false end
+        elseif op == OP_TEST_LTI then
+            if (pc + 1) >= (clen as u64) then return false end
+        elseif op == OP_CLOSURE then
+            if bx >= plen then return false end
+        elseif op == OP_FOR_PREP or op == OP_FOR_LOOP then
+            if a + 3 >= mstk then return false end
+            local sbx: i64 = ((ins as i32) >> 16) as i64
+            local tgt: i64 = (pc as i64) + 1 + sbx
+            if tgt < 0 or tgt >= (clen as i64) then return false end
+        elseif op == OP_TFOR_CALL then
+            if a + 3 >= mstk then return false end
+        end
+    end
+    // Ensure final instruction cannot fall off the end of code[]
+    local last_op: u32 = code[(clen - 1) as u64] & 0xFF
+    if last_op ~= OP_RETURN and last_op ~= OP_TAILCALL and last_op ~= OP_JMP then
+        return false
+    end
+    return true
+end
+
+function kbc1_load_proto(vm: *core.VmState, buf_ptr: *const u8, buf_len: u64, zero_copy: bool): *core.KProto
+    if (buf_ptr as u64) == 0 or buf_len < 16 then
+        vm_set_err_rt(vm, ERR_COMPILE, RT_STR_ERR_BINARY)
+        return nil
+    end
+    local magic: u32 = kbc_rd_u32(buf_ptr, 0)
+    local ver_flags: u32 = kbc_rd_u32(buf_ptr, 4)
+    local num_protos: u32 = kbc_rd_u32(buf_ptr, 8)
+    local total_sz_u32: u32 = kbc_rd_u32(buf_ptr, 12)
+    local total_sz: u64 = total_sz_u32 as u64
+    if magic ~= KBC1_MAGIC or (ver_flags & 0xFFFF) ~= KBC1_VERSION or (ver_flags >> 16) ~= 0 then
+        vm_set_err_rt(vm, ERR_COMPILE, RT_STR_ERR_BINARY)
+        return nil
+    end
+    if num_protos == 0 or total_sz < 16 or total_sz > buf_len then
+        vm_set_err_rt(vm, ERR_COMPILE, RT_STR_ERR_BINARY)
+        return nil
+    end
+    if (num_protos as u64) * 36 > (total_sz - 16) then
+        vm_set_err_rt(vm, ERR_COMPILE, RT_STR_ERR_BINARY)
+        return nil
+    end
+
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+
+    local np64: u64 = num_protos as u64
+    local protos_raw: *u8 = core.heap_alloc_raw(vm, np64 * 8)
+    local cids_raw: *u8 = core.heap_alloc_raw(vm, np64 * 8)
+    if (protos_raw as u64) == 0 or (cids_raw as u64) == 0 then
+        if (protos_raw as u64) ~= 0 then core.heap_free_raw(vm, protos_raw) end
+        if (cids_raw as u64) ~= 0 then core.heap_free_raw(vm, cids_raw) end
+        vm.gc_paused = prev_paused
+        vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        return nil
+    end
+    rt.rt_memset(protos_raw, 0, np64 * 8)
+    rt.rt_memset(cids_raw, 0, np64 * 8)
+    local protos_arr: *u64 = protos_raw as *u64
+    local cids_arr: *u64 = cids_raw as *u64
+
+    local off: u64 = 16
+    local ok: bool = true
+    local is_oom: bool = false
+
+    for pi in 0 ..< np64 do
+        if not kbc_check(off, 36, total_sz) then ok = false; break end
+        local code_len:   u32 = kbc_rd_u32(buf_ptr, off + 0)
+        local const_len:  u32 = kbc_rd_u32(buf_ptr, off + 4)
+        local proto_len:  u32 = kbc_rd_u32(buf_ptr, off + 8)
+        local upval_len:  u32 = kbc_rd_u32(buf_ptr, off + 12)
+        local num_params: u32 = kbc_rd_u32(buf_ptr, off + 16)
+        local pflags:     u32 = kbc_rd_u32(buf_ptr, off + 20)
+        local max_stack:  u32 = kbc_rd_u32(buf_ptr, off + 24)
+        local has_lines:  u32 = kbc_rd_u32(buf_ptr, off + 28)
+        local reserved:   u32 = kbc_rd_u32(buf_ptr, off + 32)
+        off += 36
+
+        if code_len == 0 or const_len > 65535 or upval_len > 255 or max_stack < 2 or max_stack > MAX_STACK_CAP then
+            ok = false; break
+        end
+        if num_params > max_stack or (pflags & (~(PROTO_VARARG | PROTO_NAMED_VARARG))) ~= 0 or has_lines > 1 or reserved ~= 0 then
+            ok = false; break
+        end
+        if pi == 0 and upval_len ~= 0 then
+            ok = false; break
+        end
+
+        // Code array
+        local code_bytes: u64 = (code_len as u64) * 4
+        if not kbc_check(off, code_bytes, total_sz) then ok = false; break end
+        local code_src: *const u8 = ((buf_ptr as u64) + off) as *const u8
+        off += code_bytes
+
+        // Optional lineinfo array
+        local line_src: *const u8 = nil
+        if has_lines == 1 then
+            if not kbc_check(off, code_bytes, total_sz) then ok = false; break end
+            line_src = ((buf_ptr as u64) + off) as *const u8
+            off += code_bytes
+        end
+
+        // Upvalue descriptor array
+        local uv_bytes: u64 = (upval_len as u64) * 4
+        local uv_src: *const u8 = nil
+        if upval_len > 0 then
+            if not kbc_check(off, uv_bytes, total_sz) then ok = false; break end
+            uv_src = ((buf_ptr as u64) + off) as *const u8
+            off += uv_bytes
+        end
+
+        // Child proto IDs (strictly > pi and < num_protos => acyclic DAG!)
+        local cid_bytes: u64 = (proto_len as u64) * 4
+        if not kbc_check(off, cid_bytes, total_sz) then ok = false; break end
+        local cid_ptr: *const u32 = ((buf_ptr as u64) + off) as *const u32
+        for ci in 0 ..< (proto_len as u64) do
+            local cid: u32 = cid_ptr[ci]
+            if (cid as u64) <= pi or cid >= num_protos then
+                ok = false; break
+            end
+        end
+        if not ok then break end
+        cids_arr[pi] = cid_ptr as u64
+        off += cid_bytes
+
+        // Source string
+        if not kbc_check(off, 4, total_sz) then ok = false; break end
+        local slen: u32 = kbc_rd_u32(buf_ptr, off)
+        off += 4
+        local spadded: u64 = kbc_align4(slen as u64)
+        if not kbc_check(off, spadded, total_sz) then ok = false; break end
+        local sptr: *const u8 = ((buf_ptr as u64) + off) as *const u8
+        off += spadded
+
+        // Name string
+        if not kbc_check(off, 4, total_sz) then ok = false; break end
+        local nlen: u32 = kbc_rd_u32(buf_ptr, off)
+        off += 4
+        local npadded: u64 = kbc_align4(nlen as u64)
+        if not kbc_check(off, npadded, total_sz) then ok = false; break end
+        local nptr: *const u8 = ((buf_ptr as u64) + off) as *const u8
+        off += npadded
+
+        // Allocate KProto + KProtoImm
+        local p: *core.KProto = core.kproto_new(vm)
+        if (p as u64) == 0 then is_oom = true; ok = false; break end
+        protos_arr[pi] = p as u64
+        local imm: *core.KProtoImm = p.imm
+        imm.code_len   = code_len
+        imm.const_len  = const_len
+        imm.proto_len  = proto_len
+        imm.upval_len  = upval_len
+        imm.num_params = num_params
+        imm.max_stack  = max_stack
+
+        if zero_copy then
+            imm.flags      = pflags | PROTO_IMM_RO
+            imm.code       = code_src as *u32
+            imm.lineinfo   = line_src as *u32
+            imm.upval_info = uv_src as *u32
+        else
+            imm.flags = pflags
+            local cp_buf: *u8 = core.heap_alloc_raw(vm, code_bytes)
+            if (cp_buf as u64) == 0 then is_oom = true; ok = false; break end
+            rt.rt_memcpy(cp_buf, code_src, code_bytes)
+            imm.code = cp_buf as *u32
+            if has_lines == 1 then
+                local lp_buf: *u8 = core.heap_alloc_raw(vm, code_bytes)
+                if (lp_buf as u64) == 0 then is_oom = true; ok = false; break end
+                rt.rt_memcpy(lp_buf, line_src, code_bytes)
+                imm.lineinfo = lp_buf as *u32
+            end
+            if upval_len > 0 then
+                local up_buf: *u8 = core.heap_alloc_raw(vm, uv_bytes)
+                if (up_buf as u64) == 0 then is_oom = true; ok = false; break end
+                rt.rt_memcpy(up_buf, uv_src, uv_bytes)
+                imm.upval_info = up_buf as *u32
+            end
+        end
+
+        if slen > 0 then
+            if zero_copy then
+                p.source = core.kstr_new_ext(vm, sptr, slen as u64)
+            else
+                p.source = core.kstr_new(vm, sptr, slen as u64)
+            end
+            if (p.source as u64) == 0 then is_oom = true; ok = false; break end
+        end
+        if nlen > 0 then
+            if zero_copy then
+                p.name = core.kstr_new_ext(vm, nptr, nlen as u64)
+            else
+                p.name = core.kstr_new(vm, nptr, nlen as u64)
+            end
+            if (p.name as u64) == 0 then is_oom = true; ok = false; break end
+        end
+
+        // Constants
+        if const_len > 0 then
+            local kbuf: *u8 = core.heap_alloc_raw(vm, (const_len as u64) * 16)
+            if (kbuf as u64) == 0 then is_oom = true; ok = false; break end
+            rt.rt_memset(kbuf, 0, (const_len as u64) * 16)
+            p.consts = kbuf as *core.KVal
+            p.const_cap = const_len
+            for ki in 0 ..< (const_len as u64) do
+                if not kbc_check(off, 4, total_sz) then ok = false; break end
+                local ctag: u32 = kbc_rd_u32(buf_ptr, off)
+                off += 4
+                local dst: *core.KVal = ((p.consts as u64) + ki * 16) as *core.KVal
+                if ctag == KVAL_NIL then
+                    core.kval_set_nil(dst)
+                elseif ctag == KVAL_BOOL then
+                    if not kbc_check(off, 4, total_sz) then ok = false; break end
+                    local bv: u32 = kbc_rd_u32(buf_ptr, off)
+                    off += 4
+                    if bv > 1 then ok = false; break end
+                    core.kval_set_bool(dst, bv)
+                elseif ctag == KVAL_INT then
+                    if not kbc_check(off, 8, total_sz) then ok = false; break end
+                    local iv: u64 = kbc_rd_u64(buf_ptr, off)
+                    off += 8
+                    core.kval_set_int(dst, iv as i64)
+                elseif ctag == KVAL_FLOAT then
+                    if not kbc_check(off, 8, total_sz) then ok = false; break end
+                    local fv: u64 = kbc_rd_u64(buf_ptr, off)
+                    off += 8
+                    core.kval_set_float(dst, fv)
+                elseif ctag == KVAL_STR then
+                    if not kbc_check(off, 4, total_sz) then ok = false; break end
+                    local kslen: u32 = kbc_rd_u32(buf_ptr, off)
+                    off += 4
+                    local kspad: u64 = kbc_align4(kslen as u64)
+                    if not kbc_check(off, kspad, total_sz) then ok = false; break end
+                    local ksptr: *const u8 = ((buf_ptr as u64) + off) as *const u8
+                    off += kspad
+                    local ks: *core.KStr = nil
+                    if zero_copy then
+                        ks = core.kstr_new_ext(vm, ksptr, kslen as u64)
+                    else
+                        ks = core.kstr_new(vm, ksptr, kslen as u64)
+                    end
+                    if (ks as u64) == 0 then is_oom = true; ok = false; break end
+                    core.kval_set_str(dst, ks)
+                else
+                    ok = false; break
+                end
+            end
+            if not ok then break end
+        end
+
+        // Strictly verify every instruction in this proto
+        if not kbc_verify_code(p) then
+            ok = false; break
+        end
+    end
+
+    if ok and off ~= total_sz then
+        ok = false
+    end
+
+    // Link child protos and verify child upvalue descriptors against parent bounds
+    if ok then
+        for pi in 0 ..< np64 do
+            local p: *core.KProto = protos_arr[pi] as *core.KProto
+            local plen: u32 = p.imm.proto_len
+            if plen > 0 then
+                local ch_buf: *u8 = core.heap_alloc_raw(vm, (plen as u64) * 8)
+                if (ch_buf as u64) == 0 then is_oom = true; ok = false; break end
+                p.protos = ch_buf as *u64
+                local cid_ptr: *const u32 = cids_arr[pi] as *const u32
+                for ci in 0 ..< (plen as u64) do
+                    local cid: u32 = cid_ptr[ci]
+                    local cp: *core.KProto = protos_arr[cid as u64] as *core.KProto
+                    p.protos[ci] = cp as u64
+                    // Validate every upval descriptor in child against parent
+                    local c_ulen: u32 = cp.imm.upval_len
+                    for ui in 0 ..< (c_ulen as u64) do
+                        local uinfo: u32 = cp.imm.upval_info[ui]
+                        local is_loc: u32 = uinfo & 0xFF
+                        local uidx: u32 = (uinfo >> 8) & 0xFFFF
+                        if is_loc ~= 0 then
+                            if uidx >= p.imm.max_stack then ok = false; break end
+                        else
+                            if uidx >= p.imm.upval_len then ok = false; break end
+                        end
+                    end
+                    if not ok then break end
+                end
+                if not ok then break end
+            end
+        end
+    end
+
+    local root_p: *core.KProto = nil
+    if ok then
+        root_p = protos_arr[0] as *core.KProto
+    end
+    core.heap_free_raw(vm, protos_raw)
+    core.heap_free_raw(vm, cids_raw)
+    vm.gc_paused = prev_paused
+
+    if not ok then
+        if is_oom then
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+        else
+            vm_set_err_rt(vm, ERR_COMPILE, RT_STR_ERR_BINARY)
+        end
+        return nil
+    end
+    return root_p
+end
+
+export function kahlua_vm_dump_kbc1(vm: *core.VmState, fn_val: *const core.KVal, out_buf: *u8, out_cap: u64): (u64, i32)
+    if (vm as u64) == 0 or (fn_val as u64) == 0 or fn_val.tag ~= KVAL_CLOSURE or fn_val.data == 0 then
+        return 0, ERR_RUNTIME as i32
+    end
+    local cl: *core.KClosure = fn_val.data as *core.KClosure
+    local root_p: *core.KProto = cl.proto
+    if (root_p as u64) == 0 or (root_p.imm as u64) == 0 then
+        return 0, ERR_RUNTIME as i32
+    end
+
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+
+    // Uncapped BFS flattening of proto tree into flat table (guarantees child_id > parent_id)
+    local cap: u64 = 16
+    local list_raw: *u8 = core.heap_alloc_raw(vm, cap * 8)
+    local cfirst_raw: *u8 = core.heap_alloc_raw(vm, cap * 4)
+    if (list_raw as u64) == 0 or (cfirst_raw as u64) == 0 then
+        if (list_raw as u64) ~= 0 then core.heap_free_raw(vm, list_raw) end
+        if (cfirst_raw as u64) ~= 0 then core.heap_free_raw(vm, cfirst_raw) end
+        vm.gc_paused = prev_paused
+        return 0, ERR_OOM as i32
+    end
+    local list: *u64 = list_raw as *u64
+    local cfirst: *u32 = cfirst_raw as *u32
+    list[0] = root_p as u64
+    local head: u64 = 0
+    local tail: u64 = 1
+
+    while head < tail do
+        local p: *core.KProto = list[head] as *core.KProto
+        local plen: u64 = p.imm.proto_len as u64
+        cfirst[head] = tail as u32
+        if tail + plen > cap then
+            local ncap: u64 = cap * 2
+            while ncap < tail + plen do ncap = ncap * 2 end
+            local nl: *u8 = core.heap_alloc_raw(vm, ncap * 8)
+            local nc: *u8 = core.heap_alloc_raw(vm, ncap * 4)
+            if (nl as u64) == 0 or (nc as u64) == 0 then
+                if (nl as u64) ~= 0 then core.heap_free_raw(vm, nl) end
+                if (nc as u64) ~= 0 then core.heap_free_raw(vm, nc) end
+                core.heap_free_raw(vm, list_raw)
+                core.heap_free_raw(vm, cfirst_raw)
+                vm.gc_paused = prev_paused
+                return 0, ERR_OOM as i32
+            end
+            rt.rt_memcpy(nl, list_raw as *const u8, tail * 8)
+            rt.rt_memcpy(nc, cfirst_raw as *const u8, tail * 4)
+            core.heap_free_raw(vm, list_raw)
+            core.heap_free_raw(vm, cfirst_raw)
+            list_raw = nl; cfirst_raw = nc
+            list = nl as *u64; cfirst = nc as *u32
+            cap = ncap
+        end
+        for ci in 0 ..< plen do
+            list[tail] = p.protos[ci]
+            tail += 1
+        end
+        head += 1
+    end
+
+    // Pass 1: compute exact total_size
+    local total_sz: u64 = 16
+    local ok: bool = true
+    for pi in 0 ..< tail do
+        local p: *core.KProto = list[pi] as *core.KProto
+        local imm: *core.KProtoImm = p.imm
+        total_sz += 36
+        total_sz += (imm.code_len as u64) * 4
+        if (imm.lineinfo as u64) ~= 0 then
+            total_sz += (imm.code_len as u64) * 4
+        end
+        total_sz += (imm.upval_len as u64) * 4
+        total_sz += (imm.proto_len as u64) * 4
+        local slen: u64 = 0
+        if (p.source as u64) ~= 0 then slen = p.source.len as u64 end
+        total_sz += 4 + kbc_align4(slen)
+        local nlen: u64 = 0
+        if (p.name as u64) ~= 0 then nlen = p.name.len as u64 end
+        total_sz += 4 + kbc_align4(nlen)
+        for ki in 0 ..< (imm.const_len as u64) do
+            local kv: *core.KVal = ((p.consts as u64) + ki * 16) as *core.KVal
+            if kv.tag == KVAL_NIL then
+                total_sz += 4
+            elseif kv.tag == KVAL_BOOL then
+                total_sz += 8
+            elseif kv.tag == KVAL_INT or kv.tag == KVAL_FLOAT then
+                total_sz += 12
+            elseif kv.tag == KVAL_STR then
+                local ks: *core.KStr = kv.data as *core.KStr
+                total_sz += 8 + kbc_align4(ks.len as u64)
+            else
+                ok = false; break
+            end
+        end
+        if not ok then break end
+    end
+
+    if (not ok) or total_sz > 0xFFFFFFFF then
+        core.heap_free_raw(vm, list_raw)
+        core.heap_free_raw(vm, cfirst_raw)
+        vm.gc_paused = prev_paused
+        return 0, ERR_RUNTIME as i32
+    end
+
+    // Sizing query: out_buf == nil and out_cap == 0
+    if (out_buf as u64) == 0 and out_cap == 0 then
+        core.heap_free_raw(vm, list_raw)
+        core.heap_free_raw(vm, cfirst_raw)
+        vm.gc_paused = prev_paused
+        return total_sz, 0
+    end
+    if (out_buf as u64) == 0 or out_cap < total_sz then
+        core.heap_free_raw(vm, list_raw)
+        core.heap_free_raw(vm, cfirst_raw)
+        vm.gc_paused = prev_paused
+        return total_sz, ERR_RUNTIME as i32
+    end
+
+    // Pass 2: serialize deterministically to out_buf
+    kbc_wr_u32(out_buf, 0, KBC1_MAGIC)
+    kbc_wr_u32(out_buf, 4, KBC1_VERSION)
+    kbc_wr_u32(out_buf, 8, tail as u32)
+    kbc_wr_u32(out_buf, 12, total_sz as u32)
+    local off: u64 = 16
+
+    for pi in 0 ..< tail do
+        local p: *core.KProto = list[pi] as *core.KProto
+        local imm: *core.KProtoImm = p.imm
+        local has_lines: u32 = 0
+        if (imm.lineinfo as u64) ~= 0 then has_lines = 1 end
+        kbc_wr_u32(out_buf, off + 0,  imm.code_len)
+        kbc_wr_u32(out_buf, off + 4,  imm.const_len)
+        kbc_wr_u32(out_buf, off + 8,  imm.proto_len)
+        kbc_wr_u32(out_buf, off + 12, imm.upval_len)
+        kbc_wr_u32(out_buf, off + 16, imm.num_params)
+        kbc_wr_u32(out_buf, off + 20, imm.flags & (PROTO_VARARG | PROTO_NAMED_VARARG))
+        kbc_wr_u32(out_buf, off + 24, imm.max_stack)
+        kbc_wr_u32(out_buf, off + 28, has_lines)
+        kbc_wr_u32(out_buf, off + 32, 0)
+        off += 36
+
+        // Bytecode (normalize any quickened OP_FOR_LOOP_I1 back to OP_FOR_LOOP!)
+        for pc in 0 ..< (imm.code_len as u64) do
+            local ins: u32 = imm.code[pc]
+            if (ins & 0xFF) == OP_FOR_LOOP_I1 then
+                ins = (ins & 0xFFFFFF00) | OP_FOR_LOOP
+            end
+            kbc_wr_u32(out_buf, off, ins)
+            off += 4
+        end
+        if has_lines == 1 then
+            local lb: u64 = (imm.code_len as u64) * 4
+            rt.rt_memcpy(((out_buf as u64) + off) as *u8, imm.lineinfo as *const u8, lb)
+            off += lb
+        end
+        if imm.upval_len > 0 then
+            local ub: u64 = (imm.upval_len as u64) * 4
+            rt.rt_memcpy(((out_buf as u64) + off) as *u8, imm.upval_info as *const u8, ub)
+            off += ub
+        end
+        local base_cid: u32 = cfirst[pi]
+        for ci in 0 ..< (imm.proto_len as u64) do
+            kbc_wr_u32(out_buf, off, base_cid + (ci as u32))
+            off += 4
+        end
+        // Source string
+        local slen: u64 = 0
+        if (p.source as u64) ~= 0 then slen = p.source.len as u64 end
+        kbc_wr_u32(out_buf, off, slen as u32)
+        off += 4
+        local spad: u64 = kbc_align4(slen)
+        if spad > 0 then
+            rt.rt_memset(((out_buf as u64) + off) as *u8, 0, spad)
+            if slen > 0 then
+                rt.rt_memcpy(((out_buf as u64) + off) as *u8, p.source.ptr, slen)
+            end
+            off += spad
+        end
+        // Name string
+        local nlen: u64 = 0
+        if (p.name as u64) ~= 0 then nlen = p.name.len as u64 end
+        kbc_wr_u32(out_buf, off, nlen as u32)
+        off += 4
+        local npad: u64 = kbc_align4(nlen)
+        if npad > 0 then
+            rt.rt_memset(((out_buf as u64) + off) as *u8, 0, npad)
+            if nlen > 0 then
+                rt.rt_memcpy(((out_buf as u64) + off) as *u8, p.name.ptr, nlen)
+            end
+            off += npad
+        end
+        // Constants
+        for ki in 0 ..< (imm.const_len as u64) do
+            local kv: *core.KVal = ((p.consts as u64) + ki * 16) as *core.KVal
+            kbc_wr_u32(out_buf, off, kv.tag)
+            off += 4
+            if kv.tag == KVAL_BOOL then
+                local bv: u32 = 0
+                if kv.aux ~= 0 then bv = 1 end
+                kbc_wr_u32(out_buf, off, bv)
+                off += 4
+            elseif kv.tag == KVAL_INT or kv.tag == KVAL_FLOAT then
+                kbc_wr_u64(out_buf, off, kv.data)
+                off += 8
+            elseif kv.tag == KVAL_STR then
+                local ks: *core.KStr = kv.data as *core.KStr
+                local kslen: u64 = ks.len as u64
+                kbc_wr_u32(out_buf, off, kslen as u32)
+                off += 4
+                local kspad: u64 = kbc_align4(kslen)
+                if kspad > 0 then
+                    rt.rt_memset(((out_buf as u64) + off) as *u8, 0, kspad)
+                    if kslen > 0 then
+                        rt.rt_memcpy(((out_buf as u64) + off) as *u8, ks.ptr, kslen)
+                    end
+                    off += kspad
+                end
+            end
+        end
+    end
+
+    core.heap_free_raw(vm, list_raw)
+    core.heap_free_raw(vm, cfirst_raw)
+    vm.gc_paused = prev_paused
+    return total_sz, 0
+end
+
+export function kahlua_vm_load_kbc1(vm: *core.VmState, buf_ptr: *const u8, buf_len: u64, out_val: *core.KVal): i32
+    vm.err_kind = ERR_OK
+    core.kval_set_nil(&vm.err_val)
+    local proto: *core.KProto = kbc1_load_proto(vm, buf_ptr, buf_len, true)
+    if (proto as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+        vm.err_kind = ERR_OK
+        core.kval_set_nil(&vm.err_val)
+        core.gc_collect(vm)
+        proto = kbc1_load_proto(vm, buf_ptr, buf_len, true)
+    end
+    if (proto as u64) == 0 then
+        local ek: i32 = vm.err_kind as i32
+        if ek == ERR_OK as i32 then ek = ERR_COMPILE as i32 end
+        if (out_val as u64) ~= 0 then
+            core.kval_copy(out_val, &vm.err_val)
+        end
+        if ek ~= ERR_OOM as i32 then
+            vm.err_kind = ERR_OK
+            core.kval_set_nil(&vm.err_val)
+        end
+        return ek
+    end
+    local prev_comp_root: *core.KProto = vm.comp_proto_root
+    vm.comp_proto_root = proto
+    local cl: *core.KClosure = core.kclosure_new(vm, proto)
+    vm.comp_proto_root = prev_comp_root
+    if (cl as u64) == 0 then
+        vm.err_kind = ERR_OOM
+        core.kval_set_nil(&vm.err_val)
+        if (out_val as u64) ~= 0 then
+            core.kval_set_nil(out_val)
+        end
+        return ERR_OOM as i32
+    end
+    if (out_val as u64) ~= 0 then
+        core.kval_set_closure(out_val, cl)
+    end
+    return 0
+end
+
 function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32, is_pcall: u32, pcall_slot: u32): bool
     if nargs < 1 or slot(vm, call_slot + 1).tag ~= KVAL_STR then
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_BADARG)
@@ -531,6 +1210,9 @@ function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u
         cname_ptr = cname_s.ptr
         cname_len = cname_s.len as u64
     end
+    local is_kbc1: bool = (src_s.len >= 4 and src_s.ptr[0] == 75 and src_s.ptr[1] == 66 and src_s.ptr[2] == 67 and src_s.ptr[3] == 49)
+    local has_t: bool = true
+    local has_b: bool = true
     if nargs >= 3 and slot(vm, call_slot + 3).tag ~= KVAL_NIL then
         if slot(vm, call_slot + 3).tag ~= KVAL_STR then
             vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_BADARG)
@@ -540,31 +1222,30 @@ function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u
             return vm_handle_error(vm)
         end
         local ms: *core.KStr = slot(vm, call_slot + 3).data as *core.KStr
-        local has_t: bool = false
+        has_t = false
+        has_b = false
         for i in 0 ..< (ms.len as u64) do
-            if ms.ptr[i] == 116 then // 't'
-                has_t = true
-                break
-            end
+            if ms.ptr[i] == 116 then has_t = true end // 't'
+            if ms.ptr[i] == 98  then has_b = true end // 'b'
         end
-        if not has_t then
-            local es: *core.KStr = core.kstr_new_rt(vm, RT_STR_ERR_BINARY)
-            if (es as u64) == 0 then
-                vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
-                return false
-            end
-            if is_pcall ~= 0 then
-                core.kval_set_bool(slot(vm, pcall_slot), 1)
-                core.kval_set_nil(slot(vm, pcall_slot + 1))
-                core.kval_set_str(slot(vm, pcall_slot + 2), es)
-                adjust_results(vm, pcall_slot, 3, ret_want)
-            else
-                core.kval_set_nil(slot(vm, call_slot))
-                core.kval_set_str(slot(vm, call_slot + 1), es)
-                adjust_results(vm, call_slot, 2, ret_want)
-            end
-            return true
+    end
+    if (is_kbc1 and (not has_b)) or ((not is_kbc1) and (not has_t)) then
+        local es: *core.KStr = core.kstr_new_rt(vm, RT_STR_ERR_BINARY)
+        if (es as u64) == 0 then
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return false
         end
+        if is_pcall ~= 0 then
+            core.kval_set_bool(slot(vm, pcall_slot), 1)
+            core.kval_set_nil(slot(vm, pcall_slot + 1))
+            core.kval_set_str(slot(vm, pcall_slot + 2), es)
+            adjust_results(vm, pcall_slot, 3, ret_want)
+        else
+            core.kval_set_nil(slot(vm, call_slot))
+            core.kval_set_str(slot(vm, call_slot + 1), es)
+            adjust_results(vm, call_slot, 2, ret_want)
+        end
+        return true
     end
     local custom_env: *core.KTable = nil
     if nargs >= 4 and slot(vm, call_slot + 4).tag ~= KVAL_NIL then
@@ -589,12 +1270,23 @@ function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u
         nr += 1
     end
 
-    local proto: *core.KProto = comp.kahlua_compile_named(vm, src_s.ptr, src_s.len as u64, cname_ptr, cname_len)
-    if (proto as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
-        vm.err_kind = ERR_OK
-        core.kval_set_nil(&vm.err_val)
-        core.gc_collect(vm)
+    local proto: *core.KProto = nil
+    if is_kbc1 then
+        proto = kbc1_load_proto(vm, src_s.ptr, src_s.len as u64, false)
+        if (proto as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+            vm.err_kind = ERR_OK
+            core.kval_set_nil(&vm.err_val)
+            core.gc_collect(vm)
+            proto = kbc1_load_proto(vm, src_s.ptr, src_s.len as u64, false)
+        end
+    else
         proto = comp.kahlua_compile_named(vm, src_s.ptr, src_s.len as u64, cname_ptr, cname_len)
+        if (proto as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+            vm.err_kind = ERR_OK
+            core.kval_set_nil(&vm.err_val)
+            core.gc_collect(vm)
+            proto = comp.kahlua_compile_named(vm, src_s.ptr, src_s.len as u64, cname_ptr, cname_len)
+        end
     end
     if (proto as u64) == 0 then
         core.gc_pop_roots(vm, nr)
