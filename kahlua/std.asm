@@ -4884,12 +4884,13 @@ nat_table_concat:
             t0 = mem64[stack + frame.l25]
             t0 += 20
             mem64[stack + frame.e0] = t0
+            a0 := r_s1
             t0 = mem64[stack + frame.l25]
             t0 = mem64[t0 + 24]
-            a0 := t0
+            a1 := t0
             t0 = mem64[stack + frame.l25]
             t0 = mem32[t0 + 16]
-            a1 := t0
+            a2 := t0
             invoke core.kstr_hash
             t0 := r0
             t0:32 := t0:32
@@ -9658,7 +9659,7 @@ nat_string_case:
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, e0: u64), align 16
-            r_s3 := a0
+            r_s2 := a0
             t0 := a1
             t0:32 := t0:32
             mem64[stack + frame.l1] = t0
@@ -9668,12 +9669,12 @@ nat_string_case:
             r_s4 := a3
             t0 = mem64[stack + frame.l2]
             if t0 <u 1 then
-            a0 := r_s3
+            a0 := r_s2
             a1 = 53
             invoke set_err_rt
             goto .ret
             end
-            t0 = mem64[r_s3 + 56]
+            t0 = mem64[r_s2 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
             t0 <<= 4
@@ -9684,7 +9685,7 @@ nat_string_case:
             t0 = mem64[stack + frame.l4]
             t0 = mem32[t0]
             if t0 ~= 4 then
-            a0 := r_s3
+            a0 := r_s2
             a1 = 53
             invoke set_err_rt
             goto .ret
@@ -9695,15 +9696,15 @@ nat_string_case:
             t0 = mem64[stack + frame.l5]
             t0 = mem32[t0 + 16]
             mem64[stack + frame.l6] = t0
-            a0 := r_s3
+            a0 := r_s2
             a1 = mem64[stack + frame.l6]
             invoke core.kstr_alloc_uninit
             t0 := r0
-            r_s2 := t0
-            t0 := r_s2
+            r_s3 := t0
+            t0 := r_s3
             if t0 == 0 then
             t0 = 4
-            mem32[r_s3 + 52] = t0
+            mem32[r_s2 + 52] = t0
             t0 = 1
             t0 = -t0
             r0 := t0
@@ -9712,7 +9713,7 @@ nat_string_case:
             t0 = mem64[stack + frame.l5]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.l8] = t0
-            t0 = mem64[r_s2 + 24]
+            t0 = mem64[r_s3 + 24]
             mem64[stack + frame.l9] = t0
             t0 = 0
             r_s1 := t0
@@ -9758,16 +9759,17 @@ nat_string_case:
             r_s1 += 1
             goto .L219
             .L221:
-            t0 = mem64[r_s2 + 24]
-            a0 := t0
-            t0 = mem32[r_s2 + 16]
+            a0 := r_s2
+            t0 = mem64[r_s3 + 24]
             a1 := t0
+            t0 = mem32[r_s3 + 16]
+            a2 := t0
             invoke core.kstr_hash
             t0 := r0
             t0:32 := t0:32
-            mem32[r_s2 + 20] = t0
+            mem32[r_s3 + 20] = t0
             a0 = mem64[stack + frame.l4]
-            a1 := r_s2
+            a1 := r_s3
             invoke core.kval_set_str
             t0 = 1
             r0 := t0
@@ -14480,10 +14482,11 @@ nat_string_char:
             r_s0 += 1
             goto .L315
             .L317:
+            a0 := r_s2
             t0 = mem64[r_s4 + 24]
-            a0 := t0
-            t0 = mem32[r_s4 + 16]
             a1 := t0
+            t0 = mem32[r_s4 + 16]
+            a2 := t0
             invoke core.kstr_hash
             t0 := r0
             t0:32 := t0:32
@@ -14791,12 +14794,13 @@ nat_string_rep:
             t0 = mem64[stack + frame.l13]
             t0 += 20
             mem64[stack + frame.e0] = t0
+            a0 := r_s0
             t0 = mem64[stack + frame.l13]
             t0 = mem64[t0 + 24]
-            a0 := t0
+            a1 := t0
             t0 = mem64[stack + frame.l13]
             t0 = mem32[t0 + 16]
-            a1 := t0
+            a2 := t0
             invoke core.kstr_hash
             t0 := r0
             t0:32 := t0:32
@@ -14820,7 +14824,7 @@ nat_string_reverse:
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l8: u64, e0: u64), align 16
-            r_s3 := a0
+            r_s1 := a0
             t0 := a1
             t0:32 := t0:32
             mem64[stack + frame.l1] = t0
@@ -14829,12 +14833,12 @@ nat_string_reverse:
             mem64[stack + frame.l2] = t0
             t0 = mem64[stack + frame.l2]
             if t0 <u 1 then
-            a0 := r_s3
+            a0 := r_s1
             a1 = 53
             invoke set_err_rt
             goto .ret
             end
-            t0 = mem64[r_s3 + 56]
+            t0 = mem64[r_s1 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
             t0 <<= 4
@@ -14845,7 +14849,7 @@ nat_string_reverse:
             t0 = mem64[stack + frame.l3]
             t0 = mem32[t0]
             if t0 ~= 4 then
-            a0 := r_s3
+            a0 := r_s1
             a1 = 53
             invoke set_err_rt
             goto .ret
@@ -14855,16 +14859,16 @@ nat_string_reverse:
             mem64[stack + frame.l4] = t0
             t0 = mem64[stack + frame.l4]
             t0 = mem32[t0 + 16]
-            r_s1 := t0
-            a0 := r_s3
-            a1 := r_s1
+            r_s2 := t0
+            a0 := r_s1
+            a1 := r_s2
             invoke core.kstr_alloc_uninit
             t0 := r0
-            r_s2 := t0
-            t0 := r_s2
+            r_s3 := t0
+            t0 := r_s3
             if t0 == 0 then
             t0 = 4
-            mem32[r_s3 + 52] = t0
+            mem32[r_s1 + 52] = t0
             t0 = 1
             t0 = -t0
             r0 := t0
@@ -14873,18 +14877,18 @@ nat_string_reverse:
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             r_s4 := t0
-            t0 = mem64[r_s2 + 24]
+            t0 = mem64[r_s3 + 24]
             mem64[stack + frame.l8] = t0
             t0 = 0
             r_s0 := t0
-            t0 := r_s1
+            t0 := r_s2
             mem64[stack + frame.e0] = t0
             .L328:
             t1 = mem64[stack + frame.e0]
             if r_s0 >=u t1 then
                 goto .L330
             end
-            t0 := r_s1
+            t0 := r_s2
             t0 -= 1
             t0 -= r_s0
             t0 = mem8[r_s4 + t0]
@@ -14894,16 +14898,17 @@ nat_string_reverse:
             r_s0 += 1
             goto .L328
             .L330:
-            t0 = mem64[r_s2 + 24]
-            a0 := t0
-            t0 = mem32[r_s2 + 16]
+            a0 := r_s1
+            t0 = mem64[r_s3 + 24]
             a1 := t0
+            t0 = mem32[r_s3 + 16]
+            a2 := t0
             invoke core.kstr_hash
             t0 := r0
             t0:32 := t0:32
-            mem32[r_s2 + 20] = t0
+            mem32[r_s3 + 20] = t0
             a0 = mem64[stack + frame.l3]
-            a1 := r_s2
+            a1 := r_s3
             invoke core.kval_set_str
             t0 = 1
             r0 := t0
@@ -32275,7 +32280,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=b9cb463b9bf910de4fea64e7dc4ca423a353a55e4db6589c3c92c4154d1f1902 target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=4c0f1c7205abc1a732058ded39ace0296c1b1f3ef93a3021552eeefab26e174a
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=f052070fa317e1e104da2edf0973bb4f472bd75016c599de951e6774de397916
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=107ee42d8a5c989ca12388a353eeb44f1553ea58a1139e53993bd5a40d850c48
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=4d0eba2504e0038a02eb679029f404b90764b8fc70f4e97590854f0aa166b5de
 // @hydro-provenance-end

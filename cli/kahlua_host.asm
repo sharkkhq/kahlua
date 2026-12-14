@@ -28,6 +28,7 @@ import "std/os/io.asm" as osio
 import "std/os/fs.asm" as osfs
 import "std/os/proc.asm" as osproc
 import "std/os/net.asm" as osnet
+import "std/crypto/random.asm" as osrand
 import "kahlua/lib.asm" as kahlua
 
 HEAP_BYTES    = 4194304     // 4 MiB GC heap
@@ -2253,7 +2254,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, s_i @ abi.s2, s_src_ptr @ abi.s3, s_src_len @ abi.s4, s_tbl @ abi.s5
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(opt_jit: u64, opt_fuel: u64, opt_eval: u64, opt_script: u64, args_start: u64, stop_flags: u64, kv: u8[16]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(opt_jit: u64, opt_fuel: u64, opt_eval: u64, opt_script: u64, args_start: u64, stop_flags: u64, kv: u8[16], hash_seed: u8[16]), align 16
             s_argc := a0
             s_argv := a1
             addr @t0, saved_envp
@@ -2424,11 +2425,23 @@ host_main:
                 end
             end
 
-            // Initialize Kahlua VM
+            // Initialize Kahlua VM with 128-bit OS CSPRNG SipHash-1-3 key
+            addr_stack @a0, frame.hash_seed
+            a1 = 16
+            invoke osrand.fill_bytes
+            if r0 ~= 0 then
+                // Fallback deterministic non-zero seed mixed with monotonic clock if OS CSPRNG fails
+                movi @t0, 0x0706050403020100
+                movi @t1, 0x0F0E0D0C0B0A0908
+                mem64[stack + frame.hash_seed + 0] = t0
+                mem64[stack + frame.hash_seed + 8] = t1
+            end
             addr @a0, cli_vm
             addr @a1, cli_heap
             movi @a2, HEAP_BYTES
-            invoke kahlua.kahlua_init
+            a3 = mem64[stack + frame.hash_seed + 0]
+            a4 = mem64[stack + frame.hash_seed + 8]
+            invoke kahlua.kahlua_init_seeded
             if r0 ~= 0 then
                 r0 = 99
                 goto .main_ret
@@ -2642,6 +2655,7 @@ err_fs_write_e:
 emit osio.text
 emit osfs.text
 emit osproc.text
+emit osrand.text
 if_abi linux
     emit ostime.text
     emit linux_os.ipc

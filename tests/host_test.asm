@@ -73,6 +73,13 @@ contract run_test_13
     stack_net 0
 end
 
+contract run_test_14
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -1313,6 +1320,204 @@ run_test_13:
         ret
     end
 
+// Test 14: Issue #21 — Per-VM seeded SipHash-1-3 vectors, determinism & live re-seeding
+align 16
+run_test_14:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_h1 @ abi.s1, s_h2 @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_ok = 1
+
+            // 1. Default deterministic seed matches canonical SipHash-1-3 vectors
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            // Empty string -> 0x050fc4dc
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t14_s_hello
+                a2 = 0
+                invoke kahlua.kahlua_hash_bytes
+                movi @t0, 0x050fc4dc
+                if r0:32 ~= t0:32 then
+                    s_ok = 0
+                end
+            end
+
+            // "hello" -> 0xd61385b7
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t14_s_hello
+                a2 = 5
+                invoke kahlua.kahlua_hash_bytes
+                s_h1 := r0
+                movi @t0, 0xd61385b7
+                if r0:32 ~= t0:32 then
+                    s_ok = 0
+                end
+            end
+
+            // 15-byte canonical vector 00..0e -> 0x2a519956
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t14_s_vec15
+                a2 = 15
+                invoke kahlua.kahlua_hash_bytes
+                movi @t0, 0x2a519956
+                if r0:32 ~= t0:32 then
+                    s_ok = 0
+                end
+            end
+
+            // 2. Populate Lua tables & strings, then re-seed live via kahlua_set_hash_seed
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_14a
+                movi @a2, tc_14a_e - tc_14a
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                movi @a1, 0xDEADBEEFCAFEBABE
+                movi @a2, 0x0123456789ABCDEF
+                invoke kahlua.kahlua_set_hash_seed
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Hash under new seed must differ from default seed
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t14_s_hello
+                a2 = 5
+                invoke kahlua.kahlua_hash_bytes
+                s_h2 := r0
+                if s_h2:32 == s_h1:32 then
+                    s_ok = 0
+                end
+            end
+
+            // Verify all populated Lua keys + host kahlua_table_get_cstr survive re-seeding
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_14b
+                movi @a2, tc_14b_e - tc_14b
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t14_k_tbl
+                a2 = 3
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_table
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    a0 := r0
+                    addr @a1, t14_k_alpha
+                    a2 = 5
+                    addr @a3, t12_val1
+                    invoke kahlua.kahlua_table_get_cstr
+                    r0 &= 0xff
+                    if r0 == 0 then
+                        s_ok = 0
+                    end
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val1
+                invoke kahlua.kahlua_val_as_int
+                if r0 ~= 111 then
+                    s_ok = 0
+                end
+            end
+
+            // 3. Re-init with kahlua_init_seeded using same key -> deterministic identical hash!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, test_heap
+                movi @a2, HEAP_BYTES
+                movi @a3, 0xDEADBEEFCAFEBABE
+                movi @a4, 0x0123456789ABCDEF
+                invoke kahlua.kahlua_init_seeded
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t14_s_hello
+                a2 = 5
+                invoke kahlua.kahlua_hash_bytes
+                if r0:32 ~= s_h2:32 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_14
+                movi @a1, tn_14_e - tn_14
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_14
+                movi @a1, tn_14_e - tn_14
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -1658,6 +1863,9 @@ host_main:
             // 13. Issue #13: host_ctx, kahlua_ref/call_ref/call_val, KVAL_HANDLE, load_buffer
             invoke run_test_13
 
+            // 14. Issue #21: per-VM seeded SipHash-1-3 string/table hashing
+            invoke run_test_14
+
             // Summary & return exit code
             addr @t0, n_fail
             t1 = mem64[t0]
@@ -1877,6 +2085,18 @@ t13_buf_bad:       byte "return +"
 t13_buf_bad_e:
 t13_buf_bad_name:  byte "@bad.lua"
 t13_buf_bad_name_e:
+
+// Test 14: Issue #21 (Per-VM seeded SipHash-1-3)
+tn_14: byte "14. Per-VM SipHash-1-3 vectors, determinism & live re-seeding"
+tn_14_e:
+t14_s_hello: byte "hello"
+t14_s_vec15: byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+t14_k_tbl:   byte "t14"
+t14_k_alpha: byte "alpha"
+tc_14a: byte "t14 = { alpha = 111, beta = 222, gamma = 333, [42] = 'numkey', [3.5] = 'fltkey' }\nfor i = 1, 40 do t14['k_' .. i] = i * 7 end"
+tc_14a_e:
+tc_14b: byte "assert(t14.alpha == 111 and t14.beta == 222 and t14.gamma == 333)\nassert(t14[42] == 'numkey' and t14[3.5] == 'fltkey')\nfor i = 1, 40 do assert(t14['k_' .. i] == i * 7) end"
+tc_14b_e:
 
 text_end:
 if_abi darwin_a64

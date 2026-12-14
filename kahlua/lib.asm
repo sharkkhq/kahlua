@@ -21,6 +21,9 @@
 // hydro: const KAHLUA_REF_NIL: i64 = 0
 //
 // hydro: function kahlua_init(vm: *u8, heap_ptr: *u8, heap_bytes: u64): i32
+// hydro: function kahlua_init_seeded(vm: *u8, heap_ptr: *u8, heap_bytes: u64, k0: u64, k1: u64): i32
+// hydro: function kahlua_set_hash_seed(vm: *u8, k0: u64, k1: u64): i32
+// hydro: function kahlua_hash_bytes(vm: *const u8, ptr: *const u8, len: u32): u32
 // hydro: function kahlua_destroy(vm: *u8)
 // hydro: function kahlua_eval(vm: *u8, src_ptr: *const u8, src_len: u64, fuel: u64, out_buf: *u8, out_cap: u64): (u64, i32)
 // hydro: function kahlua_register_native(vm: *u8, name_ptr: *const u8, name_len: u64, native_id: u32): i32
@@ -105,6 +108,9 @@ KAHLUA_REF_NIL     = 0
 
 // Zero-byte public API aliases
 alias kahlua_init              = vm.kahlua_vm_init
+alias kahlua_init_seeded       = vm.kahlua_vm_init_seeded
+alias kahlua_set_hash_seed     = core.kahlua_vm_set_hash_seed
+alias kahlua_hash_bytes        = core.kstr_hash
 alias kahlua_destroy           = core.kahlua_vm_destroy
 alias kahlua_eval              = vm_loop.kahlua_vm_eval
 alias kahlua_register_native   = vm.kahlua_vm_register_native

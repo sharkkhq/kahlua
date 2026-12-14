@@ -49,12 +49,19 @@ const ERR_RUNTIME: u32 = 2
 const ERR_FUEL:    u32 = 3
 const ERR_OOM:     u32 = 4
 
-// ---- VM Extension Slots (vm.small_bins[22..31], keeps sizeof(VmState) == 256) ----
+// ---- VM Extension Slots (vm.small_bins[22..63], keeps sizeof(VmState) == 256) ----
 const VM_EXT_HOST_CTX:   u64 = 22
 const VM_EXT_STR_MT:     u64 = 23
 const VM_EXT_REGISTRY:   u64 = 24
 const VM_EXT_HANDLE_MTS: u64 = 25
 const VM_EXT_PKG_TBL:    u64 = 26
+// Slot 27 reserved for GC-rooted VM_EXT_YIELD_QUEUE (#19)
+const VM_EXT_HASH_K0:    u64 = 28
+const VM_EXT_HASH_K1:    u64 = 29
+
+// Default deterministic 128-bit SipHash-1-3 key (for VOPR/tests; hosts supply CSPRNG seed)
+const DEFAULT_HASH_K0:   u64 = 0x0706050403020100
+const DEFAULT_HASH_K1:   u64 = 0x0F0E0D0C0B0A0908
 
 // ---- RT String IDs ----
 const RT_STR_NIL:       u32 = 0
@@ -124,8 +131,9 @@ export struct KTable
     hash_live: u32
     gray_next: *GCHdr
     metatable: *KTable
+    hash_key:  *const u64
 end
-const assert(sizeof(KTable) == 64)
+const assert(sizeof(KTable) == 72)
 
 export struct KUpval
     gc:        GCHdr
@@ -986,15 +994,64 @@ function gc_alloc_obj(vm: *VmState, kind: u8, total_bytes: u64): *GCHdr
     return gc_alloc_obj_hdr(vm, kind, total_bytes, total_bytes)
 end
 
-// ---- Strings (Heap + External Zero-Copy) ----
+// ---- Strings (Heap + External Zero-Copy) & Per-VM SipHash-1-3 ----
 
-export function kstr_hash(ptr: *const u8, len: u32): u32
-    local h: u32 = 2166136261
-    for i in 0 ..< (len as u64) do
-        h = h ^ (ptr[i] as u32)
-        h = h * 16777619
+function rotl64(x: u64, b: u64): u64
+    return (x << b) | (x >> (64 - b))
+end
+
+export function kstr_siphash13_64(k0: u64, k1: u64, ptr: *const u8, len: u32): u64
+    local v0: u64 = 0x736f6d6570736575 ^ k0
+    local v1: u64 = 0x646f72616e646f6d ^ k1
+    local v2: u64 = 0x6c7967656e657261 ^ k0
+    local v3: u64 = 0x7465646279746573 ^ k1
+    local n: u64 = len as u64
+    local off: u64 = 0
+    while off + 8 <= n do
+        local mp: *const u64 = ((ptr as u64) + off) as *const u64
+        local m: u64 = mp[0]
+        v3 = v3 ^ m
+        v0 += v1; v1 = rotl64(v1, 13); v1 = v1 ^ v0; v0 = rotl64(v0, 32)
+        v2 += v3; v3 = rotl64(v3, 16); v3 = v3 ^ v2
+        v0 += v3; v3 = rotl64(v3, 21); v3 = v3 ^ v0
+        v2 += v1; v1 = rotl64(v1, 17); v1 = v1 ^ v2; v2 = rotl64(v2, 32)
+        v0 = v0 ^ m
+        off += 8
     end
-    return h
+    local b: u64 = (n & 0xFF) << 56
+    local rem: u64 = n - off
+    for j in 0 ..< rem do
+        b = b | ((ptr[off + j] as u64) << (j * 8))
+    end
+    v3 = v3 ^ b
+    v0 += v1; v1 = rotl64(v1, 13); v1 = v1 ^ v0; v0 = rotl64(v0, 32)
+    v2 += v3; v3 = rotl64(v3, 16); v3 = v3 ^ v2
+    v0 += v3; v3 = rotl64(v3, 21); v3 = v3 ^ v0
+    v2 += v1; v1 = rotl64(v1, 17); v1 = v1 ^ v2; v2 = rotl64(v2, 32)
+    v0 = v0 ^ b
+
+    v2 = v2 ^ 0xFF
+    for r in 0 ..< 3 do
+        v0 += v1; v1 = rotl64(v1, 13); v1 = v1 ^ v0; v0 = rotl64(v0, 32)
+        v2 += v3; v3 = rotl64(v3, 16); v3 = v3 ^ v2
+        v0 += v3; v3 = rotl64(v3, 21); v3 = v3 ^ v0
+        v2 += v1; v1 = rotl64(v1, 17); v1 = v1 ^ v2; v2 = rotl64(v2, 32)
+    end
+    return v0 ^ v1 ^ v2 ^ v3
+end
+
+export function kstr_hash_keyed(k0: u64, k1: u64, ptr: *const u8, len: u32): u32
+    return (kstr_siphash13_64(k0, k1, ptr, len) & 0xFFFFFFFF) as u32
+end
+
+export function kstr_hash(vm: *const VmState, ptr: *const u8, len: u32): u32
+    local k0: u64 = DEFAULT_HASH_K0
+    local k1: u64 = DEFAULT_HASH_K1
+    if (vm as u64) ~= 0 and (vm.small_bins as u64) ~= 0 then
+        k0 = vm.small_bins[VM_EXT_HASH_K0]
+        k1 = vm.small_bins[VM_EXT_HASH_K1]
+    end
+    return kstr_hash_keyed(k0, k1, ptr, len)
 end
 
 export function kstr_alloc_uninit(vm: *VmState, len: u64): *KStr
@@ -1036,7 +1093,7 @@ export function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
     dst[len] = 0
     s.len = len as u32
     s.ptr = dst as *const u8
-    s.hash = kstr_hash(s.ptr, s.len)
+    s.hash = kstr_hash(vm, s.ptr, s.len)
     return s
 end
 
@@ -1052,7 +1109,7 @@ export function kstr_new_ext(vm: *VmState, ptr: *const u8, len: u64): *KStr
     local s: *KStr = h as *KStr
     s.len = len as u32
     s.ptr = ptr
-    s.hash = kstr_hash(ptr, s.len)
+    s.hash = kstr_hash(vm, ptr, s.len)
     return s
 end
 
@@ -1126,7 +1183,7 @@ export function kstr_concat(vm: *VmState, a: *KStr, b: *KStr): *KStr
     dst[alen + blen] = 0
     s.len = (alen + blen) as u32
     s.ptr = dst as *const u8
-    s.hash = kstr_hash(s.ptr, s.len)
+    s.hash = kstr_hash(vm, s.ptr, s.len)
     return s
 end
 
@@ -1258,28 +1315,40 @@ export function kval_le(a: *KVal, b: *KVal): i32
     return -1
 end
 
-function kval_hash(v: *KVal): u32
+function hash_mix_u64(x: u64, k0: u64, k1: u64): u32
+    local z: u64 = (x ^ k0) + 0x9E3779B97F4A7C15
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+    z = (z ^ (z >> 31)) ^ k1
+    return (z & 0xFFFFFFFF) as u32
+end
+
+function kval_hash(t: *const KTable, v: *const KVal): u32
     local tag: u32 = v.tag
     if tag == KVAL_STR then
         local s: *KStr = v.data as *KStr
         return s.hash
-    elseif tag == KVAL_INT then
-        local x: u64 = v.data
-        return ((x ^ (x >> 32)) as u32) * 2654435761
+    end
+    local k0: u64 = DEFAULT_HASH_K0
+    local k1: u64 = DEFAULT_HASH_K1
+    if (t as u64) ~= 0 and (t.hash_key as u64) ~= 0 then
+        k0 = t.hash_key[0]
+        k1 = t.hash_key[1]
+    end
+    if tag == KVAL_INT then
+        return hash_mix_u64(v.data, k0, k1)
     elseif tag == KVAL_FLOAT then
         // Normalize -0.0 to +0.0 and integer-valued floats to integer hash
-        local iv, ok = kval_to_i64(v)
+        local iv, ok = kval_to_i64(v as *KVal)
         if ok then
-            local x: u64 = iv as u64
-            return ((x ^ (x >> 32)) as u32) * 2654435761
+            return hash_mix_u64(iv as u64, k0, k1)
         end
-        local x: u64 = v.data
-        return ((x ^ (x >> 32)) as u32) * 2654435761
+        return hash_mix_u64(v.data, k0, k1)
     elseif tag == KVAL_BOOL then
-        return v.aux + 17
+        return hash_mix_u64((v.aux as u64) + 17, k0, k1)
     else
-        local x: u64 = v.data ^ (v.aux as u64)
-        return ((x ^ (x >> 32)) as u32) * 2654435761
+        local x: u64 = v.data ^ ((v.aux as u64) << 32) ^ (tag as u64)
+        return hash_mix_u64(x, k0, k1)
     end
 end
 
@@ -1313,6 +1382,11 @@ export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
     t.hash_live = 0
     t.gray_next = nil
     t.metatable = nil
+    if (vm.small_bins as u64) ~= 0 then
+        t.hash_key = ((vm.small_bins as u64) + VM_EXT_HASH_K0 * 8) as *const u64
+    else
+        t.hash_key = nil
+    end
     if nseq == 0 and nrec == 0 then
         return t
     end
@@ -1375,7 +1449,7 @@ export function ktable_get(t: *KTable, key: *KVal, out: *KVal)
         return
     end
     local mask: u32 = t.hash_cap - 1
-    local idx: u32 = kval_hash(key) & mask
+    local idx: u32 = kval_hash(t, key) & mask
     for step in 0 ..< (t.hash_cap as u64) do
         local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
         local ek: *KVal = (ent as u64) as *KVal
@@ -1417,7 +1491,7 @@ function ktable_rehash(vm: *VmState, t: *KTable, new_cap: u32): i32
             if ok.tag ~= KVAL_NIL and ok.tag ~= KVAL_TOMB then
                 local ov: *KVal = ((oe as u64) + 16) as *KVal
                 if ov.tag ~= KVAL_NIL then
-                    local idx: u32 = kval_hash(ok) & mask
+                    local idx: u32 = kval_hash(t, ok) & mask
                     while true do
                         local ne: *KTableEntry = ((new_ent as u64) + (idx as u64) * 32) as *KTableEntry
                         local nk: *KVal = (ne as u64) as *KVal
@@ -1547,7 +1621,7 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
     end
 
     local mask: u32 = t.hash_cap - 1
-    local h: u32 = kval_hash(&norm_k)
+    local h: u32 = kval_hash(t, &norm_k)
     local idx: u32 = h & mask
     local first_tomb: i64 = -1
 
@@ -1648,7 +1722,13 @@ export function ktable_get_cstr(t: *KTable, key_ptr: *const u8, key_len: u64, ou
         return false
     end
     local len: u32 = key_len as u32
-    local h: u32 = kstr_hash(key_ptr, len)
+    local k0: u64 = DEFAULT_HASH_K0
+    local k1: u64 = DEFAULT_HASH_K1
+    if (t.hash_key as u64) ~= 0 then
+        k0 = t.hash_key[0]
+        k1 = t.hash_key[1]
+    end
+    local h: u32 = kstr_hash_keyed(k0, k1, key_ptr, len)
     local mask: u32 = t.hash_cap - 1
     local idx: u32 = h & mask
     for step in 0 ..< (t.hash_cap as u64) do
@@ -1846,7 +1926,7 @@ export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal):
                 return -1
             end
             local mask: u32 = t.hash_cap - 1
-            local idx: u32 = kval_hash(key) & mask
+            local idx: u32 = kval_hash(t, key) & mask
             for step in 0 ..< (t.hash_cap as u64) do
                 local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
                 local ek: *KVal = (ent as u64) as *KVal
@@ -2379,7 +2459,7 @@ end
 
 // ---- VM Core Initialization ----
 
-export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
+export function vm_init_core_seeded(vm: *VmState, heap_ptr: *u8, heap_bytes: u64, k0: u64, k1: u64): i32
     rt.rt_memset(vm as *u8, 0, 256)
     // Align heap_ptr up to 16 bytes
     local base_addr: u64 = ((heap_ptr as u64) + 15) & (~(15 as u64))
@@ -2393,11 +2473,13 @@ export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
 
     if avail >= 4096 then
         vm.small_bins = base_addr as *u64
-        for bi in 0 ..< 32 do
+        for bi in 0 ..< 64 do
             vm.small_bins[bi] = 0
         end
-        base_addr += 256
-        avail -= 256
+        vm.small_bins[VM_EXT_HASH_K0] = k0
+        vm.small_bins[VM_EXT_HASH_K1] = k1
+        base_addr += 512
+        avail -= 512
     end
 
     local init_blk: *BlockHdr = base_addr as *BlockHdr
@@ -2437,6 +2519,100 @@ export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
     end
     vm.env = env
     vm.gc_paused = 0
+    return 0
+end
+
+export function vm_init_core(vm: *VmState, heap_ptr: *u8, heap_bytes: u64): i32
+    return vm_init_core_seeded(vm, heap_ptr, heap_bytes, DEFAULT_HASH_K0, DEFAULT_HASH_K1)
+end
+
+// Atomically update per-VM 128-bit SipHash-1-3 key and rehash all live strings & tables.
+// Uses a single pre-allocated scratch buffer so OOM leaves VM state 100% untouched.
+export function kahlua_vm_set_hash_seed(vm: *VmState, k0: u64, k1: u64): i32
+    if (vm as u64) == 0 or (vm.small_bins as u64) == 0 then
+        return -1
+    end
+    if vm.small_bins[VM_EXT_HASH_K0] == k0 and vm.small_bins[VM_EXT_HASH_K1] == k1 then
+        return 0
+    end
+    // Find max table hash_cap across all live tables
+    local max_cap: u32 = 0
+    local cur: *GCHdr = vm.gc_all
+    while (cur as u64) ~= 0 do
+        if cur.kind == GC_TABLE then
+            local t: *KTable = cur as *KTable
+            if (t.entries as u64) ~= 0 and t.hash_cap > max_cap then
+                max_cap = t.hash_cap
+            end
+        end
+        cur = cur.next_gc
+    end
+    local scratch: *u8 = nil
+    if max_cap > 0 then
+        scratch = heap_alloc_raw(vm, (max_cap as u64) * 32)
+        if (scratch as u64) == 0 then
+            return -1
+        end
+    end
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+    vm.small_bins[VM_EXT_HASH_K0] = k0
+    vm.small_bins[VM_EXT_HASH_K1] = k1
+
+    // 1. Recompute SipHash-1-3 for every live KStr
+    cur = vm.gc_all
+    while (cur as u64) ~= 0 do
+        if cur.kind == GC_STR then
+            local s: *KStr = cur as *KStr
+            s.hash = kstr_hash_keyed(k0, k1, s.ptr, s.len)
+        end
+        cur = cur.next_gc
+    end
+
+    // 2. Rehash every live KTable in-place using pre-allocated scratch (infallible)
+    if (scratch as u64) ~= 0 then
+        cur = vm.gc_all
+        while (cur as u64) ~= 0 do
+            if cur.kind == GC_TABLE then
+                local t: *KTable = cur as *KTable
+                if (t.entries as u64) ~= 0 and t.hash_cap > 0 then
+                    local hbytes: u64 = (t.hash_cap as u64) * 32
+                    rt.rt_memset(scratch, 0, hbytes)
+                    local new_ent: *KTableEntry = scratch as *KTableEntry
+                    local old_ent: *KTableEntry = t.entries
+                    local mask: u32 = t.hash_cap - 1
+                    local live: u32 = 0
+                    for i in 0 ..< (t.hash_cap as u64) do
+                        local oe: *KTableEntry = ((old_ent as u64) + i * 32) as *KTableEntry
+                        local ok: *KVal = (oe as u64) as *KVal
+                        if ok.tag ~= KVAL_NIL and ok.tag ~= KVAL_TOMB then
+                            local ov: *KVal = ((oe as u64) + 16) as *KVal
+                            if ov.tag ~= KVAL_NIL then
+                                local idx: u32 = kval_hash(t, ok) & mask
+                                for step in 0 ..< (t.hash_cap as u64) do
+                                    local ne: *KTableEntry = ((new_ent as u64) + (idx as u64) * 32) as *KTableEntry
+                                    local nk: *KVal = (ne as u64) as *KVal
+                                    if nk.tag == KVAL_NIL then
+                                        kval_copy(nk, ok)
+                                        kval_copy(((ne as u64) + 16) as *KVal, ov)
+                                        live += 1
+                                        break
+                                    end
+                                    idx = (idx + 1) & mask
+                                end
+                            end
+                        end
+                    end
+                    rt.rt_memcpy(old_ent as *u8, scratch, hbytes)
+                    t.hash_used = live
+                    t.hash_live = live
+                end
+            end
+            cur = cur.next_gc
+        end
+        heap_free_raw(vm, scratch)
+    end
+    vm.gc_paused = prev_paused
     return 0
 end
 

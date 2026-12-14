@@ -1310,7 +1310,7 @@ function nat_table_concat(vm: *core.VmState, base: u32, nargs: u32): i64
         if i == hi then break end
         i += 1
     end
-    out_s.hash = core.kstr_hash(out_s.ptr, out_s.len)
+    out_s.hash = core.kstr_hash(vm, out_s.ptr, out_s.len)
     core.gc_pop_roots(vm, 1)
     if (sep as u64) ~= 0 then
         core.gc_pop_roots(vm, 1)
@@ -2412,7 +2412,7 @@ function nat_string_case(vm: *core.VmState, base: u32, nargs: u32, to_upper: boo
         end
         dst[i] = c
     end
-    res.hash = core.kstr_hash(res.ptr, res.len)
+    res.hash = core.kstr_hash(vm, res.ptr, res.len)
     core.kval_set_str(a0, res)
     return 1
 end
@@ -3170,7 +3170,7 @@ function nat_string_char(vm: *core.VmState, base: u32, nargs: u32): i64
         end
         dst[i] = v as u8
     end
-    res.hash = core.kstr_hash(res.ptr, res.len)
+    res.hash = core.kstr_hash(vm, res.ptr, res.len)
     core.kval_set_str(slot_ptr(vm, base), res)
     return 1
 end
@@ -3218,7 +3218,7 @@ function nat_string_rep(vm: *core.VmState, base: u32, nargs: u32): i64
             pos += slen
         end
     end
-    res.hash = core.kstr_hash(res.ptr, res.len)
+    res.hash = core.kstr_hash(vm, res.ptr, res.len)
     core.kval_set_str(a0, res)
     return 1
 end
@@ -3236,7 +3236,7 @@ function nat_string_reverse(vm: *core.VmState, base: u32, nargs: u32): i64
     for i in 0 ..< n do
         dst[i] = src[n - 1 - i]
     end
-    res.hash = core.kstr_hash(res.ptr, res.len)
+    res.hash = core.kstr_hash(vm, res.ptr, res.len)
     core.kval_set_str(a0, res)
     return 1
 end

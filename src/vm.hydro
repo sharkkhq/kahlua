@@ -4250,6 +4250,15 @@ end
 
 // ---- Public Embedding API ----
 
+export function kahlua_vm_init_seeded(vm: *core.VmState, heap_ptr: *u8, heap_bytes: u64, k0: u64, k1: u64): i32
+    local rc: i32 = core.vm_init_core_seeded(vm, heap_ptr, heap_bytes, k0, k1)
+    if rc ~= 0 then
+        return rc
+    end
+    std.kahlua_open_stdlib(vm)
+    return 0
+end
+
 export function kahlua_vm_init(vm: *core.VmState, heap_ptr: *u8, heap_bytes: u64): i32
     local rc: i32 = core.vm_init_core(vm, heap_ptr, heap_bytes)
     if rc ~= 0 then
