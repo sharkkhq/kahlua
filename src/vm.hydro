@@ -1299,9 +1299,10 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
 
     local cl: *core.KClosure = slot(vm, call_slot).data as *core.KClosure
     local p: *core.KProto = cl.proto
+    local pimm: *core.KProtoImm = p.imm
     local base: u32 = call_slot + 1
-    local nparams: u32 = p.num_params
-    local ms: u32 = p.max_stack
+    local nparams: u32 = pimm.num_params
+    local ms: u32 = pimm.max_stack
     if ms < nparams + 2 then ms = nparams + 2 end
     local need_s: u32 = base + ms + 16
     if base + nargs + 16 > need_s then need_s = base + nargs + 16 end
@@ -1316,7 +1317,7 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
     end
 
     local vtab: *core.KTable = nil
-    if (p.flags & PROTO_VARARG) ~= 0 then
+    if (pimm.flags & PROTO_VARARG) ~= 0 then
         local extra: u32 = 0
         if nargs > nparams then
             extra = nargs - nparams
@@ -1362,7 +1363,7 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
     end
 
     local clear_from: u32 = nparams
-    if (p.flags & PROTO_NAMED_VARARG) ~= 0 then
+    if (pimm.flags & PROTO_NAMED_VARARG) ~= 0 then
         core.kval_set_table(slot(vm, base + nparams), vtab)
         clear_from = nparams + 1
     end
@@ -1510,8 +1511,8 @@ export function vm_exec_closure(vm: *core.VmState, fr: *core.CallFrame, bx: u32,
     ncl.env = cur_env(vm, cl)
     core.gc_push_root(vm, ncl as *core.GCHdr)
     local base: u32 = fr.base
-    for i in 0 ..< (cp.upval_len as u64) do
-        local info: u32 = cp.upval_info[i]
+    for i in 0 ..< (cp.imm.upval_len as u64) do
+        local info: u32 = cp.imm.upval_info[i]
         local is_loc: u32 = info & 0xFF
         local uidx: u32 = (info >> 8) & 0xFFFF
         if is_loc ~= 0 then
@@ -3628,8 +3629,8 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         end
         ncl.env = cur_env(vm, cl)
         core.gc_push_root(vm, ncl as *core.GCHdr)
-        for i in 0 ..< (cp.upval_len as u64) do
-            local info: u32 = cp.upval_info[i]
+        for i in 0 ..< (cp.imm.upval_len as u64) do
+            local info: u32 = cp.imm.upval_info[i]
             local is_loc: u32 = info & 0xFF
             local uidx: u32 = (info >> 8) & 0xFFFF
             if is_loc ~= 0 then
@@ -3667,8 +3668,8 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         if fn_v.tag == KVAL_CLOSURE then
             local ccl: *core.KClosure = fn_v.data as *core.KClosure
             local cp: *core.KProto = ccl.proto
-            local cms: u32 = cp.max_stack
-            if (cp.flags & PROTO_VARARG) == 0 then
+            local cms: u32 = cp.imm.max_stack
+            if (cp.imm.flags & PROTO_VARARG) == 0 then
                 local need_s: u32 = base + cms + 16
                 if base + nargs + 16 > need_s then need_s = base + nargs + 16 end
                 if need_s > vm.stack_cap then
@@ -3963,7 +3964,7 @@ function vm_run(vm: *core.VmState, stop_fc: u32): i32
         vm.fuel -= 1
         local fr: *core.CallFrame = frame_at(vm, vm.frame_count - 1)
         local p: *core.KProto = fr.closure.proto
-        local instr: u32 = p.code[fr.pc as u64]
+        local instr: u32 = p.imm.code[fr.pc as u64]
         fr.pc += 1
         local step_rc: i32 = vm_step_slow(vm, instr)
         if step_rc ~= 0 then
@@ -4032,8 +4033,8 @@ function vm_output_unhandled_err(vm: *core.VmState)
                 end
                 local pc: u32 = 0
                 if fr.pc > 0 then pc = fr.pc - 1 end
-                if (p.lineinfo as u64) ~= 0 and pc < p.code_len then
-                    line = p.lineinfo[pc as u64]
+                if (p.imm as u64) ~= 0 and (p.imm.lineinfo as u64) ~= 0 and pc < p.imm.code_len then
+                    line = p.imm.lineinfo[pc as u64]
                 end
             end
         end

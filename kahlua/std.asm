@@ -20205,10 +20205,10 @@ tb_append_frame:
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l4: u64, l6: u64, l7: u64, l8: u8[16], l9: u64, l10: u64, l12: u8[16], l13: u8[16], e0: u64, e1: u64, e2: u64), align 16
             r_s0 := a0
-            r_s1 := a1
+            r_s2 := a1
             mem64[stack + frame.l2] = a2
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             a2 = 10
             invoke fmt_buf_push
             t0 := r0
@@ -20220,7 +20220,7 @@ tb_append_frame:
             goto .ret
             .L518:
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             a2 = 9
             invoke fmt_buf_push
             t0 := r0
@@ -20242,32 +20242,32 @@ tb_append_frame:
             r_s4 := t0
             t0 = mem64[r_s4]
             mem64[stack + frame.l4] = t0
-            r_s2 = 0
+            r_s1 = 0
             t0 = mem64[stack + frame.l4]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 16]
-            r_s2 := t0
+            r_s1 := t0
             end
-            t0 := r_s2
+            t0 := r_s1
             if t0 == 0 then
                 goto .L520
             end
-            t0 = mem64[r_s2 + 120]
+            t0 = mem64[r_s1 + 48]
             if t0 == 0 then
                 goto .L520
             end
-            t0 = mem64[r_s2 + 120]
+            t0 = mem64[r_s1 + 48]
             t0 = mem32[t0 + 16]
             if t0 <=u 0 then
                 goto .L520
             end
             a0 := r_s0
-            a1 := r_s1
-            t0 = mem64[r_s2 + 120]
+            a1 := r_s2
+            t0 = mem64[r_s1 + 48]
             t0 = mem64[t0 + 24]
             a2 := t0
-            t0 = mem64[r_s2 + 120]
+            t0 = mem64[r_s1 + 48]
             t0 = mem32[t0 + 16]
             a3 := t0
             invoke fmt_buf_append
@@ -20283,7 +20283,7 @@ tb_append_frame:
             .L520:
             t0 := r_s0
             mem64[stack + frame.e0] = t0
-            t0 := r_s1
+            t0 := r_s2
             mem64[stack + frame.e1] = t0
             a0 = 121
             invoke rt.rt_str_ptr
@@ -20303,11 +20303,16 @@ tb_append_frame:
             goto .ret
             .L523:
             .L522:
-            t0 := r_s2
+            t0 := r_s1
             if t0 == 0 then
                 goto .L524
             end
-            t0 = mem64[r_s2 + 112]
+            t0 = mem64[r_s1 + 16]
+            if t0 == 0 then
+                goto .L524
+            end
+            t0 = mem64[r_s1 + 16]
+            t0 = mem64[t0 + 8]
             if t0 == 0 then
                 goto .L524
             end
@@ -20322,11 +20327,13 @@ tb_append_frame:
             end
             t0 = mem64[stack + frame.l6]
             mem64[stack + frame.e0] = t0
-            t0 = mem32[r_s2 + 48]
+            t0 = mem64[r_s1 + 16]
+            t0 = mem32[t0 + 24]
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 <u t1 then
-            t0 = mem64[r_s2 + 112]
+            t0 = mem64[r_s1 + 16]
+            t0 = mem64[t0 + 8]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
             t0 <<= 2
@@ -20337,7 +20344,7 @@ tb_append_frame:
             t0 = mem64[stack + frame.l7]
             if t0 >u 0 then
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             a2 = 58
             invoke fmt_buf_push
             t0 := r0
@@ -20360,7 +20367,7 @@ tb_append_frame:
             t0 := r0
             mem64[stack + frame.l9] = t0
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             addr_stack @t0, frame.l8
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -20426,7 +20433,7 @@ tb_append_frame:
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             addr_stack @t0, frame.l10
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -20444,9 +20451,9 @@ tb_append_frame:
             goto .ret
             .L527:
             r_s3 = 0
-            t0 := r_s2
+            t0 := r_s1
             if t0 ~= 0 then
-            t0 = mem64[r_s2 + 128]
+            t0 = mem64[r_s1 + 56]
             r_s3 := t0
             end
             t0 = mem64[stack + frame.l2]
@@ -20548,7 +20555,7 @@ tb_append_frame:
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             addr_stack @t0, frame.l12
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -20666,7 +20673,7 @@ tb_append_frame:
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -20684,7 +20691,7 @@ tb_append_frame:
             goto .ret
             .L532:
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             t0 = mem64[r_s3 + 24]
             a2 := t0
             t0 = mem32[r_s3 + 16]
@@ -20699,7 +20706,7 @@ tb_append_frame:
             goto .ret
             .L533:
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             a2 = 39
             invoke fmt_buf_push
             t0 := r0
@@ -20713,7 +20720,7 @@ tb_append_frame:
             goto .L535
             .L531:
             a0 := r_s0
-            a1 := r_s1
+            a1 := r_s2
             a2 = 63
             invoke fmt_buf_push
             t0 := r0
@@ -32397,7 +32404,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=45a017bd0603e800f146b9c6170423da863959fc0b9df90770bb87f3f770a6eb target=portable
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=219cec6b48ad6912948df3d6d343bf9e48ea105bd3c3d2462c33eee544514396
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=3f4f12c5e214b6dd6cc197b824de14bcdbd3d3257298f164c58c2a3e2dfe91ed
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
-// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=a602e282d8b9653b27f1122672a1db1efb24691b4de601d461039ac46a560b64
+// @hydro-input kind=hydro path=std.hydro ver=0.0.0 blake3=bb12c09ad66c6cc4295fe6bb50345142aa46eb828357089c44124e4b2e114cae
 // @hydro-provenance-end

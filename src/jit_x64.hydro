@@ -335,15 +335,15 @@ function pin_lookup_gpr(regs: *u32, cnt: u32, var_reg: u32, r: u32): u32
     return 0
 end
 
-// Scan bytecode to mark all basic-block jump/branch targets in is_target[0..p.code_len-1]
+// Scan bytecode to mark all basic-block jump/branch targets in is_target[0..p.imm.code_len-1]
 function jit_analyze_targets(p: *core.KProto, is_target: *u8)
-    for zi in 0 ..< (p.code_len as u64) do
+    for zi in 0 ..< (p.imm.code_len as u64) do
         is_target[zi] = 0
     end
     is_target[0] = 1
-    for si in 0 ..< (p.code_len as u64) do
+    for si in 0 ..< (p.imm.code_len as u64) do
         local spc: u32 = si as u32
-        local sinstr: u32 = p.code[si]
+        local sinstr: u32 = p.imm.code[si]
         local sop: u32 = sinstr & 0xFF
         local scc: u32 = (sinstr >> 24) & 0xFF
         local sbx_u: u32 = (sinstr >> 16) & 0xFFFF
@@ -351,16 +351,16 @@ function jit_analyze_targets(p: *core.KProto, is_target: *u8)
         if sop == OP_JMP then
             local ssj: i32 = ((sinstr as i32) >> 8)
             local stgt: i32 = (spc as i32) + 1 + ssj
-            if stgt >= 0 and (stgt as u32) < p.code_len then
+            if stgt >= 0 and (stgt as u32) < p.imm.code_len then
                 is_target[stgt as u64] = 1
             end
         elseif sop == OP_JMP_FALSE or sop == OP_JMP_TRUE or sop == OP_FOR_PREP or sop == OP_FOR_LOOP or sop == OP_FOR_LOOP_I1 then
             local stgt: i32 = (spc as i32) + 1 + ssbx
-            if stgt >= 0 and (stgt as u32) < p.code_len then
+            if stgt >= 0 and (stgt as u32) < p.imm.code_len then
                 is_target[stgt as u64] = 1
             end
         elseif sop == OP_TEST_LTI or (sop == OP_LOAD_BOOL and scc ~= 0) then
-            if spc + 2 < p.code_len then
+            if spc + 2 < p.imm.code_len then
                 is_target[(spc + 2) as u64] = 1
             end
         end
@@ -369,12 +369,12 @@ end
 
 // Detect pure counted integer inner FOR loops eligible for unboxed GPR pinning
 function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: *u32)
-    for zi in 0 ..< (p.code_len as u64) do
+    for zi in 0 ..< (p.imm.code_len as u64) do
         pin_loop_end[zi] = 0
     end
-    if p.proto_len ~= 0 then return end
-    for lpc in 0 ..< (p.code_len as u64) do
-        local linstr: u32 = p.code[lpc]
+    if p.imm.proto_len ~= 0 then return end
+    for lpc in 0 ..< (p.imm.code_len as u64) do
+        local linstr: u32 = p.imm.code[lpc]
         local lop: u32 = linstr & 0xFF
         local la: u32 = (linstr >> 8) & 0xFF
         local lbx: u32 = (linstr >> 16) & 0xFFFF
@@ -385,7 +385,7 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                 local body_pc: u32 = body_i as u32
                 local for_base: u32 = la
                 local var_reg: u32 = for_base + 3
-                local prep_instr: u32 = p.code[(body_pc - 1) as u64]
+                local prep_instr: u32 = p.imm.code[(body_pc - 1) as u64]
                 local prep_op: u32 = prep_instr & 0xFF
                 local prep_a: u32 = (prep_instr >> 8) & 0xFF
                 local prep_bx: u32 = (prep_instr >> 16) & 0xFFFF
@@ -401,7 +401,7 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                     local tmp_cnt: u32 = 0
                     for kpc in (body_pc as u64) ..< lpc do
                         if ok then
-                            local ki: u32 = p.code[kpc]
+                            local ki: u32 = p.imm.code[kpc]
                             local kop: u32 = ki & 0xFF
                             local ka: u32 = (ki >> 8) & 0xFF
                             local kb: u32 = (ki >> 16) & 0xFF
@@ -444,9 +444,9 @@ end
 
 // Emit unboxed GPR-pinned code for an eligible counted integer inner loop [body_pc .. loop_pc]
 function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_pc: u32, loop_pc: u32)
-    local epi_sent: u32 = p.code_len
-    local fuel_sent: u32 = p.code_len + 1
-    local linstr: u32 = p.code[loop_pc as u64]
+    local epi_sent: u32 = p.imm.code_len
+    local fuel_sent: u32 = p.imm.code_len + 1
+    local linstr: u32 = p.imm.code[loop_pc as u64]
     local for_base: u32 = (linstr >> 8) & 0xFF
     local var_reg: u32 = for_base + 3
 
@@ -461,7 +461,7 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         pin_written[k] = 0
     end
     for kpc in (body_pc as u64) ..< (loop_pc as u64) do
-        local ki: u32 = p.code[kpc]
+        local ki: u32 = p.imm.code[kpc]
         local kop: u32 = ki & 0xFF
         local ka: u32 = (ki >> 8) & 0xFF
         local kb: u32 = (ki >> 16) & 0xFF
@@ -514,7 +514,7 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         if kpc > (body_pc as u64) then
             pc_off[kpc] = jb.len
         end
-        local ki: u32 = p.code[kpc]
+        local ki: u32 = p.imm.code[kpc]
         local kop: u32 = ki & 0xFF
         local ka: u32 = (ki >> 8) & 0xFF
         local kb: u32 = (ki >> 16) & 0xFF
@@ -841,11 +841,11 @@ function jit_emit_cmp(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_sent
 end
 
 function jit_emit_get_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
-    local epi_sent: u32 = p.code_len
+    local epi_sent: u32 = p.imm.code_len
     local da: i32 = (((instr >> 8) & 0xFF) * 16) as i32
     local db: i32 = (((instr >> 16) & 0xFF) * 16) as i32
     local cc: u32 = (instr >> 24) & 0xFF
-    if cc >= p.const_len or p.consts[cc as u64].tag ~= KVAL_STR then
+    if cc >= p.imm.const_len or p.consts[cc as u64].tag ~= KVAL_STR then
         emit_deopt(jb, pc, epi_sent)
         return
     end
@@ -896,11 +896,11 @@ function emit_gc_barrier_tbl_rcx(jb: *JitBuf)
 end
 
 function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
-    local epi_sent: u32 = p.code_len
+    local epi_sent: u32 = p.imm.code_len
     local da: i32 = (((instr >> 8) & 0xFF) * 16) as i32
     local b: u32 = (instr >> 16) & 0xFF
     local dc: i32 = (((instr >> 24) & 0xFF) * 16) as i32
-    if b >= p.const_len or p.consts[b as u64].tag ~= KVAL_STR then
+    if b >= p.imm.const_len or p.consts[b as u64].tag ~= KVAL_STR then
         emit_deopt(jb, pc, epi_sent)
         return
     end
@@ -982,20 +982,20 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
 end
 
 function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off: u32, pc: u32)
-    local epi_sent: u32 = p.code_len
-    local fuel_sent: u32 = p.code_len + 1
+    local epi_sent: u32 = p.imm.code_len
+    local fuel_sent: u32 = p.imm.code_len + 1
     local a: u32 = (instr >> 8) & 0xFF
     local b: u32 = (instr >> 16) & 0xFF
     local da: i32 = (a * 16) as i32
     local shift_b: i32 = ((a + 1) * 16) as i32
     local nargs: u32 = b - 1
-    local can_self_rec: bool = ((p.flags & PROTO_VARARG) == 0)
+    local can_self_rec: bool = ((p.imm.flags & PROTO_VARARG) == 0)
 
     emit_cmp_tag_rbx(jb, da, KVAL_CLOSURE as u8)
     emit_guard_deopt(jb, 0x74, pc, epi_sent)
     emit_ld_rax_rbx(jb, da + 8)                                     // rax = ccl (*KClosure)
 
-    local has_self: bool = (can_self_rec and b == (p.num_params + 1))
+    local has_self: bool = (can_self_rec and b == (p.imm.num_params + 1))
     local j_done: u32 = 0
     if has_self then
         jb_u8(jb, 0x48); jb_u8(jb, 0x3B); jb_u8(jb, 0x45); jb_u8(jb, 0xC0) // cmp rax, [rbp - 64]
@@ -1027,22 +1027,23 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xDB)               // test r11, r11
     emit_guard_deopt(jb, 0x74, pc, epi_sent)                        // jz ok
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x48); jb_u8(jb, 0x10) // mov rcx, [rax + 16] (cp)
-    jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 0x54); jb_u8(jb, 0xFF) // cmp dword [rcx + 84], -1
+    jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 0x48); jb_u8(jb, 0xFF) // cmp dword [rcx + 72], -1 (cp.hot_count)
     emit_guard_deopt(jb, 0x75, pc, epi_sent)                        // jne ok
-    jb_u8(jb, 0x4C); jb_u8(jb, 0x8B); jb_u8(jb, 0x49); jb_u8(jb, 0x58) // mov r9, [rcx + 88] (jit_code)
+    jb_u8(jb, 0x4C); jb_u8(jb, 0x8B); jb_u8(jb, 0x49); jb_u8(jb, 0x40) // mov r9, [rcx + 64] (cp.jit_code)
     jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xC9)               // test r9, r9
     emit_guard_deopt(jb, 0x75, pc, epi_sent)                        // jne ok
-    jb_u8(jb, 0xF6); jb_u8(jb, 0x41); jb_u8(jb, 0x4C); jb_u8(jb, 0x01) // test byte [rcx + 76], 1
+    jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x49); jb_u8(jb, 0x10) // mov rcx, [rcx + 16] (cp.imm)
+    jb_u8(jb, 0xF6); jb_u8(jb, 0x41); jb_u8(jb, 0x2C); jb_u8(jb, 0x01) // test byte [rcx + 44], 1 (imm.flags)
     emit_guard_deopt(jb, 0x74, pc, epi_sent)                        // jz ok
-    jb_u8(jb, 0x81); jb_u8(jb, 0x79); jb_u8(jb, 0x48); jb_u32(jb, nargs) // cmp dword [rcx + 72], nargs
+    jb_u8(jb, 0x81); jb_u8(jb, 0x79); jb_u8(jb, 0x28); jb_u32(jb, nargs) // cmp dword [rcx + 40], nargs (imm.num_params)
     emit_guard_deopt(jb, 0x74, pc, epi_sent)                        // je ok
     jb_u8(jb, 0x41); jb_u8(jb, 0x8B); jb_u8(jb, 0x95); jb_u32(jb, 140) // mov edx, [r13 + 140] (frame_count)
     jb_u8(jb, 0x41); jb_u8(jb, 0x3B); jb_u8(jb, 0x95); jb_u32(jb, 196) // cmp edx, [r13 + 196] (frame_cap)
     emit_guard_deopt(jb, 0x72, pc, epi_sent)                        // jb ok
-    // cbase = fr.base + a + 1 in esi; cms = cp.max_stack in edi; check cbase + cms + 8 <= stack_cap
+    // cbase = fr.base + a + 1 in esi; cms = cp.imm.max_stack in edi; check cbase + cms + 8 <= stack_cap
     jb_u8(jb, 0x41); jb_u8(jb, 0x8B); jb_u8(jb, 0x76); jb_u8(jb, 0x14) // mov esi, [r14 + 20]
     jb_u8(jb, 0x81); jb_u8(jb, 0xC6); jb_u32(jb, a + 1)             // add esi, a + 1
-    jb_u8(jb, 0x8B); jb_u8(jb, 0x79); jb_u8(jb, 0x50)               // mov edi, [rcx + 80] (cms)
+    jb_u8(jb, 0x8B); jb_u8(jb, 0x79); jb_u8(jb, 0x30)               // mov edi, [rcx + 48] (imm.max_stack)
     jb_u8(jb, 0x44); jb_u8(jb, 0x8D); jb_u8(jb, 0x44); jb_u8(jb, 0x3E); jb_u8(jb, 0x08) // lea r8d, [rsi + rdi + 8]
     jb_u8(jb, 0x45); jb_u8(jb, 0x3B); jb_u8(jb, 0x85); jb_u32(jb, 192) // cmp r8d, [r13 + 192]
     emit_guard_deopt(jb, 0x76, pc, epi_sent)                        // jbe ok
@@ -1122,7 +1123,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     if vm.jit_alloc_fn == 0 or vm.jit_seal_fn == 0 then
         return nil
     end
-    if p.code_len == 0 or p.code_len > MAX_JIT_CODE_LEN then
+    if p.imm.code_len == 0 or p.imm.code_len > MAX_JIT_CODE_LEN then
         return nil
     end
     // Save VM error state so scratch OOM never poisons vm.err_kind/vm.err_val
@@ -1132,7 +1133,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     local saved_err_data: u64 = vm.err_val.data
 
     local scratch_raw: *u8 = core.heap_alloc_raw(vm, JIT_BUF_CAP)
-    local pc_off_raw: *u8 = core.heap_alloc_raw(vm, ((p.code_len + 4) as u64) * 4)
+    local pc_off_raw: *u8 = core.heap_alloc_raw(vm, ((p.imm.code_len + 4) as u64) * 4)
     local fix_raw: *u8 = core.heap_alloc_raw(vm, (MAX_JIT_FIXUPS as u64) * 8)
     if (scratch_raw as u64) == 0 or (pc_off_raw as u64) == 0 or (fix_raw as u64) == 0 then
         if (scratch_raw as u64) ~= 0 then core.heap_free_raw(vm, scratch_raw) end
@@ -1155,14 +1156,14 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb.fixups = fix_raw as *JitFixup
 
     // Sentinel target indices in pc_off:
-    //   p.code_len     -> epilogue
-    //   p.code_len + 1 -> fuel_out
-    local epi_sent: u32 = p.code_len
-    local fuel_sent: u32 = p.code_len + 1
+    //   p.imm.code_len     -> epilogue
+    //   p.imm.code_len + 1 -> fuel_out
+    local epi_sent: u32 = p.imm.code_len
+    local fuel_sent: u32 = p.imm.code_len + 1
 
     // Check if proto is eligible for native self-recursion & leaf-frame upval elision
-    local can_self_rec: bool = ((p.flags & PROTO_VARARG) == 0)
-    local is_leaf: bool = (p.proto_len == 0)
+    local can_self_rec: bool = ((p.imm.flags & PROTO_VARARG) == 0)
+    local is_leaf: bool = (p.imm.proto_len == 0)
 
     // ==== PROLOGUE ====
     // push rbp; mov rbp, rsp; push rbx; push r12; push r13; push r14; push r15; sub rsp, 24
@@ -1198,11 +1199,11 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     // r15 = [rax + 16] (proto); r15 = [r15 + 24] (consts)
     jb_u8(&jb, 0x4C); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x78); jb_u8(&jb, 16) // mov r15, [rax+16]
     jb_u8(&jb, 0x4D); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x7F); jb_u8(&jb, 24) // mov r15, [r15+24]
-    // Compute stack_limit_ptr = vm.stack + (vm.stack_cap - p.max_stack - 16) * 16 -> [rbp - 56]
+    // Compute stack_limit_ptr = vm.stack + (vm.stack_cap - p.imm.max_stack - 16) * 16 -> [rbp - 56]
     // mov eax, [r13 + 192] (vm.stack_cap)
     jb_u8(&jb, 0x41); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x85); jb_u32(&jb, 192)
-    // sub rax, (p.max_stack + 16)
-    jb_u8(&jb, 0x48); jb_u8(&jb, 0x2D); jb_u32(&jb, p.max_stack + 16)
+    // sub rax, (p.imm.max_stack + 16)
+    jb_u8(&jb, 0x48); jb_u8(&jb, 0x2D); jb_u32(&jb, p.imm.max_stack + 16)
     // shl rax, 4
     jb_u8(&jb, 0x48); jb_u8(&jb, 0xC1); jb_u8(&jb, 0xE0); jb_u8(&jb, 4)
     // add rax, [r13 + 56] (vm.stack)
@@ -1231,10 +1232,10 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb_u8(&jb, 0x4C); jb_u8(&jb, 0x01); jb_u8(&jb, 0xC8)
     jb_u8(&jb, 0xFF); jb_u8(&jb, 0xE0)
 
-    // Self-call / self-tailcall entry: zero-fill [p.num_params .. p.max_stack - 1]
+    // Self-call / self-tailcall entry: zero-fill [p.imm.num_params .. p.imm.max_stack - 1]
     local self_entry_off: u32 = jb.len
-    if p.num_params < p.max_stack then
-        for r in (p.num_params as u64) ..< (p.max_stack as u64) do
+    if p.imm.num_params < p.imm.max_stack then
+        for r in (p.imm.num_params as u64) ..< (p.imm.max_stack as u64) do
             emit_st_rbx_imm(&jb, ((r as u32) * 16) as i32, 0)
         end
     end
@@ -1251,7 +1252,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     local pc0_off: u32 = jb.len
     local known_int: u64 = 0
     local pci: u64 = 0
-    while pci < (p.code_len as u64) do
+    while pci < (p.imm.code_len as u64) do
         local pc: u32 = pci as u32
         if is_target[pci] ~= 0 then known_int = 0 end
 
@@ -1263,7 +1264,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
             known_int = 0
         else
             pc_off[pci] = jb.len
-            local instr: u32 = p.code[pci]
+            local instr: u32 = p.imm.code[pci]
             local op: u32 = instr & 0xFF
             local a: u32 = (instr >> 8) & 0xFF
             local b: u32 = (instr >> 16) & 0xFF
@@ -1308,7 +1309,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 jb_u8(&jb, 0x49); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x8F); jb_i32(&jb, kd + 8)
                 emit_st_rbx_rax(&jb, da)
                 emit_st_rbx_rcx(&jb, da + 8)
-                if bx < p.const_len and p.consts[bx as u64].tag == KVAL_INT then
+                if bx < p.imm.const_len and p.consts[bx as u64].tag == KVAL_INT then
                     known_int = set_known_int(known_int, a)
                 else
                     known_int = clr_known_int(known_int, a)
@@ -1521,7 +1522,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
             elseif op == OP_CALL and b ~= 0 and cc == 2 then
                 jit_emit_call(&jb, p, instr, self_entry_off, pc)
                 known_int = 0
-            elseif op == OP_TAILCALL and can_self_rec and b == (p.num_params + 1) then
+            elseif op == OP_TAILCALL and can_self_rec and b == (p.imm.num_params + 1) then
                 // Direct native self-tailcall! O(1) stack & frames!
                 if not is_leaf then
                     jb_u8(&jb, 0x49); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7D); jb_u8(&jb, 88); jb_u8(&jb, 0)
@@ -1533,8 +1534,8 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x3B); jb_u8(&jb, 0x45); jb_u8(&jb, 0xC0)
                 emit_guard_deopt(&jb, 0x74, pc, epi_sent)
                 emit_fuel_check(&jb, fuel_sent)
-                // Copy p.num_params args from R(a+1+i) -> R(i), then jmp self_entry_off!
-                for pi in 0 ..< (p.num_params as u64) do
+                // Copy p.imm.num_params args from R(a+1+i) -> R(i), then jmp self_entry_off!
+                for pi in 0 ..< (p.imm.num_params as u64) do
                     local sd: i32 = ((a + 1 + (pi as u32)) * 16) as i32
                     local dd: i32 = ((pi as u32) * 16) as i32
                     emit_ld_rax_rbx(&jb, sd)
@@ -1624,7 +1625,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb_u8(&jb, 0x89); jb_u8(&jb, 0x42); jb_u8(&jb, 0x18)                   // mov [rdx + 24], eax (func_slot)
     jb_u8(&jb, 0xC7); jb_u8(&jb, 0x42); jb_u8(&jb, 0x1C); jb_u32(&jb, 1)   // mov dword [rdx + 28], 1 (ret_want)
     jb_u8(&jb, 0xC7); jb_u8(&jb, 0x42); jb_u8(&jb, 0x20); jb_u32(&jb, 0)   // mov dword [rdx + 32], 0 (is_pcall)
-    jb_u8(&jb, 0xC7); jb_u8(&jb, 0x42); jb_u8(&jb, 0x24); jb_u32(&jb, p.max_stack) // mov dword [rdx + 36], p.max_stack (num_locals)
+    jb_u8(&jb, 0xC7); jb_u8(&jb, 0x42); jb_u8(&jb, 0x24); jb_u32(&jb, p.imm.max_stack) // mov dword [rdx + 36], p.imm.max_stack (num_locals)
     jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF); jb_u8(&jb, 0xC9)                   // dec rcx
     local j_mat: u32 = emit_jcc_placeholder(&jb, 0x85)                     // jnz .mat_loop
     jb_patch_rel32(&jb, j_mat, mat_loop_off)
@@ -1632,7 +1633,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     // Finalize innermost frame PC, vm.frame_count, vm.stack_top, and return status = -2
     jb_u8(&jb, 0x44); jb_u8(&jb, 0x89); jb_u8(&jb, 0x4A); jb_u8(&jb, 0x10) // mov [rdx + 16], r9d
     jb_u8(&jb, 0x45); jb_u8(&jb, 0x01); jb_u8(&jb, 0x9D); jb_u32(&jb, 140) // add [r13 + 140], r11d (vm.frame_count += D)
-    jb_u8(&jb, 0x81); jb_u8(&jb, 0xC6); jb_u32(&jb, p.max_stack)           // add esi, p.max_stack
+    jb_u8(&jb, 0x81); jb_u8(&jb, 0xC6); jb_u32(&jb, p.imm.max_stack)           // add esi, p.imm.max_stack
     jb_u8(&jb, 0x41); jb_u8(&jb, 0x89); jb_u8(&jb, 0xB5); jb_u32(&jb, 136) // mov [r13 + 136], esi (vm.stack_top)
     jb_u8(&jb, 0x48); jb_u8(&jb, 0xC7); jb_u8(&jb, 0xC0); jb_u32(&jb, 0xFFFFFFFE) // mov rax, -2
 
@@ -1663,7 +1664,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     // Append 4-byte-aligned OSR PC offset table
     while (jb.len & 3) ~= 0 do jb_u8(&jb, 0x90) end
     jb_patch_rel32(&jb, osr_tbl_patch, jb.len)
-    for pci in 0 ..< (p.code_len as u64) do
+    for pci in 0 ..< (p.imm.code_len as u64) do
         jb_u32(&jb, pc_off[pci])
     end
 

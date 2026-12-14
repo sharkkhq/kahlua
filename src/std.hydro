@@ -4246,13 +4246,13 @@ function tb_append_frame(vm: *core.VmState, fb: *FmtBuf, idx: u64): bool
     end
 
     // Optional :line
-    if (p as u64) ~= 0 and (p.lineinfo as u64) ~= 0 then
+    if (p as u64) ~= 0 and (p.imm as u64) ~= 0 and (p.imm.lineinfo as u64) ~= 0 then
         local pc: u32 = 0
         if fr.pc > 0 then
             pc = fr.pc - 1
         end
-        if pc < p.code_len then
-            local line: u32 = p.lineinfo[pc as u64]
+        if pc < p.imm.code_len then
+            local line: u32 = p.imm.lineinfo[pc as u64]
             if line > 0 then
                 if not fmt_buf_push(vm, fb, 58) then return false end // ':'
                 local lbuf: [16]u8

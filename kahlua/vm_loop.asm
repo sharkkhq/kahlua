@@ -41,14 +41,15 @@ assert core.CallFrame.msgh_slot == 40
 assert core.KClosure.proto == 16
 assert core.KClosure.upvals == 24
 assert core.KClosure.env == 48
-assert core.KProto.code == 16
+assert core.KProtoImm.code == 0
+assert core.KProtoImm.proto_len == 32
+assert core.KProtoImm.num_params == 40
+assert core.KProtoImm.flags == 44
+assert core.KProtoImm.max_stack == 48
+assert core.KProto.imm == 16
 assert core.KProto.consts == 24
-assert core.KProto.proto_len == 64
-assert core.KProto.num_params == 72
-assert core.KProto.flags == 76
-assert core.KProto.max_stack == 80
-assert core.KProto.hot_count == 84
-assert core.KProto.jit_code == 88
+assert core.KProto.jit_code == 64
+assert core.KProto.hot_count == 72
 assert core.KUpval.v == 16
 assert core.KUpval.next_open == 24
 assert core.KUpval.closed == 32
@@ -186,13 +187,14 @@ vm_run_fast:
             s_base = mem64[s_vm + 56]
             s_base += t0
 
-            // cl = fr.closure, p = cl.proto
+            // cl = fr.closure, p = cl.proto, imm = p.imm
             t0 = mem64[s_fr + 0]            // cl
             t0 = mem64[t0 + 16]             // p = cl.proto
-            t1 = mem64[t0 + 16]             // p.code
-            mem64[stack + frame.code_base] = t1
             a0 = mem64[t0 + 24]             // p.consts
             mem64[stack + frame.consts] = a0
+            t0 = mem64[t0 + 16]             // imm = p.imm
+            t1 = mem64[t0 + 0]              // imm.code
+            mem64[stack + frame.code_base] = t1
 
             // s_pc = p.code + (fr.pc << 2)
             a1 = mem32[s_fr + 16]           // fr.pc
@@ -1295,11 +1297,11 @@ vm_run_fast:
             if t0 ~= 0 then
                 a4 = mem64[s_fr + 0]        // cl
                 a4 = mem64[a4 + 16]         // p
-                t1 = mem32[a4 + 84]         // p.hot_count
+                t1 = mem32[a4 + 72]         // p.hot_count
                 t0 = -1
                 t0 >>= 32                   // 0xFFFFFFFF
                 if t1 ~= t0 then
-                    a1 = mem64[a4 + 88]     // p.jit_code
+                    a1 = mem64[a4 + 64]     // p.jit_code
                     if a1 ~= 0 then
                         t1 = mem64[stack + frame.code_base]
                         a5 := s_pc
@@ -1334,9 +1336,16 @@ vm_run_fast:
             a3 = mem64[a1 + 24]             // lv (lim_v.data)
             a4 = mem64[a1 + 40]             // sv (step_v.data)
             if a4 == 1 then
-                // Self-quicken opcode byte to OP_FOR_LOOP_I1 (57) in-place!
-                t1 = 57
-                mem8[s_pc - 4] = t1
+                // Self-quicken opcode byte to OP_FOR_LOOP_I1 (57) ONLY when bytecode is writable (not PROTO_IMM_RO)!
+                t0 = mem64[s_fr + 0]        // cl
+                t0 = mem64[t0 + 16]         // p
+                t0 = mem64[t0 + 16]         // imm
+                t0 = mem32[t0 + 44]         // imm.flags
+                t0 &= 4                     // PROTO_IMM_RO
+                if t0 == 0 then
+                    t1 = 57
+                    mem8[s_pc - 4] = t1
+                end
                 if a2 >=s a3 then
                     goto .dispatch
                 end
@@ -1355,11 +1364,11 @@ vm_run_fast:
                 if t0 ~= 0 then
                     a4 = mem64[s_fr + 0]    // cl
                     a4 = mem64[a4 + 16]     // p
-                    t1 = mem32[a4 + 84]     // p.hot_count
+                    t1 = mem32[a4 + 72]     // p.hot_count
                     t0 = -1
                     t0 >>= 32               // 0xFFFFFFFF
                     if t1 ~= t0 then
-                        a1 = mem64[a4 + 88] // p.jit_code
+                        a1 = mem64[a4 + 64] // p.jit_code
                         if a1 == 0 then
                             mem64[s_vm + 120] = s_fuel
                             a0 := s_vm
@@ -1545,7 +1554,8 @@ vm_run_fast:
             end
             a4 = mem64[a3 + 8]              // ccl: *KClosure
             a5 = mem64[a4 + 16]             // cp: *KProto
-            t1 = mem32[a5 + 76]             // cp.flags
+            t0 = mem64[a5 + 16]             // cp_imm: *KProtoImm
+            t1 = mem32[t0 + 44]             // cp_imm.flags
             t1 &= 1                         // PROTO_VARARG
             if t1 ~= 0 then
                 goto .slow
@@ -1555,7 +1565,7 @@ vm_run_fast:
             t1 += a1                        // call_slot = caller.base + A
             a3 := t1
             a3 += 1                         // cbase = call_slot + 1
-            t0 = mem32[a5 + 80]             // cms = cp.max_stack
+            t0 = mem32[t0 + 48]             // cms = cp_imm.max_stack
             a1 := a3
             a1 += t0
             a1 += 16
@@ -1626,7 +1636,8 @@ vm_run_fast:
             mem32[s_vm + 136] = a3
 
             // Switch s_pc, code_base, consts to callee proto (a5)
-            s_pc = mem64[a5 + 16]           // cp.code
+            t0 = mem64[a5 + 16]             // cp.imm
+            s_pc = mem64[t0 + 0]            // cp.imm.code
             mem64[stack + frame.code_base] = s_pc
             t0 = mem64[a5 + 24]             // cp.consts
             mem64[stack + frame.consts] = t0
@@ -1634,17 +1645,17 @@ vm_run_fast:
             // Tier 1 JIT function-entry trigger (opt-in via vm.jit_alloc_fn)
             t0 = mem64[s_vm + 208]
             if t0 ~= 0 then
-                t1 = mem32[a5 + 84]         // cp.hot_count
+                t1 = mem32[a5 + 72]         // cp.hot_count
                 t0 = -1
                 t0 >>= 32                   // 0xFFFFFFFF
                 if t1 ~= t0 then
-                    a1 = mem64[a5 + 88]     // cp.jit_code
+                    a1 = mem64[a5 + 64]     // cp.jit_code
                     if a1 ~= 0 then
                         a5 = 0              // entry_pc = 0
                         goto .enter_jit
                     end
                     t1 += 1
-                    mem32[a5 + 84] = t1
+                    mem32[a5 + 72] = t1
                     if t1 == 4 then
                         mem64[s_vm + 120] = s_fuel
                         a0 := s_vm
@@ -1705,7 +1716,7 @@ vm_run_fast:
             // 3-strike OSR deopt blacklist in upper 16 bits of p.hot_count
             a1 = mem64[s_fr + 0]            // cl
             a1 = mem64[a1 + 16]             // p = cl.proto
-            a2 = mem32[a1 + 84]             // hc = p.hot_count
+            a2 = mem32[a1 + 72]             // hc = p.hot_count
             t0 = -1
             t0 >>= 32                       // 0xFFFFFFFF
             if a2 ~= t0 then
@@ -1715,9 +1726,9 @@ vm_run_fast:
                 t1 = 3
                 t1 <<= 16                   // 0x30000
                 if a2 >=u t1 then
-                    mem32[a1 + 84] = t0     // blacklisted; keep p.jit_code for GC sweep
+                    mem32[a1 + 72] = t0     // blacklisted; keep p.jit_code for GC sweep
                 else
-                    mem32[a1 + 84] = a2
+                    mem32[a1 + 72] = a2
                 end
             end
             goto .reload_frame
@@ -1729,7 +1740,8 @@ vm_run_fast:
                 // If current frame's proto has no child protos (proto_len == 0), it cannot have open upvals in its own frame!
                 t1 = mem64[s_fr + 0]        // cur cl
                 t1 = mem64[t1 + 16]         // cur p
-                t1 = mem32[t1 + 64]         // cur p.proto_len
+                t1 = mem64[t1 + 16]         // cur p.imm
+                t1 = mem32[t1 + 32]         // cur imm.proto_len
                 if t1 ~= 0 then
                     goto .slow
                 end
@@ -1753,12 +1765,13 @@ vm_run_fast:
             end
             a4 = mem64[a3 + 8]              // ccl
             a5 = mem64[a4 + 16]             // cp
-            t1 = mem32[a5 + 76]             // cp.flags
+            t0 = mem64[a5 + 16]             // cp.imm
+            t1 = mem32[t0 + 44]             // cp.imm.flags
             t1 &= 1
             if t1 ~= 0 then
                 goto .slow
             end
-            t0 = mem32[a5 + 80]             // cms
+            t0 = mem32[t0 + 48]             // cms = cp.imm.max_stack
             t1 = mem32[s_fr + 20]           // base
             t1 += t0
             t1 += 16
@@ -1804,7 +1817,8 @@ vm_run_fast:
             t1 += t0
             mem32[s_vm + 136] = t1          // vm.stack_top = base + cms
 
-            s_pc = mem64[a5 + 16]
+            t0 = mem64[a5 + 16]             // cp.imm
+            s_pc = mem64[t0 + 0]            // cp.imm.code
             mem64[stack + frame.code_base] = s_pc
             t0 = mem64[a5 + 24]
             mem64[stack + frame.consts] = t0
@@ -1812,17 +1826,17 @@ vm_run_fast:
             // Tier 1 JIT trigger on hot tailcalls (e.g. tail-recursive loops!)
             t0 = mem64[s_vm + 208]
             if t0 ~= 0 then
-                t1 = mem32[a5 + 84]         // cp.hot_count
+                t1 = mem32[a5 + 72]         // cp.hot_count
                 t0 = -1
                 t0 >>= 32                   // 0xFFFFFFFF
                 if t1 ~= t0 then
-                    a1 = mem64[a5 + 88]     // cp.jit_code
+                    a1 = mem64[a5 + 64]     // cp.jit_code
                     if a1 ~= 0 then
                         a5 = 0
                         goto .enter_jit
                     end
                     t1 += 1
-                    mem32[a5 + 84] = t1
+                    mem32[a5 + 72] = t1
                     if t1 == 4 then
                         mem64[s_vm + 120] = s_fuel
                         a0 := s_vm
@@ -1845,7 +1859,8 @@ vm_run_fast:
                 // If current frame's proto has no child protos (proto_len == 0), it cannot have open upvals in its own frame!
                 t1 = mem64[s_fr + 0]        // cur cl
                 t1 = mem64[t1 + 16]         // cur p
-                t1 = mem32[t1 + 64]         // cur p.proto_len
+                t1 = mem64[t1 + 16]         // cur p.imm
+                t1 = mem32[t1 + 32]         // cur imm.proto_len
                 if t1 ~= 0 then
                     goto .slow
                 end
@@ -1911,10 +1926,11 @@ vm_run_fast:
             s_base += t0                    // caller s_base = vm.stack + (caller.base << 4)
             a5 = mem64[s_fr + 0]            // caller cl
             a5 = mem64[a5 + 16]             // caller p
-            t0 = mem64[a5 + 16]             // caller p.code
-            mem64[stack + frame.code_base] = t0
             t1 = mem64[a5 + 24]             // caller p.consts
             mem64[stack + frame.consts] = t1
+            t0 = mem64[a5 + 16]             // caller p.imm
+            t0 = mem64[t0 + 0]              // caller imm.code
+            mem64[stack + frame.code_base] = t0
             a1 = mem32[s_fr + 16]           // caller fr.pc
             a1 <<= 2
             s_pc := t0

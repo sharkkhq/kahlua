@@ -42,7 +42,9 @@ const CORO_RUNNING:   u8 = 1
 const CORO_NORMAL:    u8 = 2
 const CORO_DEAD:      u8 = 3
 
-const STR_FLAG_EXT: u16 = 1
+const STR_FLAG_EXT:     u16 = 1
+const PROTO_IMM_RO:     u32 = 4
+const PROTO_IMM_SHARED: u32 = 8
 
 // ---- Block Flags ----
 const BLK_FREE: u32 = 0
@@ -160,31 +162,36 @@ export struct KUpval
 end
 const assert(sizeof(KUpval) == 56)
 
-export struct KProto
-    gc:         GCHdr
+export struct KProtoImm
     code:       *u32
-    consts:     *KVal
-    protos:     *u64
+    lineinfo:   *u32
     upval_info: *u32
     code_len:   u32
-    code_cap:   u32
     const_len:  u32
-    const_cap:  u32
     proto_len:  u32
     upval_len:  u32
     num_params: u32
     flags:      u32
     max_stack:  u32
-    hot_count:  u32
-    jit_code:   *u8
+    pad_imm:    u32
+end
+const assert(sizeof(KProtoImm) == 56)
+
+export struct KProto
+    gc:         GCHdr
+    imm:        *KProtoImm
+    consts:     *KVal
+    protos:     *u64
     gray_next:  *GCHdr
-    jit_size:   u32
-    pad_j:      u32
-    lineinfo:   *u32
     source:     *KStr
     name:       *KStr
+    jit_code:   *u8
+    hot_count:  u32
+    jit_size:   u32
+    code_cap:   u32
+    const_cap:  u32
 end
-const assert(sizeof(KProto) == 136)
+const assert(sizeof(KProto) == 88)
 
 export struct KClosure
     gc:        GCHdr
@@ -823,8 +830,8 @@ function gc_propagate_one(vm: *VmState): u64
         end
         if (cl.proto as u64) ~= 0 then
             gc_mark_obj(vm, cl.proto as *GCHdr)
-            if (cl.upvals as u64) ~= 0 then
-                local nuv: u64 = cl.proto.upval_len as u64
+            if (cl.upvals as u64) ~= 0 and (cl.proto.imm as u64) ~= 0 then
+                local nuv: u64 = cl.proto.imm.upval_len as u64
                 for i in 0 ..< nuv do
                     local uv: *GCHdr = cl.upvals[i] as *GCHdr
                     gc_mark_obj(vm, uv)
@@ -836,19 +843,22 @@ function gc_propagate_one(vm: *VmState): u64
         local p: *KProto = obj as *KProto
         vm.gc_gray = p.gray_next
         p.gray_next = nil
-        if (p.consts as u64) ~= 0 then
-            for i in 0 ..< (p.const_len as u64) do
-                local kv: *KVal = ((p.consts as u64) + i * 16) as *KVal
-                gc_mark_val(vm, kv)
+        local imm: *KProtoImm = p.imm
+        if (imm as u64) ~= 0 then
+            if (p.consts as u64) ~= 0 then
+                for i in 0 ..< (imm.const_len as u64) do
+                    local kv: *KVal = ((p.consts as u64) + i * 16) as *KVal
+                    gc_mark_val(vm, kv)
+                end
+                work += (imm.const_len as u64)
             end
-            work += (p.const_len as u64)
-        end
-        if (p.protos as u64) ~= 0 then
-            for i in 0 ..< (p.proto_len as u64) do
-                local cp: *GCHdr = p.protos[i] as *GCHdr
-                gc_mark_obj(vm, cp)
+            if (p.protos as u64) ~= 0 then
+                for i in 0 ..< (imm.proto_len as u64) do
+                    local cp: *GCHdr = p.protos[i] as *GCHdr
+                    gc_mark_obj(vm, cp)
+                end
+                work += (imm.proto_len as u64)
             end
-            work += (p.proto_len as u64)
         end
         if (p.source as u64) ~= 0 then
             gc_mark_obj(vm, p.source as *GCHdr)
@@ -1075,11 +1085,19 @@ function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
                 if (p.jit_code as u64) ~= 0 and p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
                     rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
                 end
-                heap_free_raw(vm, p.code as *u8)
-                heap_free_raw(vm, p.lineinfo as *u8)
+                local imm: *KProtoImm = p.imm
+                if (imm as u64) ~= 0 then
+                    if (imm.flags & PROTO_IMM_RO) == 0 then
+                        heap_free_raw(vm, imm.code as *u8)
+                        heap_free_raw(vm, imm.lineinfo as *u8)
+                        heap_free_raw(vm, imm.upval_info as *u8)
+                    end
+                    if (imm.flags & PROTO_IMM_SHARED) == 0 then
+                        heap_free_raw(vm, imm as *u8)
+                    end
+                end
                 heap_free_raw(vm, p.consts as *u8)
                 heap_free_raw(vm, p.protos as *u8)
-                heap_free_raw(vm, p.upval_info as *u8)
             elseif k == GC_THREAD then
                 local co: *KCoro = cur as *KCoro
                 if co.is_main == 0 then
@@ -2673,7 +2691,29 @@ end
 
 export function kproto_new(vm: *VmState): *KProto
     local h: *GCHdr = gc_alloc_obj(vm, GC_PROTO, sizeof(KProto) as u64)
-    return h as *KProto
+    if (h as u64) == 0 then
+        return nil
+    end
+    local p: *KProto = h as *KProto
+    gc_push_root(vm, h)
+    local ip: *u8 = heap_alloc_raw(vm, sizeof(KProtoImm) as u64)
+    gc_pop_roots(vm, 1)
+    if (ip as u64) == 0 then
+        return nil
+    end
+    rt.rt_memset(ip, 0, sizeof(KProtoImm) as u64)
+    p.imm = ip as *KProtoImm
+    return p
+end
+
+export function kproto_new_with_imm(vm: *VmState, imm: *KProtoImm): *KProto
+    local h: *GCHdr = gc_alloc_obj(vm, GC_PROTO, sizeof(KProto) as u64)
+    if (h as u64) == 0 then
+        return nil
+    end
+    local p: *KProto = h as *KProto
+    p.imm = imm
+    return p
 end
 
 export function kahlua_vm_destroy(vm: *VmState)
@@ -2707,11 +2747,15 @@ export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
     cl.gray_next = nil
     cl.inline_uv = 0
     cl.env = vm.env
-    if proto.upval_len == 1 then
+    local nuv: u32 = 0
+    if (proto.imm as u64) ~= 0 then
+        nuv = proto.imm.upval_len
+    end
+    if nuv == 1 then
         cl.upvals = ((cl as u64) + 40) as *u64
-    elseif proto.upval_len > 1 then
+    elseif nuv > 1 then
         gc_push_root(vm, h)
-        local ubytes: u64 = (proto.upval_len as u64) * 8
+        local ubytes: u64 = (nuv as u64) * 8
         local up: *u8 = heap_alloc_raw(vm, ubytes)
         gc_pop_roots(vm, 1)
         if (up as u64) == 0 then

@@ -420,7 +420,8 @@ end
 function emit_raw(c: *Compiler, word: u32): u32
     local fs: *FuncState = cur_fs(c)
     local p: *core.KProto = fs.proto
-    if p.code_len >= p.code_cap then
+    local imm: *core.KProtoImm = p.imm
+    if imm.code_len >= p.code_cap then
         local nc: u32 = p.code_cap * 2
         if nc < 16 then nc = 16 end
         local np: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 4)
@@ -431,29 +432,29 @@ function emit_raw(c: *Compiler, word: u32): u32
             comp_err(c, RT_STR_ERR_OOM)
             return 0
         end
-        if (p.code as u64) ~= 0 then
-            if p.code_len > 0 then
-                rt.rt_memcpy(np, p.code as *const u8, (p.code_len as u64) * 4)
+        if (imm.code as u64) ~= 0 then
+            if imm.code_len > 0 then
+                rt.rt_memcpy(np, imm.code as *const u8, (imm.code_len as u64) * 4)
             end
-            core.heap_free_raw(c.vm, p.code as *u8)
+            core.heap_free_raw(c.vm, imm.code as *u8)
         end
-        if (p.lineinfo as u64) ~= 0 then
-            if p.code_len > 0 then
-                rt.rt_memcpy(nl, p.lineinfo as *const u8, (p.code_len as u64) * 4)
+        if (imm.lineinfo as u64) ~= 0 then
+            if imm.code_len > 0 then
+                rt.rt_memcpy(nl, imm.lineinfo as *const u8, (imm.code_len as u64) * 4)
             end
-            core.heap_free_raw(c.vm, p.lineinfo as *u8)
+            core.heap_free_raw(c.vm, imm.lineinfo as *u8)
         end
-        p.code = np as *u32
-        p.lineinfo = nl as *u32
+        imm.code = np as *u32
+        imm.lineinfo = nl as *u32
         p.code_cap = nc
     end
-    local pc: u32 = p.code_len
-    p.code[pc as u64] = word
+    local pc: u32 = imm.code_len
+    imm.code[pc as u64] = word
     local ln: u32 = c.prev_line
     if ln == 0 then ln = c.cur.line end
     if ln == 0 then ln = c.line end
-    p.lineinfo[pc as u64] = ln
-    p.code_len = pc + 1
+    imm.lineinfo[pc as u64] = ln
+    imm.code_len = pc + 1
     return pc
 end
 
@@ -475,32 +476,32 @@ end
 
 function patch_jmp_to(c: *Compiler, jmp_pc: u32, target_pc: u32)
     local fs: *FuncState = cur_fs(c)
-    local p: *core.KProto = fs.proto
+    local imm: *core.KProtoImm = fs.proto.imm
     local delta: i32 = (target_pc as i32) - ((jmp_pc + 1) as i32)
-    local old: u32 = p.code[jmp_pc as u64]
+    local old: u32 = imm.code[jmp_pc as u64]
     local op: u32 = old & 0xFF
     if op == OP_JMP then
-        p.code[jmp_pc as u64] = pack_sj(OP_JMP, delta)
+        imm.code[jmp_pc as u64] = pack_sj(OP_JMP, delta)
     else
         // iAsBx (OP_JMP_FALSE, OP_JMP_TRUE, OP_FOR_PREP, OP_FOR_LOOP)
         if delta < -32768 or delta > 32767 then
             comp_err(c, RT_STR_ERR_JMP_RANGE)
             return
         end
-        p.code[jmp_pc as u64] = (old & 0xFFFF) | (((delta as u32) & 0xFFFF) << 16)
+        imm.code[jmp_pc as u64] = (old & 0xFFFF) | (((delta as u32) & 0xFFFF) << 16)
     end
 end
 
 function patch_jmp(c: *Compiler, jmp_pc: u32)
     local fs: *FuncState = cur_fs(c)
-    patch_jmp_to(c, jmp_pc, fs.proto.code_len)
+    patch_jmp_to(c, jmp_pc, fs.proto.imm.code_len)
 end
 
 function patch_c(c: *Compiler, pc: u32, new_c: u32)
     local fs: *FuncState = cur_fs(c)
-    local p: *core.KProto = fs.proto
-    local old: u32 = p.code[pc as u64]
-    p.code[pc as u64] = (old & 0x00FFFFFF) | ((new_c & 0xFF) << 24)
+    local imm: *core.KProtoImm = fs.proto.imm
+    local old: u32 = imm.code[pc as u64]
+    imm.code[pc as u64] = (old & 0x00FFFFFF) | ((new_c & 0xFF) << 24)
 end
 
 function local_stack_idx(slot: u32): u32
@@ -586,8 +587,9 @@ end
 
 function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
     local p: *core.KProto = fs.proto
+    local imm: *core.KProtoImm = p.imm
     // Deduplicate identical constants (strict tag + raw bit equality for floats so -0.0 ~= +0.0 and 1 ~= 1.0)
-    for i in 0 ..< (p.const_len as u64) do
+    for i in 0 ..< (imm.const_len as u64) do
         local existing: *core.KVal = ((p.consts as u64) + i * 16) as *core.KVal
         if existing.tag == v.tag then
             if v.tag == KVAL_NIL then
@@ -609,11 +611,11 @@ function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
             end
         end
     end
-    if p.const_len >= 65535 then
+    if imm.const_len >= 65535 then
         comp_err(c, RT_STR_ERR_TOO_MANY_CONSTS)
         return 0
     end
-    if p.const_len >= p.const_cap then
+    if imm.const_len >= p.const_cap then
         local nc: u32 = p.const_cap * 2
         if nc < 16 then nc = 16 end
         local np: *u8 = core.heap_alloc_raw(c.vm, (nc as u64) * 16)
@@ -621,17 +623,17 @@ function add_const(c: *Compiler, fs: *FuncState, v: *core.KVal): u32
             comp_err(c, RT_STR_ERR_SYNTAX)
             return 0
         end
-        if (p.consts as u64) ~= 0 and p.const_len > 0 then
-            rt.rt_memcpy(np, p.consts as *const u8, (p.const_len as u64) * 16)
+        if (p.consts as u64) ~= 0 and imm.const_len > 0 then
+            rt.rt_memcpy(np, p.consts as *const u8, (imm.const_len as u64) * 16)
             core.heap_free_raw(c.vm, p.consts as *u8)
         end
         p.consts = np as *core.KVal
         p.const_cap = nc
     end
-    local idx: u32 = p.const_len
+    local idx: u32 = imm.const_len
     local dst: *core.KVal = ((p.consts as u64) + (idx as u64) * 16) as *core.KVal
     core.kval_copy(dst, v)
-    p.const_len = idx + 1
+    imm.const_len = idx + 1
     return idx
 end
 
@@ -642,7 +644,7 @@ function add_str_const(c: *Compiler, fs: *FuncState, ptr: *const u8, len: u64): 
     while fi < c.num_funcs do
         local ep: *core.KProto = get_fs(c, fi).proto
         if (ep as u64) ~= 0 and (ep.consts as u64) ~= 0 then
-            for i in 0 ..< (ep.const_len as u64) do
+            for i in 0 ..< (ep.imm.const_len as u64) do
                 local kv: *core.KVal = ((ep.consts as u64) + i * 16) as *core.KVal
                 if kv.tag == KVAL_STR then
                     local ks: *core.KStr = kv.data as *core.KStr
@@ -668,7 +670,8 @@ end
 
 function add_child_proto(c: *Compiler, parent_fs: *FuncState, child: *core.KProto): u32
     local p: *core.KProto = parent_fs.proto
-    local old_n: u32 = p.proto_len
+    local imm: *core.KProtoImm = p.imm
+    local old_n: u32 = imm.proto_len
     if old_n >= parent_fs.proto_cap then
         local nc: u32 = parent_fs.proto_cap * 2
         if nc < 4 then nc = 4 end
@@ -687,7 +690,7 @@ function add_child_proto(c: *Compiler, parent_fs: *FuncState, child: *core.KProt
         parent_fs.proto_cap = nc
     end
     p.protos[old_n as u64] = child as u64
-    p.proto_len = old_n + 1
+    imm.proto_len = old_n + 1
     return old_n
 end
 
@@ -1674,22 +1677,22 @@ function close_func(c: *Compiler): *core.KProto
     elseif fs.max_locals > ms then
         ms = fs.max_locals
     end
-    if ms < p.num_params + 2 then
-        ms = p.num_params + 2
+    if ms < p.imm.num_params + 2 then
+        ms = p.imm.num_params + 2
     end
-    p.max_stack = ms
-    // Copy upval descriptors into p.upval_info
+    p.imm.max_stack = ms
+    // Copy upval descriptors into p.imm.upval_info
     if fs.num_upvals > 0 then
         local ub: *u8 = core.heap_alloc_raw(c.vm, (fs.num_upvals as u64) * 4)
         if (ub as u64) == 0 then
             comp_err(c, RT_STR_ERR_OOM)
         else
-            p.upval_info = ub as *u32
+            p.imm.upval_info = ub as *u32
             for i in 0 ..< (fs.num_upvals as u64) do
                 local u: *UpvalDesc = fs_upval_ptr(fs, i as u32)
-                p.upval_info[i] = (u.is_local as u32) | ((u.idx as u32) << 8)
+                p.imm.upval_info[i] = (u.is_local as u32) | ((u.idx as u32) << 8)
             end
-            p.upval_len = fs.num_upvals
+            p.imm.upval_len = fs.num_upvals
         end
     end
     if (fs.upvals as u64) ~= 0 then
@@ -1750,10 +1753,10 @@ function parse_func_body_to(c: *Compiler, is_method: bool, dst: u32, name_start:
             if c.cur.kind == TOK_DOTS then
                 advance(c)
                 fs.is_vararg = 1
-                p.flags = p.flags | PROTO_VARARG
+                p.imm.flags = p.imm.flags | PROTO_VARARG
                 if c.cur.kind == TOK_IDENT then
                     fs.has_named_vararg = 1
-                    p.flags = p.flags | PROTO_NAMED_VARARG
+                    p.imm.flags = p.imm.flags | PROTO_NAMED_VARARG
                     add_decl(c, c.cur.start, c.cur.len, DECL_LOCAL, 1)
                     advance(c)
                 end
@@ -1778,7 +1781,7 @@ function parse_func_body_to(c: *Compiler, is_method: bool, dst: u32, name_start:
     expect(c, TOK_RPAREN)
     fs = get_fs(c, fidx)
     fs.ret_ty = parse_opt_type_annot(c)
-    p.num_params = nparams
+    p.imm.num_params = nparams
     reset_free_reg(c)
 
     parse_block(c)
@@ -1860,7 +1863,7 @@ function parse_table_ctor_to(c: *Compiler, dst: u32)
     local nseq: u32 = arr_idx - 1
     if nseq > 255 then nseq = 255 end
     if rec_cnt > 255 then rec_cnt = 255 end
-    cur_fs(c).proto.code[new_pc as u64] = pack_abc(OP_NEW_TABLE, tbl_reg, nseq, rec_cnt)
+    cur_fs(c).proto.imm.code[new_pc as u64] = pack_abc(OP_NEW_TABLE, tbl_reg, nseq, rec_cnt)
     if need_move then
         emit_abc(c, OP_MOVE, dst, tbl_reg, 0)
     end
@@ -2726,7 +2729,7 @@ end
 function parse_while_stmt(c: *Compiler)
     advance(c)
     local fs: *FuncState = cur_fs(c)
-    local loop_start: u32 = fs.proto.code_len
+    local loop_start: u32 = fs.proto.imm.code_len
     local jf: u32 = parse_cond_jmp_false(c)
     expect(c, TOK_DO)
     enter_loop(c)
@@ -2734,7 +2737,7 @@ function parse_while_stmt(c: *Compiler)
     parse_block(c)
     end_scope(c)
     fs = cur_fs(c)
-    local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    local back: i32 = (loop_start as i32) - ((fs.proto.imm.code_len + 1) as i32)
     emit_sj(c, OP_JMP, back)
     patch_jmp(c, jf)
     leave_loop(c)
@@ -2744,7 +2747,7 @@ end
 function parse_repeat_stmt(c: *Compiler)
     advance(c)
     local fs: *FuncState = cur_fs(c)
-    local loop_start: u32 = fs.proto.code_len
+    local loop_start: u32 = fs.proto.imm.code_len
     enter_loop(c)
     begin_scope(c)
     parse_block(c)
@@ -2771,7 +2774,7 @@ function parse_repeat_stmt(c: *Compiler)
         emit_abx(c, OP_CLOSE, 0, local_stack_idx(fs.num_locals))
     end
     fs.scope_depth -= 1
-    local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    local back: i32 = (loop_start as i32) - ((fs.proto.imm.code_len + 1) as i32)
     if back < -32768 or back > 32767 then
         comp_err(c, RT_STR_ERR_JMP_RANGE)
         return
@@ -2824,13 +2827,13 @@ function parse_for_stmt(c: *Compiler)
 
         local prep_pc: u32 = emit_abx(c, OP_FOR_PREP, base_slot, 0)
         fs = cur_fs(c)
-        local body_pc: u32 = fs.proto.code_len
+        local body_pc: u32 = fs.proto.imm.code_len
         enter_loop(c)
         begin_scope(c)
         parse_block(c)
         end_scope(c)
         fs = cur_fs(c)
-        local back: i32 = (body_pc as i32) - ((fs.proto.code_len + 1) as i32)
+        local back: i32 = (body_pc as i32) - ((fs.proto.imm.code_len + 1) as i32)
         if back < -32768 or back > 32767 then
             comp_err(c, RT_STR_ERR_JMP_RANGE)
             return
@@ -2892,7 +2895,7 @@ function parse_for_stmt(c: *Compiler)
     expect(c, TOK_DO)
 
     fs = cur_fs(c)
-    local loop_start: u32 = fs.proto.code_len
+    local loop_start: u32 = fs.proto.imm.code_len
     emit_abc(c, OP_TFOR_CALL, base_slot, nvars, 0)
     local exit_jmp: u32 = emit_jmp(c)
     enter_loop(c)
@@ -2900,7 +2903,7 @@ function parse_for_stmt(c: *Compiler)
     parse_block(c)
     end_scope(c)
     fs = cur_fs(c)
-    local back: i32 = (loop_start as i32) - ((fs.proto.code_len + 1) as i32)
+    local back: i32 = (loop_start as i32) - ((fs.proto.imm.code_len + 1) as i32)
     emit_sj(c, OP_JMP, back)
     patch_jmp(c, exit_jmp)
     leave_loop(c)
@@ -2968,9 +2971,9 @@ function parse_return_stmt(c: *Compiler)
         if nfixed == 0 and c.last_multret_pc >= 0 then
             local p: *core.KProto = cur_fs(c).proto
             local tpc: u64 = c.last_multret_pc as u64
-            local ins: u32 = p.code[tpc]
+            local ins: u32 = p.imm.code[tpc]
             if (ins & 0xFF) == OP_CALL and ((ins >> 8) & 0xFF) == rbase then
-                p.code[tpc] = (ins & 0xFFFFFF00) | OP_TAILCALL
+                p.imm.code[tpc] = (ins & 0xFFFFFF00) | OP_TAILCALL
             end
         end
         emit_abc(c, OP_RETURN, rbase, 0, 0) // B=0 -> multret from rbase
@@ -3181,15 +3184,15 @@ function parse_expr_or_assign_stmt(c: *Compiler)
         local t0: *LhsTarget = lhs_item_ptr(c, lbase)
         if (t0.kind as u32) == LHS_LOCAL and t0.idx < REG_DIRECT_MAX then
             local r: u32 = alloc_reg(c)
-            local start_pc: u32 = cur_fs(c).proto.code_len
+            local start_pc: u32 = cur_fs(c).proto.imm.code_len
             parse_expr_to(c, r)
             if not ty_compat(c.last_expr_ty, t0.ty) then
                 comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
             end
             local fs_a: *FuncState = cur_fs(c)
             local folded: bool = false
-            if fs_a.proto.code_len == start_pc + 1 then
-                local ins: u32 = fs_a.proto.code[start_pc as u64]
+            if fs_a.proto.imm.code_len == start_pc + 1 then
+                local ins: u32 = fs_a.proto.imm.code[start_pc as u64]
                 local op: u32 = ins & 0xFF
                 local dst_a: u32 = (ins >> 8) & 0xFF
                 if dst_a == r and (
@@ -3198,7 +3201,7 @@ function parse_expr_or_assign_stmt(c: *Compiler)
                     op == OP_GET_TABLE or op == OP_GET_FIELD or
                     (op >= OP_ADD and op <= OP_LE)
                 ) then
-                    fs_a.proto.code[start_pc as u64] = (ins & 0xFFFF00FF) | ((t0.idx & 0xFF) << 8)
+                    fs_a.proto.imm.code[start_pc as u64] = (ins & 0xFFFF00FF) | ((t0.idx & 0xFF) << 8)
                     folded = true
                 end
             end
@@ -3341,7 +3344,7 @@ export function kahlua_compile_named(vm: *core.VmState, src: *const u8, src_len:
         if fidx >= 0 then
             local fs: *FuncState = get_fs(&comp, fidx)
             fs.is_vararg = 1
-            fs.proto.flags = PROTO_VARARG
+            fs.proto.imm.flags = PROTO_VARARG
             add_decl(&comp, 0, 0, DECL_GLOBAL_STAR, 0)
             reset_free_reg(&comp)
 
