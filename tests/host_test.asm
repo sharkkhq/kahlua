@@ -1149,6 +1149,37 @@ run_test_13:
                     s_ok = 0
                 end
             end
+            // Issue #17 regression: KVAL_HANDLE with non-zero 24-bit generation bits in v.aux[8..31]
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                movi @a1, 0x0003A507
+                movi @a2, 0x5678
+                invoke kahlua.kahlua_val_set_handle
+
+                addr @a0, test_vm
+                addr @a1, t13_k_hgen
+                a2 = 5
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_set_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, t12_val0
+                movi @a1, 0xFF000007
+                movi @a2, 0x1234
+                invoke kahlua.kahlua_val_set_handle
+
+                addr @a0, test_vm
+                addr @a1, t13_k_hgen2
+                a2 = 6
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_set_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
             if s_ok ~= 0 then
                 addr @a0, test_vm
                 addr @a1, tc_13b
@@ -1427,12 +1458,14 @@ host_fn_dispatch:
                     s_ret = 1
                 end
             elseif a1:32 == 107 then
-                // handle_get_id(self) -> data (verifying aux == 7)
+                // handle_get_id(self) -> data (verifying kind_tag == 7 in aux[0..7])
                 if a2:32 >=u 1 then
                     a0 = s_stk
                     a0 += s_off
                     invoke kahlua.kahlua_val_as_handle
-                    if r0:32 == 7 then
+                    t0 := r0
+                    t0 &= 0xFF
+                    if t0 == 7 then
                         s_acc := r1
                         a0 = s_stk
                         a0 += s_off
@@ -1824,7 +1857,7 @@ tn_13: byte "13. Host ctx, GC-rooted ref/call_ref/call_val, KVAL_HANDLE+mt, load
 tn_13_e:
 tc_13a: byte "assert(get_ctx() == 7777)\nlocal function make_cb(b) return function(x) return b + x end end\nsaved_ref_id = reg_cb(make_cb(100))\ncollectgarbage('collect')\nfor i = 1, 200 do local t = { i, 'junk_' .. i } end\ncollectgarbage('collect')\nh_mt = {\n  __index = { get_id = handle_get_id },\n  __tostring = function(self) return 'H:' .. self:get_id() end,\n  __eq = function(a, b) return (a:get_id() & 0xFF) == (b:get_id() & 0xFF) end,\n}"
 tc_13a_e:
-tc_13b: byte "assert(type(h) == 'userdata')\nassert(h:get_id() == 0x1234)\nassert(tostring(h) == 'H:4660')\nassert(getmetatable(h) == h_mt)\nassert(h == h2)\nassert(h ~= h3)"
+tc_13b: byte "assert(type(h) == 'userdata')\nassert(h:get_id() == 0x1234)\nassert(tostring(h) == 'H:4660')\nassert(getmetatable(h) == h_mt)\nassert(h == h2)\nassert(h ~= h3)\nassert(h_gen:get_id() == 0x5678)\nassert(tostring(h_gen) == 'H:22136')\nassert(getmetatable(h_gen) == h_mt)\nassert(h_gen2:get_id() == 0x1234)\nassert(tostring(h_gen2) == 'H:4660')\nassert(getmetatable(h_gen2) == h_mt)\nassert(not rawequal(h, h_gen2))"
 tc_13b_e:
 t13_fn_get_ctx:    byte "get_ctx"
 t13_fn_reg_cb:     byte "reg_cb"
@@ -1834,6 +1867,8 @@ t13_k_h_mt:        byte "h_mt"
 t13_k_h:           byte "h"
 t13_k_h2:          byte "h2"
 t13_k_h3:          byte "h3"
+t13_k_hgen:        byte "h_gen"
+t13_k_hgen2:       byte "h_gen2"
 t13_buf_ok:        byte "return 99"
 t13_buf_ok_e:
 t13_buf_name:      byte "@buf.lua"

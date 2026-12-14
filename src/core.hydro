@@ -2691,7 +2691,7 @@ export function kahlua_vm_set_handle_mt(vm: *VmState, aux: u32, mt: *KTable): i3
     else
         kval_set_nil(&mv)
     end
-    local rc: i32 = ktable_set_int(vm, handle_mts, aux as i64, &mv)
+    local rc: i32 = ktable_set_int(vm, handle_mts, (aux & 0xFF) as i64, &mv)
     if nr > 0 then gc_pop_roots(vm, nr) end
     return rc
 end
@@ -2705,7 +2705,7 @@ export function kahlua_vm_get_handle_mt(vm: *const VmState, aux: u32): *KTable
         return nil
     end
     local mv: KVal
-    ktable_get_int(handle_mts, aux as i64, &mv)
+    ktable_get_int(handle_mts, (aux & 0xFF) as i64, &mv)
     if mv.tag == KVAL_TABLE then
         return mv.data as *KTable
     end
@@ -2718,7 +2718,7 @@ export function vm_get_val_mt(vm: *const VmState, v: *const KVal): *KTable
     elseif v.tag == KVAL_STR then
         return vm_get_str_mt(vm)
     elseif v.tag == KVAL_HANDLE then
-        return kahlua_vm_get_handle_mt(vm, v.aux)
+        return kahlua_vm_get_handle_mt(vm, v.aux & 0xFF)
     end
     return nil
 end
