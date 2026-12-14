@@ -24,6 +24,18 @@ const GC_CLOSURE: u8 = 4
 const GC_UPVAL:   u8 = 5
 const GC_THREAD:  u8 = 6
 
+// ---- Tri-Color Incremental GC Colors & Phases ----
+const GC_WHITE0:      u8 = 0
+const GC_WHITE1:      u8 = 1
+const GC_GRAY:        u8 = 2
+const GC_BLACK:       u8 = 3
+
+const GC_PAUSE:       u8 = 0
+const GC_PROPAGATE:   u8 = 1
+const GC_ATOMIC:      u8 = 2
+const GC_CLEAR_TOMBS: u8 = 3
+const GC_SWEEP:       u8 = 4
+
 // ---- Coroutine Status ----
 const CORO_SUSPENDED: u8 = 0
 const CORO_RUNNING:   u8 = 1
@@ -56,8 +68,11 @@ const VM_EXT_REGISTRY:   u64 = 24
 const VM_EXT_HANDLE_MTS: u64 = 25
 const VM_EXT_PKG_TBL:    u64 = 26
 // Slot 27 reserved for GC-rooted VM_EXT_YIELD_QUEUE (#19)
-const VM_EXT_HASH_K0:    u64 = 28
-const VM_EXT_HASH_K1:    u64 = 29
+const VM_EXT_HASH_K0:      u64 = 28
+const VM_EXT_HASH_K1:      u64 = 29
+const VM_EXT_GC_TOMB_CUR:  u64 = 30
+const VM_EXT_GC_SWEEP_PP:  u64 = 31
+const VM_EXT_GC_STEP_WORK: u64 = 32
 
 // Default deterministic 128-bit SipHash-1-3 key (for VOPR/tests; hosts supply CSPRNG seed)
 const DEFAULT_HASH_K0:   u64 = 0x0706050403020100
@@ -247,7 +262,10 @@ export struct VmState
     stack_cap:        u32
     frame_cap:        u32
     gc_root_cap:      u32
-    pad2_hi:          u32
+    gc_phase:         u8
+    gc_white:         u8
+    gc_has_tomb:      u8
+    gc_has_coro:      u8
     jit_alloc_fn:     u64
     jit_seal_fn:      u64
     jit_free_fn:      u64
@@ -593,18 +611,24 @@ export function gc_pop_roots(vm: *VmState, n: u32)
     end
 end
 
+function gc_is_gc_tag(tag: u32): bool
+    return tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE or tag == KVAL_THREAD or tag == KVAL_WRAP
+end
+
 function gc_mark_obj(vm: *VmState, obj: *GCHdr)
     if (obj as u64) == 0 then
         return
     end
-    if obj.marked ~= 0 then
+    if obj.marked == GC_GRAY or obj.marked == GC_BLACK then
         return
     end
-    obj.marked = 1
     local k: u8 = obj.kind
     if k == GC_STR then
+        obj.marked = GC_BLACK
         return
-    elseif k == GC_TABLE then
+    end
+    obj.marked = GC_GRAY
+    if k == GC_TABLE then
         local t: *KTable = obj as *KTable
         t.gray_next = vm.gc_gray
         vm.gc_gray = obj
@@ -631,159 +655,82 @@ function gc_mark_val(vm: *VmState, v: *KVal)
     if (v as u64) == 0 then
         return
     end
-    local tag: u32 = v.tag
-    if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE or tag == KVAL_THREAD or tag == KVAL_WRAP then
+    if gc_is_gc_tag(v.tag) then
         gc_mark_obj(vm, v.data as *GCHdr)
     end
 end
 
-function gc_drain_gray(vm: *VmState)
-    while (vm.gc_gray as u64) ~= 0 do
-        local obj: *GCHdr = vm.gc_gray
-        local k: u8 = obj.kind
-        if k == GC_TABLE then
-            local t: *KTable = obj as *KTable
-            vm.gc_gray = t.gray_next
-            t.gray_next = nil
-            if (t.metatable as u64) ~= 0 then
-                gc_mark_obj(vm, t.metatable as *GCHdr)
-            end
-            if (t.arr as u64) ~= 0 then
-                for i in 0 ..< (t.arr_cap as u64) do
-                    local kv: *KVal = ((t.arr as u64) + i * 16) as *KVal
-                    gc_mark_val(vm, kv)
-                end
-            end
-            if (t.entries as u64) ~= 0 then
-                for i in 0 ..< (t.hash_cap as u64) do
-                    local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
-                    local ek: *KVal = (ent as u64) as *KVal
-                    local ev: *KVal = ((ent as u64) + 16) as *KVal
-                    if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB and ev.tag ~= KVAL_NIL then
-                        gc_mark_val(vm, ek)
-                        gc_mark_val(vm, ev)
-                    end
-                end
-            end
-        elseif k == GC_CLOSURE then
-            local cl: *KClosure = obj as *KClosure
-            vm.gc_gray = cl.gray_next
-            cl.gray_next = nil
-            if (cl.env as u64) ~= 0 then
-                gc_mark_obj(vm, cl.env as *GCHdr)
-            end
-            if (cl.proto as u64) ~= 0 then
-                gc_mark_obj(vm, cl.proto as *GCHdr)
-                if (cl.upvals as u64) ~= 0 then
-                    local nuv: u64 = cl.proto.upval_len as u64
-                    for i in 0 ..< nuv do
-                        local uv: *GCHdr = cl.upvals[i] as *GCHdr
-                        gc_mark_obj(vm, uv)
-                    end
-                end
-            end
-        elseif k == GC_PROTO then
-            local p: *KProto = obj as *KProto
-            vm.gc_gray = p.gray_next
-            p.gray_next = nil
-            if (p.consts as u64) ~= 0 then
-                for i in 0 ..< (p.const_len as u64) do
-                    local kv: *KVal = ((p.consts as u64) + i * 16) as *KVal
-                    gc_mark_val(vm, kv)
-                end
-            end
-            if (p.protos as u64) ~= 0 then
-                for i in 0 ..< (p.proto_len as u64) do
-                    local cp: *GCHdr = p.protos[i] as *GCHdr
-                    gc_mark_obj(vm, cp)
-                end
-            end
-            if (p.source as u64) ~= 0 then
-                gc_mark_obj(vm, p.source as *GCHdr)
-            end
-            if (p.name as u64) ~= 0 then
-                gc_mark_obj(vm, p.name as *GCHdr)
-            end
-        elseif k == GC_UPVAL then
-            local uv: *KUpval = obj as *KUpval
-            vm.gc_gray = uv.gray_next
-            uv.gray_next = nil
-            if (uv.v as u64) ~= 0 then
-                gc_mark_val(vm, uv.v)
-            end
-        elseif k == GC_THREAD then
-            local co: *KCoro = obj as *KCoro
-            vm.gc_gray = co.gray_next
-            co.gray_next = nil
-            if (co.caller as u64) ~= 0 then
-                gc_mark_obj(vm, co.caller as *GCHdr)
-            end
-            if (co as u64) ~= (vm.running_coro as u64) then
-                local c_mark_top: u32 = co.stack_top
-                if (co.frames as u64) ~= 0 then
-                    for i in 0 ..< (co.frame_count as u64) do
-                        local fr: *CallFrame = ((co.frames as u64) + i * 48) as *CallFrame
-                        if (fr.closure as u64) ~= 0 then
-                            gc_mark_obj(vm, fr.closure as *GCHdr)
-                        end
-                        if (fr.vararg_tab as u64) ~= 0 then
-                            gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
-                        end
-                        local fr_end: u32 = fr.base + fr.num_locals
-                        if fr_end > c_mark_top then
-                            c_mark_top = fr_end
-                        end
-                    end
-                end
-                if co.status == CORO_SUSPENDED and co.started ~= 0 then
-                    local y_end: u32 = co.yield_base + 1 + co.yield_nret
-                    if y_end > c_mark_top then
-                        c_mark_top = y_end
-                    end
-                end
-                if c_mark_top > co.stack_cap then
-                    c_mark_top = co.stack_cap
-                end
-                if (co.stack as u64) ~= 0 then
-                    for i in 0 ..< (c_mark_top as u64) do
-                        local sv: *KVal = ((co.stack as u64) + i * 16) as *KVal
-                        gc_mark_val(vm, sv)
-                    end
-                end
-                local cuv: *KUpval = co.open_upvals
-                while (cuv as u64) ~= 0 do
-                    gc_mark_obj(vm, cuv as *GCHdr)
-                    cuv = cuv.next_open
-                end
-            end
-        else
-            vm.gc_gray = nil
-        end
+// Backward write barrier: if GC is propagating and `obj` is GC_BLACK, revert to GC_GRAY.
+// Strict `obj.marked == GC_BLACK` check prevents re-linking an already-gray object (no cycles).
+export function gc_barrier_back(vm: *VmState, obj: *GCHdr)
+    if (vm as u64) == 0 or (obj as u64) == 0 then
+        return
+    end
+    if vm.gc_phase ~= GC_PROPAGATE or obj.marked ~= GC_BLACK then
+        return
+    end
+    local k: u8 = obj.kind
+    if k == GC_TABLE then
+        local t: *KTable = obj as *KTable
+        obj.marked = GC_GRAY
+        t.gray_next = vm.gc_gray
+        vm.gc_gray = obj
+    elseif k == GC_CLOSURE then
+        local cl: *KClosure = obj as *KClosure
+        obj.marked = GC_GRAY
+        cl.gray_next = vm.gc_gray
+        vm.gc_gray = obj
+    elseif k == GC_PROTO then
+        local p: *KProto = obj as *KProto
+        obj.marked = GC_GRAY
+        p.gray_next = vm.gc_gray
+        vm.gc_gray = obj
+    elseif k == GC_UPVAL then
+        local uv: *KUpval = obj as *KUpval
+        obj.marked = GC_GRAY
+        uv.gray_next = vm.gc_gray
+        vm.gc_gray = obj
+    elseif k == GC_THREAD then
+        local co: *KCoro = obj as *KCoro
+        obj.marked = GC_GRAY
+        co.gray_next = vm.gc_gray
+        vm.gc_gray = obj
     end
 end
 
-export function gc_collect(vm: *VmState)
-    if vm.gc_paused ~= 0 then
+// Forward write barrier for KVal child stored into a potentially-black parent object.
+export function gc_barrier_val(vm: *VmState, parent: *GCHdr, val: *const KVal)
+    if (vm as u64) == 0 or (parent as u64) == 0 or (val as u64) == 0 then
         return
     end
-    vm.gc_paused = 1
-    vm.gc_gray = nil
+    if vm.gc_phase ~= GC_PROPAGATE or parent.marked ~= GC_BLACK then
+        return
+    end
+    if gc_is_gc_tag(val.tag) then
+        gc_mark_obj(vm, val.data as *GCHdr)
+    end
+end
 
-    // 1. Mark all roots
+function gc_mark_roots(vm: *VmState): u64
+    local work: u64 = 1
     if (vm.env as u64) ~= 0 then
         gc_mark_obj(vm, vm.env as *GCHdr)
+        work += 1
     end
     if (vm.comp_proto_root as u64) ~= 0 then
         gc_mark_obj(vm, vm.comp_proto_root as *GCHdr)
+        work += 1
     end
     if (vm.running_coro as u64) ~= 0 then
         gc_mark_obj(vm, vm.running_coro as *GCHdr)
+        work += 1
     end
     if (vm.small_bins as u64) ~= 0 then
-        for si in 23 ..< 27 do
+        for si in 23 ..< 28 do
             local ext_obj: *GCHdr = vm.small_bins[si] as *GCHdr
             if (ext_obj as u64) ~= 0 then
                 gc_mark_obj(vm, ext_obj)
+                work += 1
             end
         end
     end
@@ -801,6 +748,7 @@ export function gc_collect(vm: *VmState)
             if fr_end > mark_top then
                 mark_top = fr_end
             end
+            work += 1
         end
     end
     if mark_top > vm.stack_cap then
@@ -811,11 +759,13 @@ export function gc_collect(vm: *VmState)
             local sv: *KVal = ((vm.stack as u64) + i * 16) as *KVal
             gc_mark_val(vm, sv)
         end
+        work += (mark_top as u64)
     end
     local uv: *KUpval = vm.open_upvals
     while (uv as u64) ~= 0 do
         gc_mark_obj(vm, uv as *GCHdr)
         uv = uv.next_open
+        work += 1
     end
     local ev: *KVal = ((vm as u64) + 152) as *KVal
     gc_mark_val(vm, ev)
@@ -824,51 +774,291 @@ export function gc_collect(vm: *VmState)
             local ro: *GCHdr = vm.gc_roots[i] as *GCHdr
             gc_mark_obj(vm, ro)
         end
+        work += (vm.gc_root_top as u64)
     end
-    // Iterative transitive closure (O(1) stack space, 0 heap allocations)
-    gc_drain_gray(vm)
+    return work
+end
 
-    // 1b. Clear dead hash keys pointing to unmarked GC objects before sweep (only if any table ever deleted a key)
-    if vm.pad2_hi ~= 0 then
-        local scan: *GCHdr = vm.gc_all
-        while (scan as u64) ~= 0 do
-            if scan.marked ~= 0 and scan.kind == GC_TABLE then
-                local t: *KTable = scan as *KTable
-                if (t.entries as u64) ~= 0 and t.hash_used > t.hash_live then
-                    for i in 0 ..< (t.hash_cap as u64) do
-                        local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
-                        local ek: *KVal = (ent as u64) as *KVal
-                        local ev: *KVal = ((ent as u64) + 16) as *KVal
-                        if ev.tag == KVAL_NIL and (ek.tag == KVAL_STR or ek.tag == KVAL_TABLE or ek.tag == KVAL_CLOSURE or ek.tag == KVAL_THREAD or ek.tag == KVAL_WRAP) then
-                            local kobj: *GCHdr = ek.data as *GCHdr
-                            if (kobj as u64) == 0 or kobj.marked == 0 then
-                                ek.tag = KVAL_TOMB
-                                ek.aux = 0
-                                ek.data = 0
-                            end
+function gc_propagate_one(vm: *VmState): u64
+    local obj: *GCHdr = vm.gc_gray
+    if (obj as u64) == 0 then
+        return 0
+    end
+    local k: u8 = obj.kind
+    local work: u64 = 1
+    obj.marked = GC_BLACK
+    if k == GC_TABLE then
+        local t: *KTable = obj as *KTable
+        vm.gc_gray = t.gray_next
+        t.gray_next = nil
+        if (t.metatable as u64) ~= 0 then
+            gc_mark_obj(vm, t.metatable as *GCHdr)
+        end
+        if (t.arr as u64) ~= 0 then
+            for i in 0 ..< (t.arr_cap as u64) do
+                local kv: *KVal = ((t.arr as u64) + i * 16) as *KVal
+                gc_mark_val(vm, kv)
+            end
+            work += (t.arr_cap as u64)
+        end
+        if (t.entries as u64) ~= 0 then
+            for i in 0 ..< (t.hash_cap as u64) do
+                local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
+                local ek: *KVal = (ent as u64) as *KVal
+                local ev: *KVal = ((ent as u64) + 16) as *KVal
+                if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB and ev.tag ~= KVAL_NIL then
+                    gc_mark_val(vm, ek)
+                    gc_mark_val(vm, ev)
+                end
+            end
+            work += (t.hash_cap as u64)
+        end
+    elseif k == GC_CLOSURE then
+        local cl: *KClosure = obj as *KClosure
+        vm.gc_gray = cl.gray_next
+        cl.gray_next = nil
+        if (cl.env as u64) ~= 0 then
+            gc_mark_obj(vm, cl.env as *GCHdr)
+        end
+        if (cl.proto as u64) ~= 0 then
+            gc_mark_obj(vm, cl.proto as *GCHdr)
+            if (cl.upvals as u64) ~= 0 then
+                local nuv: u64 = cl.proto.upval_len as u64
+                for i in 0 ..< nuv do
+                    local uv: *GCHdr = cl.upvals[i] as *GCHdr
+                    gc_mark_obj(vm, uv)
+                end
+                work += nuv
+            end
+        end
+    elseif k == GC_PROTO then
+        local p: *KProto = obj as *KProto
+        vm.gc_gray = p.gray_next
+        p.gray_next = nil
+        if (p.consts as u64) ~= 0 then
+            for i in 0 ..< (p.const_len as u64) do
+                local kv: *KVal = ((p.consts as u64) + i * 16) as *KVal
+                gc_mark_val(vm, kv)
+            end
+            work += (p.const_len as u64)
+        end
+        if (p.protos as u64) ~= 0 then
+            for i in 0 ..< (p.proto_len as u64) do
+                local cp: *GCHdr = p.protos[i] as *GCHdr
+                gc_mark_obj(vm, cp)
+            end
+            work += (p.proto_len as u64)
+        end
+        if (p.source as u64) ~= 0 then
+            gc_mark_obj(vm, p.source as *GCHdr)
+        end
+        if (p.name as u64) ~= 0 then
+            gc_mark_obj(vm, p.name as *GCHdr)
+        end
+    elseif k == GC_UPVAL then
+        local uv: *KUpval = obj as *KUpval
+        vm.gc_gray = uv.gray_next
+        uv.gray_next = nil
+        if (uv.v as u64) ~= 0 then
+            gc_mark_val(vm, uv.v)
+        end
+    elseif k == GC_THREAD then
+        local co: *KCoro = obj as *KCoro
+        vm.gc_gray = co.gray_next
+        co.gray_next = nil
+        if (co.caller as u64) ~= 0 then
+            gc_mark_obj(vm, co.caller as *GCHdr)
+        end
+        if (co as u64) ~= (vm.running_coro as u64) then
+            local c_mark_top: u32 = co.stack_top
+            if (co.frames as u64) ~= 0 then
+                for i in 0 ..< (co.frame_count as u64) do
+                    local fr: *CallFrame = ((co.frames as u64) + i * 48) as *CallFrame
+                    if (fr.closure as u64) ~= 0 then
+                        gc_mark_obj(vm, fr.closure as *GCHdr)
+                    end
+                    if (fr.vararg_tab as u64) ~= 0 then
+                        gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
+                    end
+                    local fr_end: u32 = fr.base + fr.num_locals
+                    if fr_end > c_mark_top then
+                        c_mark_top = fr_end
+                    end
+                end
+                work += (co.frame_count as u64)
+            end
+            if co.status == CORO_SUSPENDED and co.started ~= 0 then
+                local y_end: u32 = co.yield_base + 1 + co.yield_nret
+                if y_end > c_mark_top then
+                    c_mark_top = y_end
+                end
+            end
+            if c_mark_top > co.stack_cap then
+                c_mark_top = co.stack_cap
+            end
+            if (co.stack as u64) ~= 0 then
+                for i in 0 ..< (c_mark_top as u64) do
+                    local sv: *KVal = ((co.stack as u64) + i * 16) as *KVal
+                    gc_mark_val(vm, sv)
+                end
+                work += (c_mark_top as u64)
+            end
+            local cuv: *KUpval = co.open_upvals
+            while (cuv as u64) ~= 0 do
+                gc_mark_obj(vm, cuv as *GCHdr)
+                cuv = cuv.next_open
+                work += 1
+            end
+        end
+    else
+        vm.gc_gray = nil
+    end
+    return work
+end
+
+function gc_atomic(vm: *VmState): u64
+    local work: u64 = gc_mark_roots(vm)
+    while (vm.gc_gray as u64) ~= 0 do
+        work += gc_propagate_one(vm)
+    end
+    // Flip current white: old_white (vm.gc_white ^ 1) is now dead; new allocs get new vm.gc_white.
+    vm.gc_white = vm.gc_white ^ 1
+    if vm.gc_has_tomb ~= 0 or vm.gc_has_coro ~= 0 then
+        vm.gc_has_tomb = 0
+        vm.gc_has_coro = 0
+        if (vm.small_bins as u64) ~= 0 then
+            vm.small_bins[VM_EXT_GC_TOMB_CUR] = vm.gc_all as u64
+        end
+        vm.gc_phase = GC_CLEAR_TOMBS
+    else
+        if (vm.small_bins as u64) ~= 0 then
+            vm.small_bins[VM_EXT_GC_SWEEP_PP] = ((&vm.gc_all) as u64)
+        end
+        vm.gc_phase = GC_SWEEP
+    end
+    return work
+end
+
+function gc_clear_tombs_step(vm: *VmState, budget: u64): u64
+    local dead_white: u8 = vm.gc_white ^ 1
+    local cur: *GCHdr = nil
+    if (vm.small_bins as u64) ~= 0 then
+        cur = vm.small_bins[VM_EXT_GC_TOMB_CUR] as *GCHdr
+    end
+    local work: u64 = 0
+    while (cur as u64) ~= 0 and work < budget do
+        work += 1
+        local k: u8 = cur.kind
+        if k == GC_TABLE and cur.marked ~= dead_white then
+            local t: *KTable = cur as *KTable
+            if (t.entries as u64) ~= 0 and t.hash_used > t.hash_live then
+                for i in 0 ..< (t.hash_cap as u64) do
+                    local ent: *KTableEntry = ((t.entries as u64) + i * 32) as *KTableEntry
+                    local ek: *KVal = (ent as u64) as *KVal
+                    local ev: *KVal = ((ent as u64) + 16) as *KVal
+                    if ev.tag == KVAL_NIL and gc_is_gc_tag(ek.tag) then
+                        local kobj: *GCHdr = ek.data as *GCHdr
+                        if (kobj as u64) == 0 or kobj.marked == dead_white then
+                            ek.tag = KVAL_TOMB
+                            ek.aux = 0
+                            ek.data = 0
+                        else
+                            // Soft-deleted live key survives for pairs(); re-check next cycle
+                            vm.gc_has_tomb = 1
                         end
                     end
                 end
+                work += (t.hash_cap as u64)
             end
-            scan = scan.next_gc
+        elseif k == GC_THREAD then
+            local co: *KCoro = cur as *KCoro
+            if cur.marked == dead_white then
+                if co.is_main == 0 then
+                    // Close ONLY live open upvalues BEFORE GC_SWEEP frees any dead KUpval!
+                    local cuv: *KUpval = co.open_upvals
+                    while (cuv as u64) ~= 0 do
+                        local cnxt: *KUpval = cuv.next_open
+                        if cuv.gc.marked ~= dead_white then
+                            if (cuv.v as u64) ~= 0 and (cuv.v as u64) ~= ((cuv as u64) + 32) then
+                                kval_copy(&cuv.closed, cuv.v)
+                                cuv.v = &cuv.closed
+                            end
+                            cuv.next_open = nil
+                        end
+                        cuv = cnxt
+                        work += 1
+                    end
+                    co.open_upvals = nil
+                end
+            elseif co.is_main == 0 then
+                vm.gc_has_coro = 1
+            end
         end
+        cur = cur.next_gc
     end
+    if (vm.small_bins as u64) ~= 0 then
+        vm.small_bins[VM_EXT_GC_TOMB_CUR] = cur as u64
+    end
+    if (cur as u64) == 0 then
+        if (vm.small_bins as u64) ~= 0 then
+            vm.small_bins[VM_EXT_GC_SWEEP_PP] = ((&vm.gc_all) as u64)
+        end
+        vm.gc_phase = GC_SWEEP
+    end
+    return work
+end
 
-    // 2. Sweep unmarked objects
-    local prev: *GCHdr = nil
-    local cur: *GCHdr = vm.gc_all
-    while (cur as u64) ~= 0 do
-        local nxt: *GCHdr = cur.next_gc
-        if cur.marked ~= 0 then
-            cur.marked = 0
-            prev = cur
-        else
-            if (prev as u64) == 0 then
-                vm.gc_all = nxt
-            else
-                prev.next_gc = nxt
+function gc_update_threshold(vm: *VmState)
+    local max_th: u64 = (vm.heap_size * 3) >> 2
+    local min_th: u64 = vm.heap_size >> 2
+    if min_th > 262144 then
+        min_th = 262144
+    end
+    if min_th < 16384 then
+        min_th = 16384
+    end
+    local next_th: u64 = vm.gc_used * 2
+    if next_th < min_th then
+        next_th = min_th
+    end
+    if next_th > max_th then
+        next_th = max_th
+    end
+    vm.gc_threshold = next_th
+end
+
+function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
+    local dead_white: u8 = vm.gc_white ^ 1
+    local pp_addr: u64 = 0
+    if (vm.small_bins as u64) ~= 0 then
+        pp_addr = vm.small_bins[VM_EXT_GC_SWEEP_PP]
+    end
+    if pp_addr == 0 then
+        pp_addr = (&vm.gc_all) as u64
+    end
+    local work: u64 = 0
+    while work < budget do
+        local pp: *u64 = pp_addr as *u64
+        local cur: *GCHdr = pp[0] as *GCHdr
+        if (cur as u64) == 0 then
+            if (vm.small_bins as u64) ~= 0 then
+                vm.small_bins[VM_EXT_GC_SWEEP_PP] = 0
             end
-            // Free owned raw buffers
+            gc_update_threshold(vm)
+            vm.gc_count += 1
+            vm.gc_phase = GC_PAUSE
+            return work, true
+        end
+        work += 1
+        local nxt: *GCHdr = cur.next_gc
+        if cur.marked ~= dead_white then
+            cur.marked = vm.gc_white
+            pp_addr = (&cur.next_gc) as u64
+        else
+            pp[0] = nxt as u64
+            if (vm.small_bins as u64) ~= 0 then
+                vm.small_bins[VM_EXT_GC_SWEEP_PP] = pp_addr
+            end
             local k: u8 = cur.kind
             if k == GC_TABLE then
                 local t: *KTable = cur as *KTable
@@ -892,17 +1082,6 @@ export function gc_collect(vm: *VmState)
             elseif k == GC_THREAD then
                 local co: *KCoro = cur as *KCoro
                 if co.is_main == 0 then
-                    local cuv: *KUpval = co.open_upvals
-                    while (cuv as u64) ~= 0 do
-                        local cnxt: *KUpval = cuv.next_open
-                        if (cuv.v as u64) ~= 0 and (cuv.v as u64) ~= ((cuv as u64) + 32) then
-                            kval_copy(&cuv.closed, cuv.v)
-                            cuv.v = &cuv.closed
-                        end
-                        cuv.next_open = nil
-                        cuv = cnxt
-                    end
-                    co.open_upvals = nil
                     heap_free_raw(vm, co.stack as *u8)
                     heap_free_raw(vm, co.frames as *u8)
                     co.stack = nil
@@ -911,27 +1090,88 @@ export function gc_collect(vm: *VmState)
             end
             heap_free_raw(vm, cur as *u8)
         end
-        cur = nxt
     end
+    if (vm.small_bins as u64) ~= 0 then
+        vm.small_bins[VM_EXT_GC_SWEEP_PP] = pp_addr
+    end
+    return work, false
+end
 
-    // 3. Update threshold
-    local max_th: u64 = (vm.heap_size * 3) >> 2
-    local min_th: u64 = vm.heap_size >> 2
-    if min_th > 262144 then
-        min_th = 262144
+// Internal unguarded incremental step (caller must hold vm.gc_paused = 1).
+// Returns 1 if a GC cycle finished (reached GC_PAUSE), 0 otherwise.
+function gc_step_unguarded(vm: *VmState, work_budget: u64): i32
+    local budget: u64 = work_budget
+    if budget == 0 then
+        budget = 1
     end
-    if min_th < 16384 then
-        min_th = 16384
+    local done: u64 = 0
+    local completed: i32 = 0
+    while done < budget do
+        local ph: u8 = vm.gc_phase
+        if ph == GC_PAUSE then
+            vm.gc_gray = nil
+            done += gc_mark_roots(vm)
+            vm.gc_phase = GC_PROPAGATE
+        elseif ph == GC_PROPAGATE then
+            if (vm.gc_gray as u64) == 0 then
+                vm.gc_phase = GC_ATOMIC
+            else
+                done += gc_propagate_one(vm)
+            end
+        elseif ph == GC_ATOMIC then
+            done += gc_atomic(vm)
+        elseif ph == GC_CLEAR_TOMBS then
+            done += gc_clear_tombs_step(vm, budget - done)
+        elseif ph == GC_SWEEP then
+            local sw, fin = gc_sweep_step(vm, budget - done)
+            done += sw
+            if fin then
+                completed = 1
+                break
+            end
+        else
+            vm.gc_phase = GC_PAUSE
+            completed = 1
+            break
+        end
     end
-    local next_th: u64 = vm.gc_used * 2
-    if next_th < min_th then
-        next_th = min_th
+    if (vm.small_bins as u64) ~= 0 then
+        vm.small_bins[VM_EXT_GC_STEP_WORK] = done
     end
-    if next_th > max_th then
-        next_th = max_th
+    return completed
+end
+
+// Public budget-paced incremental GC step: kahlua_gc_step(vm, work_budget) -> 1 if cycle finished, 0 otherwise
+export function kahlua_vm_gc_step(vm: *VmState, work_budget: u64): i32
+    if (vm as u64) == 0 or vm.gc_paused ~= 0 then
+        return 0
     end
-    vm.gc_threshold = next_th
-    vm.gc_count += 1
+    vm.gc_paused = 1
+    local rc: i32 = gc_step_unguarded(vm, work_budget)
+    vm.gc_paused = 0
+    return rc
+end
+
+export function kahlua_vm_gc_last_work(vm: *const VmState): u64
+    if (vm as u64) == 0 or (vm.small_bins as u64) == 0 then
+        return 0
+    end
+    return vm.small_bins[VM_EXT_GC_STEP_WORK]
+end
+
+export function gc_collect(vm: *VmState)
+    if (vm as u64) == 0 or vm.gc_paused ~= 0 then
+        return
+    end
+    vm.gc_paused = 1
+    local was_mid: bool = (vm.gc_phase ~= GC_PAUSE)
+    while gc_step_unguarded(vm, 0x7FFFFFFF) == 0 do
+    end
+    if was_mid then
+        // Run one fresh full cycle so floating garbage from the interrupted cycle is also collected
+        while gc_step_unguarded(vm, 0x7FFFFFFF) == 0 do
+        end
+    end
     vm.gc_paused = 0
 end
 
@@ -943,10 +1183,12 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if need < 32 then
         need = 32
     end
-    local did_gc: bool = false
     if vm.gc_paused == 0 and (vm.gc_used + need) >= vm.gc_threshold then
-        gc_collect(vm)
-        did_gc = true
+        // Budget-paced incremental GC step proportional to allocation size
+        local step_budget: u64 = (need >> 1) + 32
+        vm.gc_paused = 1
+        gc_step_unguarded(vm, step_budget)
+        vm.gc_paused = 0
     end
     local p: *u8 = heap_try_alloc(vm, need)
     if (p as u64) ~= 0 then
@@ -957,7 +1199,8 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if (p as u64) ~= 0 then
         return p
     end
-    if vm.gc_paused == 0 and not did_gc then
+    if vm.gc_paused == 0 then
+        // Emergency full collection before reporting OOM (handles tight 128 KiB heaps cleanly)
         gc_collect(vm)
         p = heap_try_alloc(vm, need)
         if (p as u64) ~= 0 then
@@ -983,10 +1226,15 @@ function gc_alloc_obj_hdr(vm: *VmState, kind: u8, total_bytes: u64, zero_bytes: 
     end
     local h: *GCHdr = p as *GCHdr
     h.kind = kind
-    h.marked = 0
+    h.marked = vm.gc_white
     h.flags = 0
     h.next_gc = vm.gc_all
     vm.gc_all = h
+    if vm.gc_phase == GC_SWEEP and (vm.small_bins as u64) ~= 0 then
+        if vm.small_bins[VM_EXT_GC_SWEEP_PP] == ((&vm.gc_all) as u64) then
+            vm.small_bins[VM_EXT_GC_SWEEP_PP] = (&h.next_gc) as u64
+        end
+    end
     return h
 end
 
@@ -1590,6 +1838,9 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
             if uiv <= (t.arr_cap as u64) then
                 local slot: *KVal = ((t.arr as u64) + (uiv - 1) * 16) as *KVal
                 kval_copy(slot, val)
+                if gc_is_gc_tag(val.tag) then
+                    gc_barrier_back(vm, t as *GCHdr)
+                end
                 return 0
             end
             // Grow array if key is close to current arr_cap (contiguous / sequential fill)
@@ -1602,6 +1853,9 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                 end
                 local slot: *KVal = ((t.arr as u64) + (uiv - 1) * 16) as *KVal
                 kval_copy(slot, val)
+                if gc_is_gc_tag(val.tag) then
+                    gc_barrier_back(vm, t as *GCHdr)
+                end
                 return 0
             end
         end
@@ -1638,6 +1892,9 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                 kval_copy((te as u64) as *KVal, &norm_k)
                 kval_copy(((te as u64) + 16) as *KVal, val)
                 t.hash_live += 1
+                if gc_is_gc_tag(norm_k.tag) or gc_is_gc_tag(val.tag) then
+                    gc_barrier_back(vm, t as *GCHdr)
+                end
                 return 0
             end
             local max_load: u32 = t.hash_cap - (t.hash_cap >> 2)
@@ -1646,6 +1903,9 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                 kval_copy(ev, val)
                 t.hash_used += 1
                 t.hash_live += 1
+                if gc_is_gc_tag(norm_k.tag) or gc_is_gc_tag(val.tag) then
+                    gc_barrier_back(vm, t as *GCHdr)
+                end
                 return 0
             end
             break
@@ -1661,13 +1921,19 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
                         if t.hash_live > 0 then
                             t.hash_live -= 1
                         end
-                        vm.pad2_hi = 1
+                        vm.gc_has_tomb = 1
                     end
                 else
-                    if ev.tag == KVAL_NIL then
+                    local was_nil: bool = (ev.tag == KVAL_NIL)
+                    if was_nil then
+                        // Replace soft-deleted key with live incoming key (prevents dead_white KStr resurrection!)
+                        kval_copy(ek, &norm_k)
                         t.hash_live += 1
                     end
                     kval_copy(ev, val)
+                    if was_nil or gc_is_gc_tag(val.tag) then
+                        gc_barrier_back(vm, t as *GCHdr)
+                    end
                 end
                 return 0
             elseif ev.tag == KVAL_NIL then
@@ -1705,6 +1971,9 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
             kval_copy(ev, val)
             t.hash_used += 1
             t.hash_live += 1
+            if gc_is_gc_tag(norm_k.tag) or gc_is_gc_tag(val.tag) then
+                gc_barrier_back(vm, t as *GCHdr)
+            end
             return 0
         end
         idx = (idx + 1) & mask
@@ -1790,6 +2059,16 @@ export function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)
     kval_set_nil(out)
 end
 
+export function ktable_set_metatable(vm: *VmState, t: *KTable, mt: *KTable)
+    if (t as u64) == 0 then
+        return
+    end
+    t.metatable = mt
+    if (mt as u64) ~= 0 then
+        gc_barrier_back(vm, t as *GCHdr)
+    end
+end
+
 export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): i32
     if val.tag ~= KVAL_NIL and t.hash_cap > 0 and (t.entries as u64) ~= 0 then
         local mask: u32 = t.hash_cap - 1
@@ -1805,6 +2084,7 @@ export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): 
                     kval_set_str((te as u64) as *KVal, s)
                     kval_copy(((te as u64) + 16) as *KVal, val)
                     t.hash_live += 1
+                    gc_barrier_back(vm, t as *GCHdr)
                     return 0
                 end
                 local max_load: u32 = t.hash_cap - (t.hash_cap >> 2)
@@ -1813,6 +2093,7 @@ export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): 
                     kval_copy(ev, val)
                     t.hash_used += 1
                     t.hash_live += 1
+                    gc_barrier_back(vm, t as *GCHdr)
                     return 0
                 end
                 break
@@ -1822,10 +2103,16 @@ export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): 
                 end
             else
                 if ek.tag == KVAL_STR and (ek.data == (s as u64) or kstr_eq(ek.data as *KStr, s)) then
-                    if ev.tag == KVAL_NIL then
+                    local was_nil: bool = (ev.tag == KVAL_NIL)
+                    if was_nil then
+                        // Replace soft-deleted key with live incoming KStr (prevents dead_white resurrection!)
+                        kval_set_str(ek, s)
                         t.hash_live += 1
                     end
                     kval_copy(ev, val)
+                    if was_nil or gc_is_gc_tag(val.tag) then
+                        gc_barrier_back(vm, t as *GCHdr)
+                    end
                     return 0
                 elseif ev.tag == KVAL_NIL then
                     if first_tomb < 0 then
@@ -2454,6 +2741,9 @@ end
 
 export function kcoro_new(vm: *VmState): *KCoro
     local h: *GCHdr = gc_alloc_obj(vm, GC_THREAD, sizeof(KCoro) as u64)
+    if (h as u64) ~= 0 then
+        vm.gc_has_coro = 1
+    end
     return h as *KCoro
 end
 
@@ -2535,6 +2825,14 @@ export function kahlua_vm_set_hash_seed(vm: *VmState, k0: u64, k1: u64): i32
     if vm.small_bins[VM_EXT_HASH_K0] == k0 and vm.small_bins[VM_EXT_HASH_K1] == k1 then
         return 0
     end
+    // Finish any in-progress GC sweep so no dead_white objects with freed keys sit on vm.gc_all
+    if vm.gc_phase == GC_SWEEP or vm.gc_phase == GC_CLEAR_TOMBS then
+        local prev_p: u32 = vm.gc_paused
+        vm.gc_paused = 1
+        while gc_step_unguarded(vm, 0x7FFFFFFF) == 0 do
+        end
+        vm.gc_paused = prev_p
+    end
     // Find max table hash_cap across all live tables
     local max_cap: u32 = 0
     local cur: *GCHdr = vm.gc_all
@@ -2554,17 +2852,32 @@ export function kahlua_vm_set_hash_seed(vm: *VmState, k0: u64, k1: u64): i32
             return -1
         end
     end
+    // Finish sweep again if heap_alloc_raw stepped GC into GC_SWEEP/GC_CLEAR_TOMBS
     local prev_paused: u32 = vm.gc_paused
     vm.gc_paused = 1
+    if vm.gc_phase == GC_SWEEP or vm.gc_phase == GC_CLEAR_TOMBS then
+        while gc_step_unguarded(vm, 0x7FFFFFFF) == 0 do
+        end
+    end
     vm.small_bins[VM_EXT_HASH_K0] = k0
     vm.small_bins[VM_EXT_HASH_K1] = k1
 
-    // 1. Recompute SipHash-1-3 for every live KStr
+    // 1. Recompute SipHash-1-3 for every live KStr and invalidate cached JIT code (which bakes kstr.hash)
     cur = vm.gc_all
     while (cur as u64) ~= 0 do
         if cur.kind == GC_STR then
             local s: *KStr = cur as *KStr
             s.hash = kstr_hash_keyed(k0, k1, s.ptr, s.len)
+        elseif cur.kind == GC_PROTO then
+            local p: *KProto = cur as *KProto
+            if (p.jit_code as u64) ~= 0 then
+                if p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
+                    rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
+                end
+                p.jit_code = nil
+                p.jit_size = 0
+                p.hot_count = 0
+            end
         end
         cur = cur.next_gc
     end

@@ -439,12 +439,7 @@ function set_err_rt(vm: *core.VmState, str_id: u32): i64
 end
 
 function push_val_root(vm: *core.VmState, v: *core.KVal): u32
-    local tag: u32 = v.tag
-    if tag == KVAL_STR or tag == KVAL_TABLE or tag == KVAL_CLOSURE then
-        core.gc_push_root(vm, v.data as *core.GCHdr)
-        return 1
-    end
-    return 0
+    return core.gc_push_val_root(vm, v)
 end
 
 function reg_fn(vm: *core.VmState, tbl: *core.KTable, str_id: u32, nat_id: u32)
@@ -2063,7 +2058,7 @@ function nat_string_gmatch(vm: *core.VmState, base: u32, nargs: u32): i64
     end
     core.gc_push_root(vm, mt as *core.GCHdr)
     reg_fn(vm, mt, RT_STR_MM_CALL, NATIVE_STRING_GMATCH_ITER)
-    st.metatable = mt
+    core.ktable_set_metatable(vm, st, mt)
     core.gc_pop_roots(vm, 4)
 
     core.kval_set_table(slot_ptr(vm, base), st)
@@ -4205,9 +4200,9 @@ function nat_setmetatable(vm: *core.VmState, base: u32, nargs: u32): i64
         end
     end
     if mv.tag == KVAL_TABLE then
-        t.metatable = mv.data as *core.KTable
+        core.ktable_set_metatable(vm, t, mv.data as *core.KTable)
     else
-        t.metatable = nil
+        core.ktable_set_metatable(vm, t, nil)
     end
     return 1
 end
@@ -6048,6 +6043,24 @@ function nat_collectgarbage(vm: *core.VmState, base: u32, nargs: u32): i64
     if (s.len as u64) == cnt_len and rt.rt_memcmp(s.ptr, rt.rt_str_ptr(RT_STR_COUNT), cnt_len) == 0 then
         local kib: u64 = rt.rt_f64_div(rt.rt_i64_to_f64(vm.gc_used as i64), 0x4090000000000000)
         core.kval_set_float(slot_ptr(vm, base), kib)
+        return 1
+    end
+    // collectgarbage("step", [stepsize]) -> bool (true if a GC cycle finished)
+    if s.len == 4 and s.ptr[0] == 115 and s.ptr[1] == 116 and s.ptr[2] == 101 and s.ptr[3] == 112 then
+        local budget: u64 = 64
+        if nargs >= 2 and slot_ptr(vm, base + 1).tag ~= KVAL_NIL then
+            local bv, ok = core.kval_to_i64(slot_ptr(vm, base + 1))
+            if not ok then
+                return set_err_rt(vm, RT_STR_ERR_BADARG)
+            end
+            if bv <= 0 then
+                budget = 1
+            else
+                budget = bv as u64
+            end
+        end
+        local fin: i32 = core.kahlua_vm_gc_step(vm, budget)
+        core.kval_set_bool(slot_ptr(vm, base), (fin ~= 0) as u32)
         return 1
     end
     return set_err_rt(vm, RT_STR_ERR_BADARG)

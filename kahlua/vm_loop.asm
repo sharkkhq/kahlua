@@ -22,8 +22,10 @@ assert core.VmState.fuel == 120
 assert core.VmState.stack_top == 136
 assert core.VmState.frame_count == 140
 assert core.VmState.last_nret == 148
+assert core.VmState.gc_gray == 184
 assert core.VmState.stack_cap == 192
 assert core.VmState.frame_cap == 196
+assert core.VmState.gc_phase == 204
 assert core.VmState.jit_alloc_fn == 208
 assert core.CallFrame.SIZE == 48
 assert core.CallFrame.closure == 0
@@ -49,12 +51,14 @@ assert core.KProto.jit_code == 88
 assert core.KUpval.v == 16
 assert core.KUpval.next_open == 24
 assert core.KUpval.closed == 32
+assert core.KUpval.gray_next == 48
 assert core.KTable.arr == 16
 assert core.KTable.entries == 24
 assert core.KTable.arr_cap == 32
 assert core.KTable.hash_cap == 36
 assert core.KTable.hash_used == 40
 assert core.KTable.hash_live == 44
+assert core.KTable.gray_next == 48
 assert core.KTable.metatable == 56
 assert core.KTable.SIZE == 72
 assert core.KStr.len == 16
@@ -343,6 +347,18 @@ vm_run_fast:
             mem64[a3 + 16] = t1             // uv.v = &uv.closed
             t1 = 0
             mem64[s_vm + 88] = t1           // vm.open_upvals = nil
+            // Incremental GC backward barrier on closed KUpval (a3)
+            t0 = mem8[a3 + 9]               // uv.gc.marked
+            if t0 == 3 then                 // GC_BLACK
+                t1 = mem8[s_vm + 204]       // vm.gc_phase
+                if t1 == 1 then             // GC_PROPAGATE
+                    t0 = 2                  // GC_GRAY
+                    mem8[a3 + 9] = t0
+                    t1 = mem64[s_vm + 184]  // vm.gc_gray
+                    mem64[a3 + 48] = t1     // uv.gray_next = vm.gc_gray
+                    mem64[s_vm + 184] = a3  // vm.gc_gray = uv
+                end
+            end
             goto .dispatch
 
         // ---- OP_GET_GLOBAL: R(A) = _ENV[K(Bx)] (1-probe string hash fast path!) ----
@@ -510,6 +526,21 @@ vm_run_fast:
             t1 = mem64[a3 + 8]
             mem64[a4 + 0] = t0
             mem64[a4 + 8] = t1
+            // Incremental GC backward barrier on tbl (a5) when storing GC value (tag >= 4)
+            t0 = mem32[a3 + 0]
+            if t0 >=u KVAL_STR then
+                t0 = mem8[a5 + 9]           // tbl.gc.marked
+                if t0 == 3 then             // GC_BLACK
+                    t1 = mem8[s_vm + 204]   // vm.gc_phase
+                    if t1 == 1 then         // GC_PROPAGATE
+                        t0 = 2              // GC_GRAY
+                        mem8[a5 + 9] = t0
+                        t1 = mem64[s_vm + 184]
+                        mem64[a5 + 48] = t1
+                        mem64[s_vm + 184] = a5
+                    end
+                end
+            end
             goto .dispatch
 
         // ---- OP_NEW_TABLE: R(A) = ktable_new(vm, B, C) ----
@@ -704,6 +735,18 @@ vm_run_fast:
                 a1 = mem32[a3 + 44]
                 a1 += 1
                 mem32[a3 + 44] = a1         // tbl.hash_live += 1
+                // Incremental GC backward barrier on tbl (a3) for fresh string key + val insert
+                t0 = mem8[a3 + 9]
+                if t0 == 3 then
+                    t1 = mem8[s_vm + 204]
+                    if t1 == 1 then
+                        t0 = 2
+                        mem8[a3 + 9] = t0
+                        t1 = mem64[s_vm + 184]
+                        mem64[a3 + 48] = t1
+                        mem64[s_vm + 184] = a3
+                    end
+                end
                 goto .dispatch
             end
             if t1 == KVAL_STR then
@@ -711,20 +754,40 @@ vm_run_fast:
                 if a1 ~= a2 then
                     goto .slow
                 end
-                t0 = mem32[a4 + 16]         // ent.val.tag
-                if t0 == KVAL_NIL then
+                a1 = mem32[a4 + 16]         // old ent.val.tag (keep in a1 for barrier check)
+                if a1 == KVAL_NIL then
                     t1 = mem64[a3 + 56]     // tbl.metatable
                     if t1 ~= 0 then
                         goto .slow
                     end
-                    a1 = mem32[a3 + 44]
-                    a1 += 1
-                    mem32[a3 + 44] = a1     // tbl.hash_live += 1
+                    t0 = mem32[a3 + 44]
+                    t0 += 1
+                    mem32[a3 + 44] = t0     // tbl.hash_live += 1
                 end
                 t0 = mem64[a5 + 0]
                 t1 = mem64[a5 + 8]
                 mem64[a4 + 16] = t0
                 mem64[a4 + 24] = t1
+                // Backward barrier on soft-deleted revival (old tag == NIL) OR storing GC val (tag >= 4)
+                t0 = mem32[a5 + 0]
+                if a1 == KVAL_NIL then
+                    goto .set_field_bar
+                end
+                if t0 <u KVAL_STR then
+                    goto .dispatch
+                end
+            .set_field_bar:
+                t0 = mem8[a3 + 9]
+                if t0 == 3 then
+                    t1 = mem8[s_vm + 204]
+                    if t1 == 1 then
+                        t0 = 2
+                        mem8[a3 + 9] = t0
+                        t1 = mem64[s_vm + 184]
+                        mem64[a3 + 48] = t1
+                        mem64[s_vm + 184] = a3
+                    end
+                end
                 goto .dispatch
             end
             goto .slow

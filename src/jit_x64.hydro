@@ -881,6 +881,20 @@ function jit_emit_get_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     emit_st_rbx_rdx(jb, da + 8)
 end
 
+// Inline incremental GC backward write barrier for KTable in rcx (clobbers rdx; r13 = vm).
+function emit_gc_barrier_tbl_rcx(jb: *JitBuf)
+    jb_u8(jb, 0x80); jb_u8(jb, 0x79); jb_u8(jb, 0x09); jb_u8(jb, 0x03) // cmp byte [rcx + 9], GC_BLACK (3)
+    local j_skip1: u32 = emit_jcc_placeholder(jb, 0x85)                // jne .skip
+    jb_u8(jb, 0x41); jb_u8(jb, 0x80); jb_u8(jb, 0xBD); jb_u32(jb, 204); jb_u8(jb, 0x01) // cmp byte [r13 + 204], GC_PROPAGATE (1)
+    local j_skip2: u32 = emit_jcc_placeholder(jb, 0x85)                // jne .skip
+    jb_u8(jb, 0xC6); jb_u8(jb, 0x41); jb_u8(jb, 0x09); jb_u8(jb, 0x02) // mov byte [rcx + 9], GC_GRAY (2)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x95); jb_u32(jb, 184) // mov rdx, [r13 + 184] (vm.gc_gray)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0x51); jb_u8(jb, 0x30) // mov [rcx + 48], rdx  (tbl.gray_next)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0x8D); jb_u32(jb, 184) // mov [r13 + 184], rcx (vm.gc_gray = tbl)
+    jb_patch_rel32(jb, j_skip1, jb.len)
+    jb_patch_rel32(jb, j_skip2, jb.len)
+end
+
 function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     local epi_sent: u32 = p.code_len
     local da: i32 = (((instr >> 8) & 0xFF) * 16) as i32
@@ -915,7 +929,9 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_u8(jb, 0x48); jb_u8(jb, 0x39); jb_u8(jb, 0x70); jb_u8(jb, 0x08) // cmp [rax + 8], rsi
     emit_guard_deopt(jb, 0x74, pc, epi_sent)
     // If dword [rax + 16] == 0 -> check tbl.metatable == 0, then inc dword [rcx + 44]
-    jb_u8(jb, 0x83); jb_u8(jb, 0x78); jb_u8(jb, 0x10); jb_u8(jb, 0x00)
+    // Keep old ent.val.tag in edx so barrier fires unconditionally on soft-deleted slot revival.
+    jb_u8(jb, 0x8B); jb_u8(jb, 0x50); jb_u8(jb, 0x10)               // mov edx, [rax + 16]
+    jb_u8(jb, 0x85); jb_u8(jb, 0xD2)                                // test edx, edx
     local j_live_ok: u32 = emit_jcc_placeholder(jb, 0x85)           // jne .live_ok
     jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 0x38); jb_u8(jb, 0x00) // cmp qword [rcx + 56], 0
     emit_guard_deopt(jb, 0x74, pc, epi_sent)
@@ -926,6 +942,14 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0xBB); jb_i32(jb, dc + 8)
     jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0x70); jb_u8(jb, 0x10)
     jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0x78); jb_u8(jb, 0x18)
+    // Skip barrier only if old tag (edx) != 0 AND new val.tag (esi) < KVAL_STR (4)
+    jb_u8(jb, 0x85); jb_u8(jb, 0xD2)                                // test edx, edx
+    local j_bar_rev: u32 = emit_jcc_placeholder(jb, 0x84)           // je .do_bar
+    jb_u8(jb, 0x83); jb_u8(jb, 0xFE); jb_u8(jb, KVAL_STR as u8)     // cmp esi, 4
+    local j_skip_bar: u32 = emit_jcc_placeholder(jb, 0x82)          // jb .done_existing
+    jb_patch_rel32(jb, j_bar_rev, jb.len)
+    emit_gc_barrier_tbl_rcx(jb)
+    jb_patch_rel32(jb, j_skip_bar, jb.len)
     local j_done: u32 = emit_jmp_placeholder(jb)
 
     // .check_nil:
@@ -952,6 +976,7 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0x78); jb_u8(jb, 0x18)
     jb_u8(jb, 0xFF); jb_u8(jb, 0x41); jb_u8(jb, 0x28)               // inc dword [rcx + 40]
     jb_u8(jb, 0xFF); jb_u8(jb, 0x41); jb_u8(jb, 0x2C)               // inc dword [rcx + 44]
+    emit_gc_barrier_tbl_rcx(jb)
 
     jb_patch_rel32(jb, j_done, jb.len)
 end
@@ -1481,6 +1506,12 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x93); jb_i32(&jb, dc + 8) // mov rdx, [rbx+dc+8]
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x08)          // mov [rax], rcx
                 jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x50); jb_u8(&jb, 8) // mov [rax+8], rdx
+                // Incremental GC backward barrier if stored val.tag (ecx) >= KVAL_STR (4)
+                jb_u8(&jb, 0x83); jb_u8(&jb, 0xF9); jb_u8(&jb, KVAL_STR as u8) // cmp ecx, 4
+                local j_st_skip: u32 = emit_jcc_placeholder(&jb, 0x82)         // jb .skip
+                emit_ld_rcx_rbx(&jb, da + 8)                                   // reload tbl into rcx
+                emit_gc_barrier_tbl_rcx(&jb)
+                jb_patch_rel32(&jb, j_st_skip, jb.len)
                 known_int = set_known_int(known_int, b)
             elseif op == OP_GET_FIELD then
                 jit_emit_get_field(&jb, p, instr, pc)

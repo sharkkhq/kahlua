@@ -951,6 +951,23 @@ function jit_emit_get_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     emit_str_x(jb, 10, 20, da + 8)
 end
 
+// Inline incremental GC backward write barrier for KTable in x_tbl (clobbers x14, x15; x19 = vm).
+function emit_gc_barrier_tbl_a64(jb: *JitBuf, x_tbl: u32)
+    jb_u32(jb, 0x39400000 | (9 << 10) | (x_tbl << 5) | 14)   // ldrb w14, [x_tbl, #9]
+    emit_cmp_w_imm(jb, 14, 3)                                // cmp w14, #GC_BLACK (3)
+    local j_skip1: u32 = emit_bcond_placeholder(jb, CC_NE)
+    jb_u32(jb, 0x39400000 | (204 << 10) | (19 << 5) | 14)    // ldrb w14, [x19, #204] (vm.gc_phase)
+    emit_cmp_w_imm(jb, 14, 1)                                // cmp w14, #GC_PROPAGATE (1)
+    local j_skip2: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_movz_x(jb, 14, 2, 0)                                // mov w14, #GC_GRAY (2)
+    jb_u32(jb, 0x39000000 | (9 << 10) | (x_tbl << 5) | 14)   // strb w14, [x_tbl, #9]
+    emit_ldr_x(jb, 15, 19, 184)                              // ldr x15, [x19, #184] (vm.gc_gray)
+    emit_str_x(jb, 15, x_tbl, 48)                            // str x15, [x_tbl, #48] (tbl.gray_next)
+    emit_str_x(jb, x_tbl, 19, 184)                           // str x_tbl, [x19, #184] (vm.gc_gray = tbl)
+    jb_patch_b19(jb, j_skip1, jb.len)
+    jb_patch_b19(jb, j_skip2, jb.len)
+end
+
 function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     local epi_sent: u32 = p.code_len
     local da: u32 = ((instr >> 8) & 0xFF) * 16
@@ -986,8 +1003,9 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     emit_cmp_x_rr(jb, 14, 13)
     emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
     // If ent.val.tag == 0 -> check tbl.metatable == 0, then tbl.hash_live += 1
-    emit_ldr_w(jb, 13, 11, 16)
-    local j_live_ok: u32 = emit_cbnz_placeholder(jb, false, 13)
+    // Keep old ent.val.tag in w12 for soft-deleted revival barrier check.
+    emit_ldr_w(jb, 12, 11, 16)
+    local j_live_ok: u32 = emit_cbnz_placeholder(jb, false, 12)
     emit_ldr_x(jb, 14, 9, 56)
     emit_guard_cbz_ok(jb, true, 14, pc, epi_sent)
     emit_ldr_w(jb, 14, 9, 44)
@@ -999,6 +1017,13 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     emit_ldr_x(jb, 14, 20, dc + 8)
     emit_str_x(jb, 13, 11, 16)
     emit_str_x(jb, 14, 11, 24)
+    // Skip barrier only if old tag (w12) != 0 AND new val.tag (w13) < KVAL_STR (4)
+    local j_bar_rev: u32 = emit_cbz_placeholder(jb, false, 12)
+    emit_cmp_w_imm(jb, 13, KVAL_STR)
+    local j_skip_bar: u32 = emit_bcond_placeholder(jb, CC_LO)
+    jb_patch_b19(jb, j_bar_rev, jb.len)
+    emit_gc_barrier_tbl_a64(jb, 9)
+    jb_patch_b19(jb, j_skip_bar, jb.len)
     local j_done: u32 = emit_b_placeholder(jb)
 
     // .check_nil:
@@ -1029,6 +1054,7 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     emit_ldr_w(jb, 14, 9, 44)
     jb_u32(jb, 0x11000400 | (14 << 5) | 14)
     emit_str_w(jb, 14, 9, 44)
+    emit_gc_barrier_tbl_a64(jb, 9)
 
     jb_patch_b26(jb, j_done, jb.len)
 end
@@ -1619,6 +1645,12 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_ldr_x(&jb, 10, 20, dc + 8)
                 emit_str_x(&jb, 9, 11, 0)
                 emit_str_x(&jb, 10, 11, 8)
+                // Incremental GC backward barrier if stored val.tag (w9) >= KVAL_STR (4)
+                emit_cmp_w_imm(&jb, 9, KVAL_STR)
+                local j_st_skip: u32 = emit_bcond_placeholder(&jb, CC_LO)
+                emit_ldr_x(&jb, 10, 20, da + 8) // reload tbl into x10
+                emit_gc_barrier_tbl_a64(&jb, 10)
+                jb_patch_b19(&jb, j_st_skip, jb.len)
                 known_int = set_known_int(known_int, b)
             elseif op == OP_GET_FIELD then
                 jit_emit_get_field(&jb, p, instr, pc)

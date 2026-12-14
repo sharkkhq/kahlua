@@ -80,6 +80,13 @@ contract run_test_14
     stack_net 0
 end
 
+contract run_test_15
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -1518,6 +1525,177 @@ run_test_14:
         ret
     end
 
+// Test 15: Issue #22 — Budget-paced tri-color incremental GC (kahlua_gc_step) in tight 128 KiB heap
+align 16
+run_test_15:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_tick @ abi.s1, s_cycles @ abi.s2, s_steps @ abi.s3, s_maxw @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ok = 1
+            s_cycles = 0
+            s_steps = 0
+            s_maxw = 0
+
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            // Setup live graph + suspended coroutine
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_15_setup
+                movi @a2, tc_15_setup_e - tc_15_setup
+                movi @a3, 400000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // First verify explicit multi-step incremental cycle with small budget = 12
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_gc_collect
+                s_steps = 0
+                while s_steps <u 2000 do
+                    addr @a0, test_vm
+                    a1 = 12
+                    invoke kahlua.kahlua_gc_step
+                    s_steps += 1
+                    if r0:32 ~= 0 then
+                        break
+                    end
+                end
+                if s_steps <u 3 then
+                    s_ok = 0
+                end
+                if s_steps >=u 2000 then
+                    s_ok = 0
+                end
+            end
+
+            // Interleave 80 real-time ticks (table mutation + coro yield/resume + churn) with kahlua_gc_step(24)
+            s_tick = 1
+            while s_tick <=u 80 do
+                if s_ok == 0 then
+                    break
+                end
+                addr @a0, t12_args
+                a1 := s_tick
+                invoke kahlua.kahlua_val_set_int
+
+                addr @a0, test_vm
+                addr @a1, t15_fn_tick
+                a2 = 4
+                addr @a3, t12_args
+                a4 = 1
+                movi @a5, 200000
+                invoke kahlua.kahlua_call_global
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                    break
+                end
+
+                addr @a0, test_vm
+                a1 = 24
+                invoke kahlua.kahlua_gc_step
+                if r0:32 ~= 0 then
+                    s_cycles += 1
+                end
+                addr @a0, test_vm
+                invoke kahlua.kahlua_gc_last_work
+                if r0 >u s_maxw then
+                    s_maxw := r0
+                end
+                // Pause bound: every step must do bounded work (never unbounded)
+                if r0 == 0 then
+                    s_ok = 0
+                    break
+                end
+                if r0 >u 1024 then
+                    s_ok = 0
+                    break
+                end
+                s_tick += 1
+            end
+
+            // Confirm at least 1 incremental cycle completed across the 80 ticks
+            if s_ok ~= 0 then
+                if s_cycles == 0 then
+                    // Drive remaining steps to complete cycle
+                    s_steps = 0
+                    while s_steps <u 2000 do
+                        addr @a0, test_vm
+                        a1 = 24
+                        invoke kahlua.kahlua_gc_step
+                        s_steps += 1
+                        if r0:32 ~= 0 then
+                            s_cycles += 1
+                            break
+                        end
+                    end
+                    if s_cycles == 0 then
+                        s_ok = 0
+                    end
+                end
+            end
+
+            // Verify zero dangling references across all surviving objects
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_15_verify
+                movi @a2, tc_15_verify_e - tc_15_verify
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_15
+                movi @a1, tn_15_e - tn_15
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_15
+                movi @a1, tn_15_e - tn_15
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -1866,6 +2044,9 @@ host_main:
             // 14. Issue #21: per-VM seeded SipHash-1-3 string/table hashing
             invoke run_test_14
 
+            // 15. Issue #22: budget-paced tri-color incremental GC (kahlua_gc_step) in 128 KiB heap
+            invoke run_test_15
+
             // Summary & return exit code
             addr @t0, n_fail
             t1 = mem64[t0]
@@ -2097,6 +2278,15 @@ tc_14a: byte "t14 = { alpha = 111, beta = 222, gamma = 333, [42] = 'numkey', [3.
 tc_14a_e:
 tc_14b: byte "assert(t14.alpha == 111 and t14.beta == 222 and t14.gamma == 333)\nassert(t14[42] == 'numkey' and t14[3.5] == 'fltkey')\nfor i = 1, 40 do assert(t14['k_' .. i] == i * 7) end"
 tc_14b_e:
+
+// Test 15: Issue #22 (Budget-paced tri-color incremental GC in tight 128 KiB heap)
+tn_15: byte "15. Incremental tri-color GC (kahlua_gc_step pause-bound & 128 KiB stress)"
+tn_15_e:
+tc_15_setup: byte "live = {}\nfor i = 1, 60 do live[i] = { k = 'item_' .. i, v = i * 5 } end\nco = coroutine.create(function() local acc = 0 for i = 1, 200 do local s = coroutine.yield(acc) acc = acc + #s end return acc end)\nlocal ok, v = coroutine.resume(co)\nassert(ok and v == 0)\nfunction tick(n)\n  local idx = (n % 60) + 1\n  live[idx].k = 'mut_' .. n\n  live[idx].v = n\n  for j = 1, 8 do local junk = { 'g_' .. n .. '_' .. j, j } end\n  local ok2, v2 = coroutine.resume(co, 'tick_' .. n)\n  assert(ok2 and type(v2) == 'number')\n  return live[idx].v\nend"
+tc_15_setup_e:
+tc_15_verify: byte "for i = 1, 60 do assert(type(live[i].k) == 'string' and type(live[i].v) == 'number') end\nassert(live[(80 % 60) + 1].k == 'mut_80' and live[(80 % 60) + 1].v == 80)"
+tc_15_verify_e:
+t15_fn_tick: byte "tick"
 
 text_end:
 if_abi darwin_a64

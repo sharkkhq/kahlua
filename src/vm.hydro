@@ -278,6 +278,7 @@ function vm_close_upvals(vm: *core.VmState, level_idx: u32)
             cur.closed.aux = src.aux
             cur.closed.data = src.data
             cur.v = &cur.closed
+            core.gc_barrier_val(vm, cur as *core.GCHdr, &cur.closed)
             cur.next_open = nil
             if (prev as u64) == 0 then
                 vm.open_upvals = nxt
@@ -455,6 +456,22 @@ function vm_ensure_main_coro(vm: *core.VmState): *core.KCoro
     return vm.running_coro
 end
 
+function vm_detach_running_coro(vm: *core.VmState)
+    local rc: *core.KCoro = vm.running_coro
+    if (rc as u64) ~= 0 then
+        rc.stack = nil
+        rc.stack_cap = 0
+        rc.stack_top = 0
+        rc.frames = nil
+        rc.frame_cap = 0
+        rc.frame_count = 0
+        rc.open_upvals = nil
+        rc.caller = nil
+        rc.status = CORO_DEAD
+        vm.running_coro = nil
+    end
+end
+
 function vm_swap_coro(vm: *core.VmState, save_co: *core.KCoro, load_co: *core.KCoro)
     save_co.stack       = vm.stack
     save_co.stack_cap   = vm.stack_cap
@@ -475,6 +492,18 @@ function vm_swap_coro(vm: *core.VmState, save_co: *core.KCoro, load_co: *core.KC
     vm.open_upvals = load_co.open_upvals
     vm.last_nret   = load_co.last_nret
     vm.c_nny       = load_co.c_nny as u16
+
+    // Clear moved pointers on load_co so if detached later it never holds stale stack/frames
+    load_co.stack       = nil
+    load_co.stack_cap   = 0
+    load_co.stack_top   = 0
+    load_co.frames      = nil
+    load_co.frame_cap   = 0
+    load_co.frame_count = 0
+    load_co.open_upvals = nil
+
+    core.gc_barrier_back(vm, save_co as *core.GCHdr)
+    core.gc_barrier_back(vm, load_co as *core.GCHdr)
 end
 
 function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32, is_pcall: u32, pcall_slot: u32): bool
@@ -560,6 +589,12 @@ function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u
     end
 
     local proto: *core.KProto = comp.kahlua_compile_named(vm, src_s.ptr, src_s.len as u64, cname_ptr, cname_len)
+    if (proto as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+        vm.err_kind = ERR_OK
+        core.kval_set_nil(&vm.err_val)
+        core.gc_collect(vm)
+        proto = comp.kahlua_compile_named(vm, src_s.ptr, src_s.len as u64, cname_ptr, cname_len)
+    end
     if (proto as u64) == 0 then
         core.gc_pop_roots(vm, nr)
         if vm.err_kind == ERR_OOM then
@@ -593,6 +628,7 @@ function vm_exec_load(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u
     end
     if (custom_env as u64) ~= 0 then
         cl.env = custom_env
+        core.gc_barrier_back(vm, cl as *core.GCHdr)
     end
 
     if is_pcall ~= 0 then
@@ -667,6 +703,7 @@ function vm_exec_coro_create(vm: *core.VmState, call_slot: u32, nargs: u32, ret_
     co.started = 0
     co.is_main = 0
     co.c_nny = 0
+    core.gc_barrier_back(vm, co as *core.GCHdr)
     core.gc_pop_roots(vm, nr)
 
     if is_pcall ~= 0 then
@@ -1448,6 +1485,7 @@ export function vm_exec_closure(vm: *core.VmState, fr: *core.CallFrame, bx: u32,
             ncl.upvals[i] = cl.upvals[uidx as u64]
         end
     end
+    core.gc_barrier_back(vm, ncl as *core.GCHdr)
     core.gc_pop_roots(vm, 1)
     core.kval_set_closure(slot(vm, base + a), ncl)
     return 0
@@ -2314,7 +2352,10 @@ function vm_gsub_table_get(vm: *core.VmState, repl_slot: u32, key_v: *core.KVal,
         tm_slot = repl_slot + 2
     end
 
-    if not vm_ensure_stack(vm, tm_slot + 10) then
+    local knr: u32 = core.gc_push_val_root(vm, key_v)
+    local ok_es: bool = vm_ensure_stack(vm, tm_slot + 10)
+    if knr > 0 then core.gc_pop_roots(vm, knr) end
+    if not ok_es then
         if vm.err_kind == ERR_OOM then return -1 end
         if is_pcall ~= 0 then return -2 end
         if not vm_handle_error(vm) then return -1 end
@@ -3385,6 +3426,7 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         local src: *core.KVal = (rbase + ((a as u64) << 4)) as *core.KVal
         local dst: *core.KVal = upval_ptr(vm, uv)
         dst.tag = src.tag; dst.aux = src.aux; dst.data = src.data
+        core.gc_barrier_val(vm, uv as *core.GCHdr, src)
     when OP_CLOSE then
         if (vm.open_upvals as u64) ~= 0 then
             vm_close_upvals(vm, base + bx)
@@ -3561,6 +3603,7 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
                 ncl.upvals[i] = cl.upvals[uidx as u64]
             end
         end
+        core.gc_barrier_back(vm, ncl as *core.GCHdr)
         core.gc_pop_roots(vm, 1)
         core.kval_set_closure(slot(vm, base + a), ncl)
     when OP_CALL then
@@ -4018,9 +4061,15 @@ export function vm_eval_setup(vm: *core.VmState, src_ptr: *const u8, src_len: u6
     vm.msgh_depth = 0
     vm.c_nny = 0
     vm.coro_depth = 0
-    vm.running_coro = nil
+    vm_detach_running_coro(vm)
 
     local p: *core.KProto = comp.kahlua_compile(vm, src_ptr, src_len)
+    if (p as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+        vm.err_kind = ERR_OK
+        core.kval_set_nil(&vm.err_val)
+        core.gc_collect(vm)
+        p = comp.kahlua_compile(vm, src_ptr, src_len)
+    end
     if (p as u64) == 0 then
         if vm.err_kind == ERR_OK then vm.err_kind = ERR_COMPILE end
         local es: *core.KStr = core.kval_tostring(vm, &vm.err_val)
@@ -4071,7 +4120,7 @@ export function vm_call_global_setup(vm: *core.VmState, name_ptr: *const u8, nam
         vm.msgh_depth = 0
         vm.c_nny = 0
         vm.coro_depth = 0
-        vm.running_coro = nil
+        vm_detach_running_coro(vm)
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CALL)
         return ERR_RUNTIME as i32
     end
@@ -4100,7 +4149,7 @@ export function vm_call_val_setup(vm: *core.VmState, fn_val: *const core.KVal, a
     vm.msgh_depth = 0
     vm.c_nny = 0
     vm.coro_depth = 0
-    vm.running_coro = nil
+    vm_detach_running_coro(vm)
 
     if (fn_val as u64) == 0 or lfn.tag == KVAL_NIL then
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CALL)
@@ -4205,7 +4254,7 @@ export function vm_call_ref_setup(vm: *core.VmState, ref_id: i64, args: *const c
         vm.msgh_depth = 0
         vm.c_nny = 0
         vm.coro_depth = 0
-        vm.running_coro = nil
+        vm_detach_running_coro(vm)
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CALL)
         return ERR_RUNTIME as i32
     end
@@ -4216,6 +4265,12 @@ export function kahlua_vm_load_buffer(vm: *core.VmState, src_ptr: *const u8, src
     vm.err_kind = ERR_OK
     core.kval_set_nil(&vm.err_val)
     local proto: *core.KProto = comp.kahlua_compile_named(vm, src_ptr, src_len, name_ptr, name_len)
+    if (proto as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+        vm.err_kind = ERR_OK
+        core.kval_set_nil(&vm.err_val)
+        core.gc_collect(vm)
+        proto = comp.kahlua_compile_named(vm, src_ptr, src_len, name_ptr, name_len)
+    end
     if (proto as u64) == 0 then
         local ek: i32 = vm.err_kind as i32
         if ek == ERR_OK as i32 then
@@ -4283,9 +4338,15 @@ export function kahlua_vm_eval(vm: *core.VmState, src_ptr: *const u8, src_len: u
     vm.msgh_depth = 0
     vm.c_nny = 0
     vm.coro_depth = 0
-    vm.running_coro = nil
+    vm_detach_running_coro(vm)
 
     local p: *core.KProto = comp.kahlua_compile(vm, src_ptr, src_len)
+    if (p as u64) == 0 and vm.err_kind == ERR_OOM and vm.gc_paused == 0 then
+        vm.err_kind = ERR_OK
+        core.kval_set_nil(&vm.err_val)
+        core.gc_collect(vm)
+        p = comp.kahlua_compile(vm, src_ptr, src_len)
+    end
     if (p as u64) == 0 then
         if vm.err_kind == ERR_OK then
             vm.err_kind = ERR_COMPILE
