@@ -12,6 +12,9 @@ end
 import "std/os/io.asm" as osio
 import "std/os/vm.asm" as osvm
 import "kahlua/lib.asm" as kahlua
+if_abi sysv_x64
+    import "kahlua/jit_x64.asm" as jit_x64_mod
+end
 
 HEAP_BYTES = 131072   // Exact 128 KiB heap (proves GC stress test inside 128 KiB!)
 OUT_CAP    = 1024
@@ -102,6 +105,58 @@ contract run_test_17
     stack_net 0
 end
 
+contract t18_jit_write_begin
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract t18_jit_seal
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+if_abi sysv_x64
+    contract t18_win64_jit_cb
+        callback
+        inputs    rcx, rdx, r8, r9
+        outputs   rax, rdx
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, flags
+        stack_net 0
+    end
+
+    contract t18_win64_trampoline
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.volatile_gp, flags
+        stack_net 0
+    end
+
+    contract run_test_18_win64
+        inputs    none
+        outputs   abi.ret0
+        clobbers  abi.volatile, flags
+        stack_net 0
+    end
+else
+    contract run_test_18_win64
+        inputs    none
+        outputs   abi.ret0
+        clobbers  abi.volatile, flags
+        stack_net 0
+    end
+end
+
+contract run_test_18
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -112,7 +167,7 @@ end
 contract host_main
     inputs    none
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
@@ -2474,6 +2529,564 @@ run_test_17:
         ret
     end
 
+// Test 18: Issue #18 — Bounded LRU W^X Code-Cache Slab (4 KiB), True LRU vs FIFO,
+// GC Sweep Unlink, W^X Co-Tenancy Seal-Failure Flush & Live Win64 x64 JIT Execution!
+align 16
+t18_jit_write_begin:
+    do
+        let a2 @ abi.arg2
+        frame save abi.lr, align 16
+            a2 = 0
+            invoke osvm.jit_write_begin
+        end
+        ret
+    end
+
+align 16
+t18_jit_seal:
+    do
+        let a0 @ abi.arg0, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, s_ptr @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ptr := a0
+            addr @t0, t18_fail_seal
+            t0 = mem64[t0]
+            if t0 ~= 0 then
+                r0 = 0
+            else
+                a2 = 0
+                invoke osvm.jit_seal
+                if r0 == 0 then
+                    r0 := s_ptr
+                else
+                    r0 = 0
+                end
+            end
+        end
+        ret
+    end
+
+if_abi sysv_x64
+    align 16
+    t18_win64_trampoline:
+        // Incoming SysV: rdi=fn_ptr, rsi=vm, rdx=base_ptr, rcx=fuel, r8=fr, r9d=entry_pc
+        // Calls Win64 x64 JIT with (rcx=vm, rdx=base_ptr, r8=fuel, r9=fr, [rsp+32]=entry_pc)
+        // and verifies Win64 callee-saved rdi & rsi sentinels survive bit-for-bit!
+        sub rsp, 40
+        mov r10, rdi
+        mov eax, r9d
+        mov [rsp + 32], rax
+        mov r9, r8
+        mov r8, rcx
+        mov rcx, rsi
+        mov rdi, 0xCAFEBABE11223344
+        mov rsi, 0xDEADBEEF55667788
+        call r10 // advise:contract t18_win64_jit_cb
+        mov r10, 0xCAFEBABE11223344
+        cmp rdi, r10
+        jne .t18_w64_bad
+        mov r10, 0xDEADBEEF55667788
+        cmp rsi, r10
+        jne .t18_w64_bad
+        mov edx, 1
+        add rsp, 40
+        ret
+    .t18_w64_bad:
+        xor edx, edx
+        add rsp, 40
+        ret
+
+    align 16
+    run_test_18_win64:
+        do
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+            let r0 @ abi.ret0, r1 @ abi.ret1
+            let t0 @ abi.t0, t1 @ abi.t1
+            let s_ok @ abi.s0, s_p1 @ abi.s1, s_p2 @ abi.s2, s_tmp @ abi.s3
+            frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+                s_ok = 1
+                addr @a0, test_vm
+                addr @a1, tc_18_win64_setup
+                movi @a2, tc_18_win64_setup_e - tc_18_win64_setup
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                // Compile wh and wm with is_win64 = 1
+                if s_ok ~= 0 then
+                    addr @a0, test_vm
+                    addr @a1, t18_k_wh
+                    a2 = 2
+                    addr @a3, t12_val0
+                    invoke kahlua.kahlua_get_global
+                    addr @t0, t12_val0
+                    t0 = mem64[t0 + 8]
+                    s_p1 = mem64[t0 + 16]
+                    addr @a0, test_vm
+                    a1 := s_p1
+                    a2 = 1
+                    invoke jit_x64_mod.jit_compile_proto_abi
+                    if r0 == 0 then
+                        s_ok = 0
+                    end
+                end
+                if s_ok ~= 0 then
+                    addr @a0, test_vm
+                    addr @a1, t18_k_wm
+                    a2 = 2
+                    addr @a3, t12_val1
+                    invoke kahlua.kahlua_get_global
+                    addr @t0, t12_val1
+                    s_tmp = mem64[t0 + 8]
+                    s_p2 = mem64[s_tmp + 16]
+                    addr @a0, test_vm
+                    a1 := s_p2
+                    a2 = 1
+                    invoke jit_x64_mod.jit_compile_proto_abi
+                    if r0 == 0 then
+                        s_ok = 0
+                    end
+                end
+                // Invoke wm(5) via Win64 x64 trampoline (cross-proto Win64 JIT call -> 50, rdi/rsi preserved!)
+                if s_ok ~= 0 then
+                    addr @t0, test_vm
+                    t1 = mem64[t0 + 56]
+                    a0 = 6
+                    mem32[t1 + 0] = a0:32
+                    mem64[t1 + 8] = s_tmp
+                    a0 = 2
+                    mem32[t1 + 16] = a0:32
+                    a0 = 5
+                    mem64[t1 + 24] = a0
+                    a0 = 0
+                    mem64[t1 + 32] = a0
+                    mem64[t1 + 48] = a0
+                    mem64[t1 + 64] = a0
+                    mem64[t1 + 80] = a0
+                    mem64[t1 + 96] = a0
+                    mem64[t1 + 112] = a0
+                    a4 = mem64[t0 + 64]
+                    mem64[a4 + 0] = s_tmp
+                    mem64[a4 + 8] = a0
+                    mem32[a4 + 16] = a0:32
+                    a1 = 1
+                    mem32[a4 + 20] = a1:32
+                    mem32[a4 + 24] = a0:32
+                    mem32[a4 + 28] = a1:32
+                    mem32[a4 + 32] = a0:32
+                    a2 = 12
+                    mem32[a4 + 36] = a2:32
+                    mem32[t0 + 140] = a1:32
+                    a2 = 13
+                    mem32[t0 + 136] = a2:32
+
+                    a0 = mem64[s_p2 + 64]
+                    a1 := t0
+                    a2 := t1
+                    a2 += 16
+                    movi @a3, 100000
+                    a5 = 0
+                    invoke t18_win64_trampoline
+                    if r0 ~= 0 then
+                        s_ok = 0
+                    end
+                    if r1 ~= 1 then
+                        s_ok = 0
+                    end
+                    addr @t0, test_vm
+                    t1 = mem64[t0 + 56]
+                    a0 = mem32[t1 + 0]
+                    if a0 ~= 2 then
+                        s_ok = 0
+                    end
+                    a0 = mem64[t1 + 8]
+                    if a0 ~= 50 then
+                        s_ok = 0
+                    end
+                end
+                // Compile wr with is_win64 = 1
+                if s_ok ~= 0 then
+                    addr @a0, test_vm
+                    addr @a1, t18_k_wr
+                    a2 = 2
+                    addr @a3, t12_val1
+                    invoke kahlua.kahlua_get_global
+                    addr @t0, t12_val1
+                    s_tmp = mem64[t0 + 8]
+                    s_p2 = mem64[s_tmp + 16]
+                    addr @a0, test_vm
+                    a1 := s_p2
+                    a2 = 1
+                    invoke jit_x64_mod.jit_compile_proto_abi
+                    if r0 == 0 then
+                        s_ok = 0
+                    end
+                end
+                // Invoke wr(4) cleanly (self-recursion depth 4 -> 10, rdi/rsi preserved!)
+                if s_ok ~= 0 then
+                    addr @t0, test_vm
+                    t1 = mem64[t0 + 56]
+                    a0 = 6
+                    mem32[t1 + 0] = a0:32
+                    mem64[t1 + 8] = s_tmp
+                    a0 = 2
+                    mem32[t1 + 16] = a0:32
+                    a0 = 4
+                    mem64[t1 + 24] = a0
+                    a0 = 0
+                    mem64[t1 + 32] = a0
+                    mem64[t1 + 48] = a0
+                    mem64[t1 + 64] = a0
+                    a4 = mem64[t0 + 64]
+                    mem64[a4 + 0] = s_tmp
+                    mem64[a4 + 8] = a0
+                    mem32[a4 + 16] = a0:32
+                    a1 = 1
+                    mem32[a4 + 20] = a1:32
+                    mem32[a4 + 24] = a0:32
+                    mem32[a4 + 28] = a1:32
+                    mem32[a4 + 32] = a0:32
+                    a2 = 8
+                    mem32[a4 + 36] = a2:32
+                    mem32[t0 + 140] = a1:32
+                    a2 = 9
+                    mem32[t0 + 136] = a2:32
+
+                    a0 = mem64[s_p2 + 64]
+                    a1 := t0
+                    a2 := t1
+                    a2 += 16
+                    movi @a3, 100000
+                    a5 = 0
+                    invoke t18_win64_trampoline
+                    if r0 ~= 0 then
+                        s_ok = 0
+                    end
+                    if r1 ~= 1 then
+                        s_ok = 0
+                    end
+                    addr @t0, test_vm
+                    t1 = mem64[t0 + 56]
+                    a0 = mem64[t1 + 8]
+                    if a0 ~= 10 then
+                        s_ok = 0
+                    end
+                end
+                // Invoke wr(-3) -> 3 non-tail recursive calls + tostring() -> nested mat_loop deopt!
+                // Must return status == -2, rdx == 1 (rdi/rsi preserved AFTER mat_loop!), vm.frame_count == 4!
+                if s_ok ~= 0 then
+                    addr @t0, test_vm
+                    t1 = mem64[t0 + 56]
+                    a0 = 6
+                    mem32[t1 + 0] = a0:32
+                    mem64[t1 + 8] = s_tmp
+                    a0 = 2
+                    mem32[t1 + 16] = a0:32
+                    a0 = 100
+                    mem64[t1 + 24] = a0
+                    a0 = 0
+                    mem64[t1 + 32] = a0
+                    mem64[t1 + 48] = a0
+                    mem64[t1 + 64] = a0
+                    a4 = mem64[t0 + 64]
+                    mem64[a4 + 0] = s_tmp
+                    mem64[a4 + 8] = a0
+                    mem32[a4 + 16] = a0:32
+                    a1 = 1
+                    mem32[a4 + 20] = a1:32
+                    mem32[a4 + 24] = a0:32
+                    mem32[a4 + 28] = a1:32
+                    mem32[a4 + 32] = a0:32
+                    a2 = 8
+                    mem32[a4 + 36] = a2:32
+                    mem32[t0 + 140] = a1:32
+                    a2 = 9
+                    mem32[t0 + 136] = a2:32
+
+                    a0 = mem64[s_p2 + 64]
+                    a1 := t0
+                    a2 := t1
+                    a2 += 16
+                    movi @a3, 100000
+                    a5 = 0
+                    invoke t18_win64_trampoline
+                    t0 = -2
+                    if r0 ~= t0 then
+                        s_ok = 0
+                    end
+                    if r1 ~= 1 then
+                        s_ok = 0
+                    end
+                    addr @t0, test_vm
+                    a0 = mem32[t0 + 140]
+                    if a0 ~= 4 then
+                        s_ok = 0
+                    end
+                end
+                r0 := s_ok
+            end
+            ret
+        end
+else
+    align 16
+    run_test_18_win64:
+        do
+            let r0 @ abi.ret0
+            r0 = 1
+            ret
+        end
+end
+
+align 16
+run_test_18:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_slab @ abi.s1, s_p1 @ abi.s2, s_p2 @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_used: u64, st_cap: u64, st_ev: u64), align 16
+            s_ok = 1
+            s_slab = 0
+            addr @t0, t18_fail_seal
+            t1 = 0
+            mem64[t0] = t1
+
+            // 1. Allocate tiny 4 KiB W^X code-cache slab (forces deterministic LRU evictions!)
+            movi @a0, 4096
+            invoke osvm.jit_alloc
+            s_slab := r0
+            if s_slab == 0 then
+                s_ok = 0
+            end
+
+            // Initialize VM and configure caller-owned 4 KiB bounded LRU slab
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, test_heap
+                movi @a2, HEAP_BYTES
+                invoke kahlua.kahlua_init
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_slab
+                movi @a2, 4096
+                addr @a3, t18_jit_write_begin
+                addr @a4, t18_jit_seal
+                invoke kahlua.kahlua_set_jit_slab
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 2. Define 6 hot functions (each ~600-900B native code > 4096B total!),
+            //    keep touching f1 while f2..f6 compile -> f1 MUST stay resident (true LRU, NOT FIFO!)
+            //    and cold f2 MUST be evicted!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_18_lru
+                movi @a2, tc_18_lru_e - tc_18_lru
+                movi @a3, 500000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Check stats: cap == 4096, 0 < used <= 4096, evictions > 0
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr_stack @a1, frame.st_used
+                addr_stack @a2, frame.st_cap
+                addr_stack @a3, frame.st_ev
+                invoke kahlua.kahlua_jit_cache_stats
+                t0 = mem64[stack + frame.st_cap]
+                movi @t1, 4096
+                if t0 ~= t1 then
+                    s_ok = 0
+                end
+                t0 = mem64[stack + frame.st_used]
+                if t0 == 0 then
+                    s_ok = 0
+                end
+                if t0 >u t1 then
+                    s_ok = 0
+                end
+                t0 = mem64[stack + frame.st_ev]
+                if t0 == 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Verify TRUE LRU: f1.proto.jit_code != 0 (touched!) AND f2.proto.jit_code == 0 (evicted!)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t18_k_f1
+                a2 = 2
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    addr @t0, t12_val0
+                    t0 = mem64[t0 + 8]     // KClosure*
+                    t0 = mem64[t0 + 16]    // KProto*
+                    t1 = mem64[t0 + 64]    // jit_code
+                    if t1 == 0 then
+                        s_ok = 0
+                    end
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t18_k_f2
+                a2 = 2
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    addr @t0, t12_val0
+                    t0 = mem64[t0 + 8]     // KClosure*
+                    t0 = mem64[t0 + 16]    // KProto*
+                    t1 = mem64[t0 + 64]    // jit_code (must be 0 = evicted!)
+                    if t1 ~= 0 then
+                        s_ok = 0
+                    end
+                end
+            end
+
+            // 3. Re-heat & re-execute evicted f2 (proves recompile + icache invalidation on reused bytes!)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_18_reheat
+                movi @a2, tc_18_reheat_e - tc_18_reheat
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 4. W^X Co-Tenancy Safety: simulate seal() failure -> ALL live protos flushed (used == 0),
+            //    and calling f1(5) afterwards still succeeds safely via interpreter!
+            if s_ok ~= 0 then
+                addr @t0, t18_fail_seal
+                t1 = 1
+                mem64[t0] = t1
+                addr @a0, test_vm
+                addr @a1, tc_18_seal_fail
+                movi @a2, tc_18_seal_fail_e - tc_18_seal_fail
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                addr @t0, t18_fail_seal
+                t1 = 0
+                mem64[t0] = t1
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr_stack @a1, frame.st_used
+                addr_stack @a2, frame.st_cap
+                addr_stack @a3, frame.st_ev
+                invoke kahlua.kahlua_jit_cache_stats
+                t0 = mem64[stack + frame.st_used]
+                if t0 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 5. GC Sweep Unlink: compile dynamic load() closure into slab, drop reference, GC -> used == 0!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_18_gc_unlink
+                movi @a2, tc_18_gc_unlink_e - tc_18_gc_unlink
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_gc_collect
+                addr @a0, test_vm
+                addr_stack @a1, frame.st_used
+                addr_stack @a2, frame.st_cap
+                addr_stack @a3, frame.st_ev
+                invoke kahlua.kahlua_jit_cache_stats
+                t0 = mem64[stack + frame.st_used]
+                if t0 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 6. Live Win64 x64 JIT Machine-Code Execution (sysv_x64 host; no-op on ARM64)
+            if s_ok ~= 0 then
+                invoke run_test_18_win64
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Destroy VM & free caller-owned slab
+            addr @a0, test_vm
+            invoke kahlua.kahlua_destroy
+            if s_slab ~= 0 then
+                a0 := s_slab
+                movi @a1, 4096
+                invoke osvm.jit_free
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_18
+                movi @a1, tn_18_e - tn_18
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_18
+                movi @a1, tn_18_e - tn_18
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -2849,6 +3462,9 @@ host_main:
             // 17. Issue #20: shared PROT_READ KBC1 zero-copy across 2 VMs + strict verifier
             invoke run_test_17
 
+            // 18. Issue #18: bounded 4 KiB LRU W^X code-cache slab + live Win64 x64 JIT execution
+            invoke run_test_18
+
             // Summary & return exit code
             addr @t0, n_fail
             t1 = mem64[t0]
@@ -2870,6 +3486,7 @@ host_main:
 // ---- Emitted Code & Rodata ----
 emit osio.text
 emit osvm.text
+emit osvm.text_jit
 emit kahlua.text
 emit kahlua.rodata
 
@@ -3115,6 +3732,25 @@ tc_17_load_ok: byte "local f, e = load(KBC_BIN, 'bin', 'b'); assert(f and not e)
 tc_17_load_ok_e:
 t17_k_bin: byte "KBC_BIN"
 
+// Test 18: Issue #18 (Bounded LRU W^X code-cache slab + live Win64 x64 JIT execution)
+tn_18: byte "18. Bounded 4 KiB LRU W^X JIT slab (true LRU, GC unlink, seal-fail) + Win64 x64 JIT"
+tn_18_e:
+t18_k_f1: byte "f1"
+t18_k_f2: byte "f2"
+t18_k_wh: byte "wh"
+t18_k_wm: byte "wm"
+t18_k_wr: byte "wr"
+tc_18_lru: byte "function f1(n) local s=0; local a=n+1; local b=a*2; local c=b-3; for i=1,n do s=s+i*1+a-a+b-b+c-c end; return s end\nfunction f2(n) local s=0; local a=n+2; local b=a*2; local c=b-3; for i=1,n do s=s+i*2+a-a+b-b+c-c end; return s end\nfunction f3(n) local s=0; local a=n+3; local b=a*2; local c=b-3; for i=1,n do s=s+i*3+a-a+b-b+c-c end; return s end\nfunction f4(n) local s=0; local a=n+4; local b=a*2; local c=b-3; for i=1,n do s=s+i*4+a-a+b-b+c-c end; return s end\nfunction f5(n) local s=0; local a=n+5; local b=a*2; local c=b-3; for i=1,n do s=s+i*5+a-a+b-b+c-c end; return s end\nfunction f6(n) local s=0; local a=n+6; local b=a*2; local c=b-3; for i=1,n do s=s+i*6+a-a+b-b+c-c end; return s end\nfunction f7(n) local s=0; local a=n+7; local b=a*2; local c=b-3; for i=1,n do s=s+i*7+a-a+b-b+c-c end; return s end\nfunction f8(n) local s=0; local a=n+8; local b=a*2; local c=b-3; for i=1,n do s=s+i*8+a-a+b-b+c-c end; return s end\nfor k=1,6 do assert(f1(5)==15) end\nfor k=1,6 do assert(f2(5)==30) end\nfor k=1,6 do assert(f3(5)==45) end\nassert(f1(5)==15)\nfor k=1,6 do assert(f4(5)==60) end\nassert(f1(5)==15)\nfor k=1,6 do assert(f5(5)==75) end\nassert(f1(5)==15)\nfor k=1,6 do assert(f6(5)==90) end\nassert(f1(5)==15)\nfor k=1,6 do assert(f7(5)==105) end\nassert(f1(5)==15)\nfor k=1,6 do assert(f8(5)==120) end\nassert(f1(5)==15)"
+tc_18_lru_e:
+tc_18_reheat: byte "for k=1,8 do assert(f2(5)==30) end; assert(f1(5)==15)"
+tc_18_reheat_e:
+tc_18_seal_fail: byte "function f9(n) local s=0; for i=1,n do s=s+i*9 end; return s end\nfor k=1,6 do assert(f9(5)==135) end\nassert(f1(5)==15)"
+tc_18_seal_fail_e:
+tc_18_gc_unlink: byte "f1=nil; f2=nil; f3=nil; f4=nil; f5=nil; f6=nil; f7=nil; f8=nil; f9=nil\nlocal g = load('local n=...; local s=0; for i=1,n do s=s+i end; return s')\nfor k=1,6 do assert(g(10)==55) end\ng = nil"
+tc_18_gc_unlink_e:
+tc_18_win64_setup: byte "local function wh_loc(x) return x * 3 + 1 end\nwh = wh_loc\nfunction wm(n) local s = 0; for i = 1, n do s = s + wh_loc(i) end; return s end\nlocal function wr_loc(n) if n == 0 then return 0 elseif n == 103 then return #tostring(n) elseif 100 <= n then return 1 + wr_loc(n + 1) end return n + wr_loc(n - 1) end\nwr = wr_loc"
+tc_18_win64_setup_e:
+
 text_end:
 if_abi darwin_a64
     align 0x4000
@@ -3137,5 +3773,6 @@ bss_start:
     t12_val1:   reserve u8[kahlua.KAHLUA_VAL_SIZE], align=16
     t13_ctx_val: reserve u64, align=8
     t17_bad_buf: reserve u8[4096], align=16
+    t18_fail_seal: reserve u64, align=8
 bss_end:
 end

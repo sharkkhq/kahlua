@@ -1310,6 +1310,19 @@ vm_run_fast:
                 t0 >>= 32                   // 0xFFFFFFFF
                 if t1 ~= t0 then
                     a1 = mem64[a4 + 64]     // p.jit_code
+                    if a1 == 0 then
+                        t0 := t1
+                        t0 &= 0xFFFF
+                        if t0 <=u 1 then
+                            t1 += 2
+                            mem32[a4 + 72] = t1
+                            mem64[s_vm + 120] = s_fuel
+                            a0 := s_vm
+                            a1 := a4
+                            invoke vm_jit_compile
+                            a1 := r0
+                        end
+                    end
                     if a1 ~= 0 then
                         t1 = mem64[stack + frame.code_base]
                         a5 := s_pc

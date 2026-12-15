@@ -36,6 +36,7 @@ const OP_LOAD_BOOL:    u32 = 3
 const OP_LOAD_I:       u32 = 4
 const OP_LOAD_K:       u32 = 5
 const OP_GET_UPVAL:    u32 = 8
+const OP_CLOSE:        u32 = 10
 const OP_GET_TABLE:    u32 = 15
 const OP_SET_TABLE:    u32 = 16
 const OP_GET_FIELD:    u32 = 17
@@ -1418,6 +1419,11 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
 
             if op == OP_NOP then
                 // nothing
+            elseif op == OP_CLOSE then
+                if not is_leaf then
+                    emit_ldr_x(&jb, 15, 19, 88)
+                    emit_guard_cbz_ok(&jb, true, 15, pc, epi_sent)
+                end
             elseif op == OP_MOVE then
                 emit_ldr_x(&jb, 9, 20, db)
                 emit_ldr_x(&jb, 10, 20, db + 8)

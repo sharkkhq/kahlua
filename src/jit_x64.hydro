@@ -38,6 +38,7 @@ const OP_LOAD_BOOL:    u32 = 3
 const OP_LOAD_I:       u32 = 4
 const OP_LOAD_K:       u32 = 5
 const OP_GET_UPVAL:    u32 = 8
+const OP_CLOSE:        u32 = 10
 const OP_GET_TABLE:    u32 = 15
 const OP_SET_TABLE:    u32 = 16
 const OP_GET_FIELD:    u32 = 17
@@ -1316,6 +1317,11 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
 
             if op == OP_NOP then
                 // nothing
+            elseif op == OP_CLOSE then
+                if not is_leaf then
+                    jb_u8(&jb, 0x49); jb_u8(&jb, 0x83); jb_u8(&jb, 0x7D); jb_u8(&jb, 88); jb_u8(&jb, 0)
+                    emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+                end
             elseif op == OP_MOVE then
                 emit_ld_rax_rbx(&jb, db)
                 emit_ld_rcx_rbx(&jb, db + 8)
