@@ -164,6 +164,13 @@ contract run_test_19
     stack_net 0
 end
 
+contract run_test_20
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -3518,6 +3525,395 @@ run_test_19:
         ret
     end
 
+// Test 20: Stripped KBC1 dump, direct KBC1 eval, bytecode disassembler & P0 KBC1 verifier hardening
+align 16
+run_test_20:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_full @ abi.s1, s_strip @ abi.s2, s_dlen @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_ok = 1
+            s_full = 0
+            s_strip = 0
+            s_dlen = 0
+
+            // Init fresh VM (128 KiB heap)
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            // 1. Stripped vs Unstripped kahlua_dump_kbc1_ex
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_20_src
+                movi @a2, tc_20_src_e - tc_20_src
+                addr @a3, t20_name
+                movi @a4, t20_name_e - t20_name
+                addr @a5, t12_val0
+                invoke kahlua.kahlua_load_buffer
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 0
+                addr @a3, t19_kbc_buf
+                movi @a4, 16384
+                invoke kahlua.kahlua_dump_kbc1_ex
+                s_full := r0
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if s_full == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 1
+                addr @a3, t17_bad_buf
+                movi @a4, 4096
+                invoke kahlua.kahlua_dump_kbc1_ex
+                s_strip := r0
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if s_strip == 0 then
+                    s_ok = 0
+                end
+                if s_strip >=u s_full then
+                    s_ok = 0
+                end
+            end
+
+            // 2. Direct kahlua_eval on raw stripped KBC1 bytecode ("kbc-ok\n", 7 bytes)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t17_bad_buf
+                a2 := s_strip
+                movi @a3, 100000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if r0 ~= 7 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                t0 = 0
+                addr @a0, test_out
+                addr @a3, t20_exp
+                while t0 <u 7 do
+                    a1 = mem8[a0 + t0]
+                    a2 = mem8[a3 + t0]
+                    if a1 ~= a2 then
+                        s_ok = 0
+                        break
+                    end
+                    t0 += 1
+                end
+            end
+
+            // 3. kahlua_disasm_proto on unstripped & stripped KBC1 + short-buffer sentinel
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t19_kbc_buf
+                a2 := s_full
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 1
+                a3 = 0
+                a4 = 0
+                invoke kahlua.kahlua_disasm_proto
+                s_dlen := r0
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if s_dlen <=u 40 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 1
+                addr @a3, t20_dis_buf
+                movi @a4, 4096
+                invoke kahlua.kahlua_disasm_proto
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if r0 ~= s_dlen then
+                    s_ok = 0
+                end
+            end
+            // Short-buffer non-overflow sentinel (cap = 16)
+            if s_ok ~= 0 then
+                addr @t0, t20_dis_buf
+                t1 = 0x5A
+                mem8[t0 + 16] = t1
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                a2 = 0
+                addr @a3, t20_dis_buf
+                a4 = 16
+                invoke kahlua.kahlua_disasm_proto
+                if r1:32 == 0 then
+                    s_ok = 0
+                end
+                if r0 <=u 16 then
+                    s_ok = 0
+                end
+                addr @t0, t20_dis_buf
+                t1 = mem8[t0 + 16]
+                if t1 ~= 0x5A then
+                    s_ok = 0
+                end
+            end
+            // Disassemble stripped KBC1 with verbose = 1 (null-safe =? & [-])
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t17_bad_buf
+                a2 := s_strip
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val1
+                a2 = 1
+                addr @a3, t20_dis_buf
+                movi @a4, 4096
+                invoke kahlua.kahlua_disasm_proto
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if r0 <=u 30 then
+                    s_ok = 0
+                end
+            end
+
+            // 4. Adversarial KBC1 Verifier Regression Checks (all 6 P0 fixes)
+            // 4a. Truncated 5-byte "KBC1\x01" via kahlua_load_buffer AND kahlua_eval -> KAHLUA_ERR_COMP
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t20_trunc5
+                a2 = 5
+                addr @a3, t20_name
+                movi @a4, t20_name_e - t20_name
+                addr @a5, t12_val0
+                invoke kahlua.kahlua_load_buffer
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t20_trunc5
+                a2 = 5
+                movi @a3, 100000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+
+            // 4b. Trailing garbage bytes (strip_len + 4) -> KAHLUA_ERR_COMP
+            if s_ok ~= 0 then
+                addr @t0, t17_bad_buf
+                t0 += s_strip
+                t1 = 0xDE
+                mem8[t0 + 0] = t1
+                t1 = 0xAD
+                mem8[t0 + 1] = t1
+                t1 = 0xBE
+                mem8[t0 + 2] = t1
+                t1 = 0xEF
+                mem8[t0 + 3] = t1
+                addr @a0, test_vm
+                addr @a1, t17_bad_buf
+                a2 := s_strip
+                a2 += 4
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+
+            // Build 68-byte minimal KBC1 skeleton in t20_dis_buf (code_len=2, max_stack=8, 0 consts/upvals/protos/lines)
+            if s_ok ~= 0 then
+                addr @a0, t20_dis_buf
+                t0 = 0
+                t1 = 0
+                while t0 <u 72 do
+                    mem32[a0 + t0] = t1:32
+                    t0 += 4
+                end
+                addr @t0, t20_dis_buf
+                movi @t1, 0x3143424B
+                mem32[t0 + 0] = t1:32       // magic "KBC1"
+                t1 = 1
+                mem32[t0 + 4] = t1:32       // version=1, flags=0
+                mem32[t0 + 8] = t1:32       // num_protos=1
+                t1 = 68
+                mem32[t0 + 12] = t1:32      // total_sz=68
+                t1 = 2
+                mem32[t0 + 16] = t1:32      // code_len=2
+                t1 = 8
+                mem32[t0 + 40] = t1:32      // max_stack=8
+                movi @t1, 0x00010032
+                mem32[t0 + 56] = t1:32      // code[1] = OP_RETURN A=0 B=1 C=0
+
+                // 4c. Off-the-end OP_LOAD_BOOL (cc=1) at pc = clen - 2 -> KAHLUA_ERR_COMP
+                movi @t1, 0x01010003
+                mem32[t0 + 52] = t1:32      // code[0] = OP_LOAD_BOOL A=0 B=1 C=1
+                addr @a0, test_vm
+                addr @a1, t20_dis_buf
+                a2 = 68
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+
+            // 4d. Off-the-end OP_TEST_LTI at pc = clen - 2 -> KAHLUA_ERR_COMP
+            if s_ok ~= 0 then
+                addr @t0, t20_dis_buf
+                movi @t1, 0x0101002E
+                mem32[t0 + 52] = t1:32      // code[0] = OP_TEST_LTI A=0 B=1 C=1
+                addr @a0, test_vm
+                addr @a1, t20_dis_buf
+                a2 = 68
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+
+            // 4e. OP_TFOR_CALL at pc = clen - 2 (and with b = 0) -> KAHLUA_ERR_COMP
+            if s_ok ~= 0 then
+                addr @t0, t20_dis_buf
+                movi @t1, 0x00010036
+                mem32[t0 + 52] = t1:32      // code[0] = OP_TFOR_CALL A=0 B=1 C=0 (pc = clen - 2)
+                addr @a0, test_vm
+                addr @a1, t20_dis_buf
+                a2 = 68
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @t0, t20_dis_buf
+                t1 = 72
+                mem32[t0 + 12] = t1:32      // total_sz=72
+                t1 = 3
+                mem32[t0 + 16] = t1:32      // code_len=3
+                t1 = 0x36
+                mem32[t0 + 52] = t1:32      // code[0] = OP_TFOR_CALL A=0 B=0 C=0
+                t1 = 0
+                mem32[t0 + 56] = t1:32      // code[1] = OP_NOP
+                movi @t1, 0x00010032
+                mem32[t0 + 60] = t1:32      // code[2] = OP_RETURN A=0 B=1 C=0
+                t1 = 0
+                mem32[t0 + 64] = t1:32      // slen=0
+                mem32[t0 + 68] = t1:32      // nlen=0
+                addr @a0, test_vm
+                addr @a1, t20_dis_buf
+                a2 = 72
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= kahlua.KAHLUA_ERR_COMP then
+                    s_ok = 0
+                end
+            end
+
+            // 4f. Valid KBC1 executing OP_SET_LIST_W on integer R(0) -> passes verifier, catches KAHLUA_ERR_RT
+            if s_ok ~= 0 then
+                addr @t0, t20_dis_buf
+                movi @t1, 0x002A0004
+                mem32[t0 + 52] = t1:32      // code[0] = OP_LOAD_I A=0 sBx=42
+                movi @t1, 0x00010037
+                mem32[t0 + 56] = t1:32      // code[1] = OP_SET_LIST_W A=0 Bx=1
+                movi @t1, 0x00010032
+                mem32[t0 + 60] = t1:32      // code[2] = OP_RETURN A=0 B=1 C=0
+                addr @a0, test_vm
+                addr @a1, t20_dis_buf
+                a2 = 72
+                movi @a3, 100000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= kahlua.KAHLUA_ERR_RT then
+                    s_ok = 0
+                end
+            end
+
+            // Cleanup
+            addr @a0, test_vm
+            invoke kahlua.kahlua_destroy
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_20
+                movi @a1, tn_20_e - tn_20
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_20
+                movi @a1, tn_20_e - tn_20
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -3899,6 +4295,9 @@ host_main:
             // 19. Uncapped Category 1 limits, kahlua_set_limit controls, >512-insn JIT & 270-upval KBC1
             invoke run_test_19
 
+            // 20. Stripped KBC1 dump, direct KBC1 eval, bytecode disassembler & P0 KBC1 verifier hardening
+            invoke run_test_20
+
             // Summary & return exit code
             addr @t0, n_fail
             t1 = mem64[t0]
@@ -4205,6 +4604,16 @@ tc_19_big_run_e:
 tc_19_up270: byte "local p = {} for i=1,270 do p[#p+1]='local u'..i..'='..i..'\\n' end p[#p+1]='local f=function() return 0' for i=1,270 do p[#p+1]='+u'..i end p[#p+1]=' end return f()'\nupchunk = assert(load(table.concat(p)))"
 tc_19_up270_e:
 
+// Test 20: Stripped KBC1 dump, direct KBC1 eval, disassembler & KBC1 verifier P0 regressions
+tn_20: byte "20. Stripped KBC1 dump, direct KBC1 eval, disasm & P0 KBC1 verifier hardening"
+tn_20_e:
+t20_name: byte "@t20_src.lua"
+t20_name_e:
+tc_20_src: byte "local t = { v = 10 }\nt.v = t.v + 5\nlocal function add(k)\n  local s = t.v\n  for i = 1, k do s = s + i end\n  return s\nend\nif add(5) == 30 then print('kbc-ok') end"
+tc_20_src_e:
+t20_exp: byte "kbc-ok\n"
+t20_trunc5: byte 0x4B, 0x42, 0x43, 0x31, 0x01
+
 text_end:
 if_abi darwin_a64
     align 0x4000
@@ -4229,5 +4638,6 @@ bss_start:
     t17_bad_buf: reserve u8[4096], align=16
     t18_fail_seal: reserve u64, align=8
     t19_kbc_buf: reserve u8[16384], align=16
+    t20_dis_buf: reserve u8[4096], align=16
 bss_end:
 end

@@ -30,7 +30,7 @@ HOST_CLI_BIN := $(BUILD_DIR)/kahlua_host
 
 KAHLUA_COMMON_DEPS := kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_rt.asm kahlua/disasm.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm
 
-.PHONY: all hydro cli host-cli test test-host test-cases test-jit test-arm64 test-arm64-jit test-host-cli bench bench-compare exe gex check clean
+.PHONY: all hydro cli host-cli test test-host test-cases test-jit test-arm64 test-arm64-jit test-host-cli check-lua bench bench-compare exe gex check clean
 
 all: check test exe
 
@@ -120,11 +120,25 @@ test-arm64: $(BUILD_DIR)/run_cases $(BUILD_DIR)/kahlua_cli_arm64
 test-arm64-jit: $(BUILD_DIR)/run_cases $(BUILD_DIR)/kahlua_cli_arm64
 	./$(BUILD_DIR)/run_cases tests/cases $(QEMU_A64) ./$(BUILD_DIR)/kahlua_cli_arm64 --jit
 
-test-host-cli: $(HOST_CLI_BIN)
+check-lua: $(HOST_CLI_BIN)
+	@ok_files=$$(grep -L '^-- expect-err: COMP' tests/cases/*.lua) && ./$(HOST_CLI_BIN) --check $$ok_files tests/host_cli_smoke.lua || (echo "FAIL: kahlua_host --check on valid corpus"; exit 1)
+	@for f in $$(grep -l '^-- expect-err: COMP' tests/cases/*.lua); do \
+	    if ./$(HOST_CLI_BIN) --check "$$f" 2>/dev/null; then echo "FAIL: expected compile error on $$f"; exit 1; fi; \
+	done
+	@echo "PASS: check-lua (all valid & expect-err: COMP files verified by kahlua_host --check)"
+
+test-host-cli: $(HOST_CLI_BIN) check-lua
 	@out=$$(./$(HOST_CLI_BIN) -e "print(21*2)") && test "$$out" = "42" || (echo "FAIL: kahlua_host -e"; exit 1)
 	@out=$$(./$(HOST_CLI_BIN) tests/host_cli_smoke.lua alpha beta) && test "$$out" = "ok-host-cli" || (echo "FAIL: kahlua_host smoke (interp): $$out"; exit 1)
 	@out=$$(./$(HOST_CLI_BIN) --jit tests/host_cli_smoke.lua alpha beta) && test "$$out" = "ok-host-cli" || (echo "FAIL: kahlua_host smoke (--jit): $$out"; exit 1)
-	@echo "PASS: test-host-cli (-e, interp smoke, --jit smoke)"
+	@./$(HOST_CLI_BIN) --compile -s -o $(BUILD_DIR)/smoke_kbc.kbc -e "local a, b = 'kbc', '42'; local s = 0; for i = 1, 5 do s = s + i end; print(a .. '-' .. b .. '-' .. s)" || (echo "FAIL: kahlua_host --compile"; exit 1)
+	@./$(HOST_CLI_BIN) --check $(BUILD_DIR)/smoke_kbc.kbc || (echo "FAIL: kahlua_host --check .kbc"; exit 1)
+	@./$(HOST_CLI_BIN) -l -l $(BUILD_DIR)/smoke_kbc.kbc | grep -q "FOR_LOOP" || (echo "FAIL: kahlua_host -l -l .kbc"; exit 1)
+	@out=$$(./$(HOST_CLI_BIN) $(BUILD_DIR)/smoke_kbc.kbc) && test "$$out" = "kbc-42-15" || (echo "FAIL: kahlua_host run .kbc: $$out"; exit 1)
+	@out=$$(./$(HOST_CLI_BIN) --jit $(BUILD_DIR)/smoke_kbc.kbc) && test "$$out" = "kbc-42-15" || (echo "FAIL: kahlua_host --jit run .kbc: $$out"; exit 1)
+	@./$(HOST_CLI_BIN) --compile -o $(BUILD_DIR)/host_cli_smoke.lua.kbc tests/host_cli_smoke.lua && ./$(HOST_CLI_BIN) --check $(BUILD_DIR)/host_cli_smoke.lua.kbc || (echo "FAIL: kahlua_host compile+check host_cli_smoke.lua"; exit 1)
+	@rm -f $(BUILD_DIR)/smoke_kbc.kbc $(BUILD_DIR)/host_cli_smoke.lua.kbc
+	@echo "PASS: test-host-cli (-e, interp/jit smoke, --check, --compile -s, -l -l, .kbc exec)"
 
 ifeq ($(HOST_ABI),sysv_x64)
 test: test-host test-cases test-jit test-arm64 test-arm64-jit test-host-cli
