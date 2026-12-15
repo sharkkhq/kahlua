@@ -446,7 +446,26 @@ end
 region text
     align 4
     rt_idiv_i64:
-        if_arch x86
+        if_abi win64_x64
+            test rdx, rdx
+            jz .idiv_zero_w64
+            mov r8, rdx
+            mov rax, rcx
+            mov r9, 0x8000000000000000
+            cmp rax, r9
+            jne .idiv_do_w64
+            cmp r8, -1
+            je .idiv_min_w64
+        .idiv_do_w64:
+            cqo
+            idiv r8
+            ret
+        .idiv_min_w64:
+            ret
+        .idiv_zero_w64:
+            xor eax, eax
+            ret
+        elseif_arch x86
             test rsi, rsi
             jz .idiv_zero_x64
             mov rax, rdi
@@ -475,7 +494,25 @@ region text
 
     align 4
     rt_imod_i64:
-        if_arch x86
+        if_abi win64_x64
+            test rdx, rdx
+            jz .imod_zero_w64
+            mov r8, rdx
+            mov rax, rcx
+            mov r9, 0x8000000000000000
+            cmp rax, r9
+            jne .imod_do_w64
+            cmp r8, -1
+            je .imod_zero_w64
+        .imod_do_w64:
+            cqo
+            idiv r8
+            mov rax, rdx
+            ret
+        .imod_zero_w64:
+            xor eax, eax
+            ret
+        elseif_arch x86
             test rsi, rsi
             jz .imod_zero_x64
             mov rax, rdi
@@ -504,7 +541,18 @@ region text
 
     align 4
     rt_udiv_u64:
-        if_arch x86
+        if_abi win64_x64
+            test rdx, rdx
+            jz .udiv_zero_w64
+            mov r8, rdx
+            mov rax, rcx
+            xor edx, edx
+            div r8
+            ret
+        .udiv_zero_w64:
+            xor eax, eax
+            ret
+        elseif_arch x86
             test rsi, rsi
             jz .udiv_zero_x64
             mov rax, rdi
@@ -525,7 +573,19 @@ region text
 
     align 4
     rt_umod_u64:
-        if_arch x86
+        if_abi win64_x64
+            test rdx, rdx
+            jz .umod_zero_w64
+            mov r8, rdx
+            mov rax, rcx
+            xor edx, edx
+            div r8
+            mov rax, rdx
+            ret
+        .umod_zero_w64:
+            xor eax, eax
+            ret
+        elseif_arch x86
             test rsi, rsi
             jz .umod_zero_x64
             mov rax, rdi
@@ -548,7 +608,31 @@ region text
 
     align 4
     rt_floor_div_i64:
-        if_arch x86
+        if_abi win64_x64
+            test rdx, rdx
+            jz .fdiv_zero_w64
+            mov r8, rdx
+            mov rax, rcx
+            mov r9, 0x8000000000000000
+            cmp rax, r9
+            jne .fdiv_do_w64
+            cmp r8, -1
+            je .fdiv_done_w64
+        .fdiv_do_w64:
+            cqo
+            idiv r8
+            test rdx, rdx
+            jz .fdiv_done_w64
+            mov r9, rdx
+            xor r9, r8
+            jns .fdiv_done_w64
+            dec rax
+        .fdiv_done_w64:
+            ret
+        .fdiv_zero_w64:
+            xor eax, eax
+            ret
+        elseif_arch x86
             test rsi, rsi
             jz .fdiv_zero_x64
             mov rax, rdi
@@ -593,7 +677,32 @@ region text
 
     align 4
     rt_floor_mod_i64:
-        if_arch x86
+        if_abi win64_x64
+            test rdx, rdx
+            jz .fmod_zero_w64
+            mov r8, rdx
+            mov rax, rcx
+            mov r9, 0x8000000000000000
+            cmp rax, r9
+            jne .fmod_do_w64
+            cmp r8, -1
+            je .fmod_zero_w64
+        .fmod_do_w64:
+            cqo
+            idiv r8
+            mov rax, rdx
+            test rax, rax
+            jz .fmod_done_w64
+            mov r9, rax
+            xor r9, r8
+            jns .fmod_done_w64
+            add rax, r8
+        .fmod_done_w64:
+            ret
+        .fmod_zero_w64:
+            xor eax, eax
+            ret
+        elseif_arch x86
             test rsi, rsi
             jz .fmod_zero_x64
             mov rax, rdi
@@ -643,8 +752,13 @@ region text
             sub rsp, 32
             movdqu [rsp], xmm0
             movdqu [rsp + 16], xmm1
-            movq xmm0, rdi
-            movq xmm1, rsi
+            if_abi win64_x64
+                movq xmm0, rcx
+                movq xmm1, rdx
+            else
+                movq xmm0, rdi
+                movq xmm1, rsi
+            end
             addsd xmm0, xmm1
             movq rax, xmm0
             movdqu xmm1, [rsp + 16]
@@ -667,8 +781,13 @@ region text
             sub rsp, 32
             movdqu [rsp], xmm0
             movdqu [rsp + 16], xmm1
-            movq xmm0, rdi
-            movq xmm1, rsi
+            if_abi win64_x64
+                movq xmm0, rcx
+                movq xmm1, rdx
+            else
+                movq xmm0, rdi
+                movq xmm1, rsi
+            end
             subsd xmm0, xmm1
             movq rax, xmm0
             movdqu xmm1, [rsp + 16]
@@ -691,8 +810,13 @@ region text
             sub rsp, 32
             movdqu [rsp], xmm0
             movdqu [rsp + 16], xmm1
-            movq xmm0, rdi
-            movq xmm1, rsi
+            if_abi win64_x64
+                movq xmm0, rcx
+                movq xmm1, rdx
+            else
+                movq xmm0, rdi
+                movq xmm1, rsi
+            end
             mulsd xmm0, xmm1
             movq rax, xmm0
             movdqu xmm1, [rsp + 16]
@@ -715,8 +839,13 @@ region text
             sub rsp, 32
             movdqu [rsp], xmm0
             movdqu [rsp + 16], xmm1
-            movq xmm0, rdi
-            movq xmm1, rsi
+            if_abi win64_x64
+                movq xmm0, rcx
+                movq xmm1, rdx
+            else
+                movq xmm0, rdi
+                movq xmm1, rsi
+            end
             divsd xmm0, xmm1
             movq rax, xmm0
             movdqu xmm1, [rsp + 16]
@@ -738,7 +867,11 @@ region text
         if_arch x86
             sub rsp, 16
             movdqu [rsp], xmm0
-            cvtsi2sd xmm0, rdi
+            if_abi win64_x64
+                cvtsi2sd xmm0, rcx
+            else
+                cvtsi2sd xmm0, rdi
+            end
             movq rax, xmm0
             movdqu xmm0, [rsp]
             add rsp, 16
@@ -756,7 +889,11 @@ region text
         if_arch x86
             sub rsp, 16
             movdqu [rsp], xmm0
-            movq xmm0, rdi
+            if_abi win64_x64
+                movq xmm0, rcx
+            else
+                movq xmm0, rdi
+            end
             cvttsd2si rax, xmm0
             movdqu xmm0, [rsp]
             add rsp, 16
@@ -775,8 +912,13 @@ region text
             sub rsp, 32
             movdqu [rsp], xmm0
             movdqu [rsp + 16], xmm1
-            movq xmm0, rdi
-            movq xmm1, rsi
+            if_abi win64_x64
+                movq xmm0, rcx
+                movq xmm1, rdx
+            else
+                movq xmm0, rdi
+                movq xmm1, rsi
+            end
             ucomisd xmm0, xmm1
             movdqu xmm1, [rsp + 16]
             movdqu xmm0, [rsp]
@@ -901,7 +1043,11 @@ region text
         if_arch x86
             sub rsp, 16
             movdqu [rsp], xmm0
-            movq xmm0, rdi
+            if_abi win64_x64
+                movq xmm0, rcx
+            else
+                movq xmm0, rdi
+            end
             sqrtsd xmm0, xmm0
             movq rax, xmm0
             movdqu xmm0, [rsp]
@@ -942,26 +1088,28 @@ region text
     align 4
     rt_memset:
         do
-            let dst @ abi.arg0, val @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, w @ abi.t1, n8 @ abi.arg3, t @ abi.arg4
-            i = 0
+            let dst @ abi.arg0, val @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, w @ abi.t1, n8 @ abi.arg3
             n8 := n
             n8 &= ~7
             if n8 ~= 0 then
                 w := val
                 w &= 0xFF
-                t := w
-                t <<= 8
-                w |= t
-                t := w
-                t <<= 16
-                w |= t
-                t := w
-                t <<= 32
-                w |= t
+                i := w
+                i <<= 8
+                w |= i
+                i := w
+                i <<= 16
+                w |= i
+                i := w
+                i <<= 32
+                w |= i
+                i = 0
                 while i <u n8 do
                     mem64[dst + i] = w
                     i += 8
                 end
+            else
+                i = 0
             end
             while i <u n do
                 mem8[dst + i] = val
@@ -974,11 +1122,14 @@ region text
     align 4
     rt_memcmp:
         do
-            let a @ abi.arg0, b @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, x @ abi.t1, y @ abi.arg3, n8 @ abi.arg4
+            let a @ abi.arg0, b @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, x @ abi.t1, y @ abi.arg3
             i = 0
-            n8 := n
-            n8 &= ~7
-            while i <u n8 do
+            while i <u n do
+                x := n
+                x -= i
+                if x <u 8 then
+                    break
+                end
                 x = mem64[a + i]
                 y = mem64[b + i]
                 if x ~= y then
@@ -1034,7 +1185,21 @@ region text
 
     align 4
     rt_host_call:
-        if_arch x86
+        if_abi win64_x64
+            test rcx, rcx
+            jz .hc_null_w64
+            sub rsp, 40
+            mov r10, rcx
+            mov rcx, rdx
+            mov rdx, r8
+            mov r8, r9
+            call r10  // advise:contract rt_host_dispatch_cb
+            add rsp, 40
+            ret
+        .hc_null_w64:
+            mov rax, -1
+            ret
+        elseif_arch x86
             test rdi, rdi
             jz .hc_null_x64
             sub rsp, 8

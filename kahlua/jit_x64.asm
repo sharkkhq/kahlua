@@ -59,7 +59,7 @@ struct JitBuf, layout=c
     cap: u32
     oom: u32
     fix_len: u32
-    pad: u32
+    is_win64: u32
     fixups: u64 // hydro: *JitFixup
 end
 assert JitBuf.SIZE == 40
@@ -68,7 +68,7 @@ assert JitBuf.len == 8
 assert JitBuf.cap == 12
 assert JitBuf.oom == 16
 assert JitBuf.fix_len == 20
-assert JitBuf.pad == 24
+assert JitBuf.is_win64 == 24
 assert JitBuf.fixups == 32
 
 contract jb_u8
@@ -345,6 +345,13 @@ contract jit_emit_call
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+// hydro: function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win64: u32): *u8
+contract jit_compile_proto_abi
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 // hydro: function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
@@ -6251,7 +6258,7 @@ jit_emit_call:
             a1 = 62
             invoke jb_u8
             a0 := r_s0
-            a1 = 8
+            a1 = 16
             invoke jb_u8
             a0 := r_s0
             a1 = 69
@@ -6532,6 +6539,96 @@ jit_emit_call:
             a0 := r_s0
             a1 = 136
             invoke jb_u32
+            t0 = mem32[r_s0 + 24]
+            if t0 ~= 0 then
+            a0 := r_s0
+            a1 = 77
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 137
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 202
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 73
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 137
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 201
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 76
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 137
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 233
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 77
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 137
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 224
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 72
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 131
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 236
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 48
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 72
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 199
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 68
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 36
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 32
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 0
+            invoke jb_u32
+            a0 := r_s0
+            a1 = 65
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 255
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 210
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 72
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 131
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 196
+            invoke jb_u8
+            a0 := r_s0
+            a1 = 48
+            invoke jb_u8
+            else
             a0 := r_s0
             a1 = 76
             invoke jb_u8
@@ -6577,6 +6674,7 @@ jit_emit_call:
             a0 := r_s0
             a1 = 209
             invoke jb_u8
+            end
             a0 := r_s0
             a1 = 69
             invoke jb_u8
@@ -6762,26 +6860,44 @@ jit_emit_call:
     end
 
 align 4
-jit_compile_proto:
+jit_compile_proto_abi:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u8[40], l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u8[512], l21: u8[2048], l22: u64, l24: u64, l26: u64, l27: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u8[40], l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u8[512], l22: u8[2048], l23: u64, l25: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, e0: u64, e1: u64), align 16
             mem64[stack + frame.l0] = a0
             mem64[stack + frame.l1] = a1
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 208]
-            if t0 == 0 then
-                goto .L102
+            t0 := a2
+            t0:32 := t0:32
+            mem64[stack + frame.l2] = t0
+            t0 = mem64[stack + frame.l1]
+            t0 = mem64[t0 + 64]
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.l1]
+            t0 = mem64[t0 + 64]
+            r0 := t0
+            goto .ret
             end
             t0 = mem64[stack + frame.l0]
             t0 = mem64[t0 + 216]
+            if t0 == 0 then
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+            a0 = mem64[stack + frame.l0]
+            invoke core.jit_get_slab
+            t0 := r0
             if t0 ~= 0 then
                 goto .L101
             end
-            .L102:
+            t0 = mem64[stack + frame.l0]
+            t0 = mem64[t0 + 208]
+            if t0 ~= 0 then
+                goto .L101
+            end
             t0 = 0
             r0 := t0
             goto .ret
@@ -6790,39 +6906,39 @@ jit_compile_proto:
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 24]
             if t0 == 0 then
-                goto .L104
+                goto .L103
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 24]
             if t0 <=u 512 then
-                goto .L103
+                goto .L102
             end
-            .L104:
+            .L103:
             t0 = 0
             r0 := t0
             goto .ret
-            .L103:
+            .L102:
             t0 = mem64[stack + frame.l0]
             t0 = mem32[t0 + 52]
-            mem64[stack + frame.l2] = t0
-            t0 = mem64[stack + frame.l0]
-            t0 += 152
-            t0 = mem32[t0]
             mem64[stack + frame.l3] = t0
             t0 = mem64[stack + frame.l0]
             t0 += 152
-            t0 = mem32[t0 + 4]
+            t0 = mem32[t0]
             mem64[stack + frame.l4] = t0
             t0 = mem64[stack + frame.l0]
             t0 += 152
-            t0 = mem64[t0 + 8]
+            t0 = mem32[t0 + 4]
             mem64[stack + frame.l5] = t0
+            t0 = mem64[stack + frame.l0]
+            t0 += 152
+            t0 = mem64[t0 + 8]
+            mem64[stack + frame.l6] = t0
             a0 = mem64[stack + frame.l0]
             a1 = 16384
             invoke core.heap_alloc_raw
             t0 := r0
-            mem64[stack + frame.l6] = t0
+            mem64[stack + frame.l7] = t0
             a0 = mem64[stack + frame.l0]
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
@@ -6833,33 +6949,27 @@ jit_compile_proto:
             a1 := t0
             invoke core.heap_alloc_raw
             t0 := r0
-            mem64[stack + frame.l7] = t0
+            mem64[stack + frame.l8] = t0
             a0 = mem64[stack + frame.l0]
             t0 = 1024
             t0 <<= 3
             a1 := t0
             invoke core.heap_alloc_raw
             t0 := r0
-            mem64[stack + frame.l8] = t0
-            t0 = mem64[stack + frame.l6]
-            if t0 == 0 then
-                goto .L106
-            end
+            mem64[stack + frame.l9] = t0
             t0 = mem64[stack + frame.l7]
             if t0 == 0 then
-                goto .L106
-            end
-            t0 = mem64[stack + frame.l8]
-            if t0 ~= 0 then
                 goto .L105
             end
-            .L106:
-            t0 = mem64[stack + frame.l6]
-            if t0 ~= 0 then
-            a0 = mem64[stack + frame.l0]
-            a1 = mem64[stack + frame.l6]
-            invoke core.heap_free_raw
+            t0 = mem64[stack + frame.l8]
+            if t0 == 0 then
+                goto .L105
             end
+            t0 = mem64[stack + frame.l9]
+            if t0 ~= 0 then
+                goto .L104
+            end
+            .L105:
             t0 = mem64[stack + frame.l7]
             if t0 ~= 0 then
             a0 = mem64[stack + frame.l0]
@@ -6872,50 +6982,56 @@ jit_compile_proto:
             a1 = mem64[stack + frame.l8]
             invoke core.heap_free_raw
             end
+            t0 = mem64[stack + frame.l9]
+            if t0 ~= 0 then
+            a0 = mem64[stack + frame.l0]
+            a1 = mem64[stack + frame.l9]
+            invoke core.heap_free_raw
+            end
             t0 = mem64[stack + frame.l0]
             t0 += 52
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l2]
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
-            t0 = mem64[stack + frame.l0]
-            t0 += 152
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l3]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             t0 = mem64[stack + frame.l0]
             t0 += 152
-            t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l4]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             t0 = mem64[stack + frame.l0]
             t0 += 152
-            t0 += 8
+            t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l5]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 = mem64[stack + frame.l0]
+            t0 += 152
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l6]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             t0 = 0
             r0 := t0
             goto .ret
-            .L105:
-            t0 = mem64[stack + frame.l7]
-            mem64[stack + frame.l9] = t0
-            addr_stack @t0, frame.l10
+            .L104:
+            t0 = mem64[stack + frame.l8]
+            mem64[stack + frame.l10] = t0
+            addr_stack @t0, frame.l11
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l6]
+            t0 = mem64[stack + frame.l7]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 16384
@@ -6923,22 +7039,28 @@ jit_compile_proto:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l2]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l11
             t0 += 32
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l8]
+            t0 = mem64[stack + frame.l9]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             t0 = mem64[stack + frame.l1]
@@ -6950,7 +7072,7 @@ jit_compile_proto:
             t0 = mem32[t0 + 24]
             t0 += 1
             t0:32 := t0:32
-            mem64[stack + frame.l12] = t0
+            mem64[stack + frame.l13] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 44]
@@ -6962,7 +7084,7 @@ jit_compile_proto:
             else
                 t0 = 0
             end
-            mem64[stack + frame.l13] = t0
+            mem64[stack + frame.l14] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 32]
@@ -6972,268 +7094,384 @@ jit_compile_proto:
             else
                 t0 = 0
             end
-            mem64[stack + frame.l14] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l15] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 85
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 229
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 83
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 84
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 85
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 86
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 87
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            t0 = mem64[stack + frame.l2]
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 236
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 24
+            a1 = 40
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 253
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 243
+            a1 = 125
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 73
+            a1 = 184
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 212
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 206
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 69
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 49
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 219
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 65
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 196
-            invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 65
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 43
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 140
-            invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 69
+            a1 = 117
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 208
+            a1 = 176
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 6
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 69
+            a1 = 205
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 192
+            a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 76
+            a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 139
+            a1 = 211
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 120
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 16
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 77
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 196
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 77
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 206
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 68
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 127
+            a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 24
+            a1 = 48
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 65
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 192
-            invoke jb_u32
-            addr_stack @t0, frame.l10
+            else
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 236
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 24
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 253
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 243
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 212
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 206
+            invoke jb_u8
+            end
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 69
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 49
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 219
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 65
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 196
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 65
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 43
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 140
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 69
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 208
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 6
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 69
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 192
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 76
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 120
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 16
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 77
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 127
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 24
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 65
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 192
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 45
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
@@ -7242,167 +7480,167 @@ jit_compile_proto:
             t0:32 := t0:32
             a1 := t0
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 193
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 224
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 4
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 3
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 56
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 200
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 133
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 132
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l15] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l16] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 13
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
-            mem64[stack + frame.l16] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l17] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 66
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 4
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 129
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 13
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
-            mem64[stack + frame.l17] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l18] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l17]
+            a1 = mem64[stack + frame.l18]
             a2 = 0
             invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 1
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 200
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 255
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 224
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
-            mem64[stack + frame.l18] = t0
+            mem64[stack + frame.l19] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 40]
@@ -7416,20 +7654,20 @@ jit_compile_proto:
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 40]
-            mem64[stack + frame.l19] = t0
+            mem64[stack + frame.l20] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 48]
             mem64[stack + frame.e0] = t0
-            .L107:
+            .L106:
             t1 = mem64[stack + frame.e0]
-            t0 = mem64[stack + frame.l19]
+            t0 = mem64[stack + frame.l20]
             if t0 >=u t1 then
-                goto .L109
+                goto .L108
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l19]
+            t0 = mem64[stack + frame.l20]
             t0:32 := t0:32
             t0 <<= 4
             t0:32 := t0:32
@@ -7437,22 +7675,22 @@ jit_compile_proto:
             a1 := t0
             a2 = 0
             invoke emit_st_rbx_imm
-            .L108:
-            t0 = mem64[stack + frame.l19]
+            .L107:
+            t0 = mem64[stack + frame.l20]
             t0 += 1
-            mem64[stack + frame.l19] = t0
-            goto .L107
-            .L109:
+            mem64[stack + frame.l20] = t0
+            goto .L106
+            .L108:
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l15]
-            addr_stack @t0, frame.l10
+            a1 = mem64[stack + frame.l16]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
             a0 = mem64[stack + frame.l1]
-            addr_stack @t0, frame.l20
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
@@ -7460,13 +7698,13 @@ jit_compile_proto:
             a1 := t0
             invoke jit_analyze_targets
             a0 = mem64[stack + frame.l1]
-            addr_stack @t0, frame.l20
+            addr_stack @t0, frame.l21
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a1 := t0
-            addr_stack @t0, frame.l21
+            addr_stack @t0, frame.l22
             mem64[stack + frame.e0] = t0
             t0 = 0
             t0 <<= 2
@@ -7474,14 +7712,14 @@ jit_compile_proto:
             t0 += t1
             a2 := t0
             invoke jit_detect_pinned_loops
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
-            mem64[stack + frame.l22] = t0
+            mem64[stack + frame.l23] = t0
             r_s0 = 0
             t0 = 0
-            mem64[stack + frame.l24] = t0
-            .L110:
-            t0 = mem64[stack + frame.l24]
+            mem64[stack + frame.l25] = t0
+            .L109:
+            t0 = mem64[stack + frame.l25]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
@@ -7489,46 +7727,46 @@ jit_compile_proto:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L111
+                goto .L110
             end
-            t0 = mem64[stack + frame.l24]
+            t0 = mem64[stack + frame.l25]
             t0:32 := t0:32
             r_s2 := t0
-            t0 = mem64[stack + frame.l24]
-            addr_stack @t1, frame.l20
+            t0 = mem64[stack + frame.l25]
+            addr_stack @t1, frame.l21
             t0 = mem8[t1 + t0]
             if t0 ~= 0 then
             r_s0 = 0
             end
-            t0 = mem64[stack + frame.l24]
-            addr_stack @t1, frame.l21
+            t0 = mem64[stack + frame.l25]
+            addr_stack @t1, frame.l22
             t0 = mem32[t1 + t0 * 4]
             if t0 ~= 0 then
-            t0 = mem64[stack + frame.l24]
-            addr_stack @t1, frame.l21
+            t0 = mem64[stack + frame.l25]
+            addr_stack @t1, frame.l22
             t0 = mem32[t1 + t0 * 4]
-            mem64[stack + frame.l26] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l27] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l9]
+            a2 = mem64[stack + frame.l10]
             a3 := r_s2
-            a4 = mem64[stack + frame.l26]
+            a4 = mem64[stack + frame.l27]
             invoke jit_emit_pinned_loop
-            t0 = mem64[stack + frame.l26]
+            t0 = mem64[stack + frame.l27]
             t0 += 1
             t0:32 := t0:32
-            mem64[stack + frame.l24] = t0
+            mem64[stack + frame.l25] = t0
             r_s0 = 0
             else
-            t0 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l10]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l24]
+            t0 = mem64[stack + frame.l25]
             t0 <<= 2
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
@@ -7536,76 +7774,76 @@ jit_compile_proto:
             t0 = mem64[t0 + 16]
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l24]
+            t0 = mem64[stack + frame.l25]
             t0 <<= 2
             t1 = mem64[stack + frame.e0]
             t0 += t1
             t0 = mem32[t0]
-            mem64[stack + frame.l27] = t0
-            t0 = mem64[stack + frame.l27]
+            mem64[stack + frame.l28] = t0
+            t0 = mem64[stack + frame.l28]
             t1 = 255
             t0 &= t1
             r_s3 := t0
-            t0 = mem64[stack + frame.l27]
+            t0 = mem64[stack + frame.l28]
             t0 >>= 8
             t1 = 255
             t0 &= t1
-            mem64[stack + frame.l29] = t0
-            t0 = mem64[stack + frame.l27]
-            t0 >>= 16
-            t1 = 255
-            t0 &= t1
             mem64[stack + frame.l30] = t0
-            t0 = mem64[stack + frame.l27]
-            t0 >>= 24
+            t0 = mem64[stack + frame.l28]
+            t0 >>= 16
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l31] = t0
-            t0 = mem64[stack + frame.l27]
+            t0 = mem64[stack + frame.l28]
+            t0 >>= 24
+            t1 = 255
+            t0 &= t1
+            mem64[stack + frame.l32] = t0
+            t0 = mem64[stack + frame.l28]
             t0 >>= 16
             t1 = 65535
             t0 &= t1
-            mem64[stack + frame.l32] = t0
-            t0 = mem64[stack + frame.l32]
+            mem64[stack + frame.l33] = t0
+            t0 = mem64[stack + frame.l33]
             t0 = sext32(t0)
             t0 <<= 16
             t0 = sext32(t0)
             t0 >>>= 16
-            mem64[stack + frame.l33] = t0
-            t0 = mem64[stack + frame.l29]
-            t0 <<= 4
-            t0:32 := t0:32
-            t0 = sext32(t0)
-            r_s1 := t0
+            mem64[stack + frame.l34] = t0
             t0 = mem64[stack + frame.l30]
             t0 <<= 4
             t0:32 := t0:32
             t0 = sext32(t0)
-            mem64[stack + frame.l35] = t0
+            r_s1 := t0
             t0 = mem64[stack + frame.l31]
             t0 <<= 4
             t0:32 := t0:32
             t0 = sext32(t0)
             mem64[stack + frame.l36] = t0
+            t0 = mem64[stack + frame.l32]
+            t0 <<= 4
+            t0:32 := t0:32
+            t0 = sext32(t0)
+            mem64[stack + frame.l37] = t0
             if r_s3 == 0 then
             else
             if r_s3 == 1 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l35]
+            a1 = mem64[stack + frame.l36]
             invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l35]
+            t0 = mem64[stack + frame.l36]
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
@@ -7613,89 +7851,89 @@ jit_compile_proto:
             a1 := t0
             invoke emit_st_rbx_rcx
             a0 := r_s0
-            a1 = mem64[stack + frame.l30]
+            a1 = mem64[stack + frame.l31]
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             else
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke clr_known_int
             t0 := r0
             r_s0 := t0
             end
             else
             if r_s3 == 4 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             t0 = 2
             t0 = sext32(t0)
             a2 := t0
             invoke emit_st_rbx_imm
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
-            a2 = mem64[stack + frame.l33]
+            a2 = mem64[stack + frame.l34]
             invoke emit_st_rbx_imm
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 3 then
             t0 = 0
-            mem64[stack + frame.l37] = t0
-            t0 = mem64[stack + frame.l30]
+            mem64[stack + frame.l38] = t0
+            t0 = mem64[stack + frame.l31]
             if t0 ~= 0 then
             t0 = 1
-            mem64[stack + frame.l37] = t0
+            mem64[stack + frame.l38] = t0
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 199
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 1
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 199
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 4
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l37]
+            a1 = mem64[stack + frame.l38]
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
@@ -7703,9 +7941,9 @@ jit_compile_proto:
             a1 := t0
             a2 = 0
             invoke emit_st_rbx_imm
-            t0 = mem64[stack + frame.l31]
+            t0 = mem64[stack + frame.l32]
             if t0 ~= 0 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s2
             t0 += 2
@@ -7714,64 +7952,64 @@ jit_compile_proto:
             invoke emit_jmp_pc
             end
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke clr_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 5 then
-            t0 = mem64[stack + frame.l32]
+            t0 = mem64[stack + frame.l33]
             t0 <<= 4
             t0:32 := t0:32
             t0 = sext32(t0)
-            mem64[stack + frame.l38] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l39] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 135
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l38]
+            a1 = mem64[stack + frame.l39]
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 143
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l38]
+            t0 = mem64[stack + frame.l39]
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_st_rbx_rcx
-            t0 = mem64[stack + frame.l32]
+            t0 = mem64[stack + frame.l33]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
@@ -7779,148 +8017,148 @@ jit_compile_proto:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L112
+                goto .L111
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l32]
+            t0 = mem64[stack + frame.l33]
             t1 = 16
             t0 *= t1
             t1 = mem64[stack + frame.e0]
             t0 += t1
             t0 = mem32[t0]
             if t0 ~= 2 then
-                goto .L112
+                goto .L111
             end
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
-            goto .L113
-            .L112:
+            goto .L112
+            .L111:
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke clr_known_int
             t0 := r0
             r_s0 := t0
-            .L113:
+            .L112:
             else
             if r_s3 == 8 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 64
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 24
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 128
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l32]
+            t0 = mem64[stack + frame.l33]
             t0 <<= 3
             t0:32 := t0:32
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 16
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 1
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 81
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 8
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 147
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
@@ -7928,118 +8166,118 @@ jit_compile_proto:
             a1 := t0
             invoke jb_i32
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke clr_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 21 then
-                goto .L115
-            end
-            if r_s3 == 22 then
-                goto .L115
-            end
-            if r_s3 ~= 23 then
                 goto .L114
             end
-            .L115:
-            addr_stack @t0, frame.l10
+            if r_s3 == 22 then
+                goto .L114
+            end
+            if r_s3 ~= 23 then
+                goto .L113
+            end
+            .L114:
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l27]
+            a1 = mem64[stack + frame.l28]
             a2 := r_s0
             a3 := r_s2
             a4 := r_s4
             invoke jit_emit_arith
             t0 := r0
             r_s0 := t0
-            goto .L116
-            .L114:
+            goto .L115
+            .L113:
             if r_s3 == 24 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l27]
+            a1 = mem64[stack + frame.l28]
             a2 := r_s2
             a3 := r_s4
             invoke jit_emit_div
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke clr_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 25 then
-                goto .L118
-            end
-            if r_s3 ~= 26 then
                 goto .L117
             end
-            .L118:
-            addr_stack @t0, frame.l10
+            if r_s3 ~= 26 then
+                goto .L116
+            end
+            .L117:
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l27]
+            a1 = mem64[stack + frame.l28]
             a2 := r_s0
             a3 := r_s2
             a4 := r_s4
             invoke jit_emit_mod_idiv
             t0 := r0
             r_s0 := t0
-            goto .L119
-            .L117:
+            goto .L118
+            .L116:
             if r_s3 == 28 then
             a0 := r_s0
-            a1 = mem64[stack + frame.l30]
+            a1 = mem64[stack + frame.l31]
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
-                goto .L120
+                goto .L119
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l35]
+            a1 = mem64[stack + frame.l36]
             t0 = 2
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L120:
-            addr_stack @t0, frame.l10
+            .L119:
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l35]
+            t0 = mem64[stack + frame.l36]
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l31]
+            t0 = mem64[stack + frame.l32]
             t0 = zext8(t0)
             a1 := t0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             t0 = 2
             t0 = sext32(t0)
             a2 := t0
             invoke emit_st_rbx_imm
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
@@ -8047,90 +8285,90 @@ jit_compile_proto:
             a1 := t0
             invoke emit_st_rbx_rax
             a0 := r_s0
-            a1 = mem64[stack + frame.l30]
+            a1 = mem64[stack + frame.l31]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 39 then
-                goto .L122
-            end
-            if r_s3 == 40 then
-                goto .L122
-            end
-            if r_s3 == 41 then
-                goto .L122
-            end
-            if r_s3 ~= 42 then
                 goto .L121
             end
-            .L122:
-            addr_stack @t0, frame.l10
+            if r_s3 == 40 then
+                goto .L121
+            end
+            if r_s3 == 41 then
+                goto .L121
+            end
+            if r_s3 ~= 42 then
+                goto .L120
+            end
+            .L121:
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l27]
+            a1 = mem64[stack + frame.l28]
             a2 := r_s0
             a3 := r_s2
             a4 := r_s4
             invoke jit_emit_cmp
             t0 := r0
             r_s0 := t0
-            goto .L123
-            .L121:
+            goto .L122
+            .L120:
             if r_s3 == 46 then
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
-                goto .L124
+                goto .L123
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             t0 = 2
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L124:
-            addr_stack @t0, frame.l10
+            .L123:
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 187
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l30]
+            t0 = mem64[stack + frame.l31]
             t0 = zext8(t0)
             a1 := t0
             invoke jb_u8
-            t0 = mem64[stack + frame.l31]
+            t0 = mem64[stack + frame.l32]
             if t0 ~= 0 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 140
             t0 := r_s2
@@ -8139,7 +8377,7 @@ jit_compile_proto:
             a2 := t0
             invoke emit_jcc_pc
             else
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             t0 := r_s2
@@ -8149,30 +8387,30 @@ jit_compile_proto:
             invoke emit_jcc_pc
             end
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 43 then
-            t0 = mem64[stack + frame.l27]
+            t0 = mem64[stack + frame.l28]
             t0 = sext32(t0)
             t0 >>>= 8
-            mem64[stack + frame.l39] = t0
-            t0 = mem64[stack + frame.l39]
+            mem64[stack + frame.l40] = t0
+            t0 = mem64[stack + frame.l40]
             if t0 <s 0 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l12]
+            a1 = mem64[stack + frame.l13]
             invoke emit_fuel_check
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s2
             t0 = sext32(t0)
             t0 += 1
             t0 = sext32(t0)
-            t1 = mem64[stack + frame.l39]
+            t1 = mem64[stack + frame.l40]
             t0 += t1
             t0 = sext32(t0)
             t0:32 := t0:32
@@ -8181,247 +8419,247 @@ jit_compile_proto:
             r_s0 = 0
             else
             if r_s3 == 44 then
-                goto .L126
-            end
-            if r_s3 ~= 45 then
                 goto .L125
             end
-            .L126:
+            if r_s3 ~= 45 then
+                goto .L124
+            end
+            .L125:
             t0 := r_s2
             t0 = sext32(t0)
             t0 += 1
             t0 = sext32(t0)
-            t1 = mem64[stack + frame.l33]
+            t1 = mem64[stack + frame.l34]
             t0 += t1
             t0 = sext32(t0)
             t0:32 := t0:32
-            mem64[stack + frame.l40] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l41] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 133
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
             if r_s3 == 44 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 132
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l41] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l42] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 248
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 1
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke emit_jcc_placeholder
-            t0 := r0
-            t0:32 := t0:32
-            mem64[stack + frame.l42] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 187
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 := r_s1
-            t0 += 4
-            t0 = sext32(t0)
-            a1 := t0
-            invoke jb_i32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 133
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
             mem64[stack + frame.l43] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l41]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            t0 = mem64[stack + frame.l33]
-            if t0 <s 0 then
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l12]
-            invoke emit_fuel_check
-            end
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l40]
-            invoke emit_jmp_pc
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l42]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l43]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            else
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 132
-            invoke emit_jcc_placeholder
-            t0 := r0
-            t0:32 := t0:32
-            mem64[stack + frame.l44] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 248
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 1
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke emit_jcc_placeholder
-            t0 := r0
-            t0:32 := t0:32
-            mem64[stack + frame.l45] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 187
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 4
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke emit_jcc_placeholder
+            t0 := r0
+            t0:32 := t0:32
+            mem64[stack + frame.l44] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l42]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            t0 = mem64[stack + frame.l34]
+            if t0 <s 0 then
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l13]
+            invoke emit_fuel_check
+            end
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l41]
+            invoke emit_jmp_pc
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l43]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l44]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            else
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 132
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
+            mem64[stack + frame.l45] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 248
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 1
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke emit_jcc_placeholder
+            t0 := r0
+            t0:32 := t0:32
             mem64[stack + frame.l46] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l45]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            t0 = mem64[stack + frame.l33]
-            if t0 <s 0 then
-            addr_stack @t0, frame.l10
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l12]
-            invoke emit_fuel_check
-            end
-            addr_stack @t0, frame.l10
+            a1 = 187
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l40]
-            invoke emit_jmp_pc
-            addr_stack @t0, frame.l10
+            t0 := r_s1
+            t0 += 4
+            t0 = sext32(t0)
+            a1 := t0
+            invoke jb_i32
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l44]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
+            a1 = 0
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 132
+            invoke emit_jcc_placeholder
+            t0 := r0
+            t0:32 := t0:32
+            mem64[stack + frame.l47] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l46]
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            t0 = mem64[stack + frame.l34]
+            if t0 <s 0 then
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l13]
+            invoke emit_fuel_check
+            end
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l41]
+            invoke emit_jmp_pc
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l45]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l47]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
             end
-            goto .L127
-            .L125:
+            goto .L126
+            .L124:
             if r_s3 == 52 then
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
-                goto .L128
+                goto .L127
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             t0 = 2
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L128:
+            .L127:
             a0 := r_s0
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 1
             t0:32 := t0:32
             a1 := t0
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
-                goto .L129
+                goto .L128
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 16
@@ -8431,24 +8669,24 @@ jit_compile_proto:
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L129:
+            .L128:
             a0 := r_s0
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 2
             t0:32 := t0:32
             a1 := t0
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
-                goto .L130
+                goto .L129
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 32
@@ -8458,82 +8696,82 @@ jit_compile_proto:
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L130:
-            addr_stack @t0, frame.l10
+            .L129:
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 187
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 40
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 127
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 24
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 57
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 200
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 143
             t0 := r_s2
             t0 = sext32(t0)
             t0 += 1
             t0 = sext32(t0)
-            t1 = mem64[stack + frame.l33]
+            t1 = mem64[stack + frame.l34]
             t0 += t1
             t0 = sext32(t0)
             t0:32 := t0:32
             a2 := t0
             invoke emit_jcc_pc
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 48
@@ -8543,7 +8781,7 @@ jit_compile_proto:
             t0 = sext32(t0)
             a2 := t0
             invoke emit_st_rbx_imm
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 56
@@ -8551,12 +8789,12 @@ jit_compile_proto:
             a1 := t0
             invoke emit_st_rbx_rax
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             a0 := r_s0
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 1
             t0:32 := t0:32
             a1 := t0
@@ -8564,7 +8802,7 @@ jit_compile_proto:
             t0 := r0
             r_s0 := t0
             a0 := r_s0
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 2
             t0:32 := t0:32
             a1 := t0
@@ -8572,7 +8810,7 @@ jit_compile_proto:
             t0 := r0
             r_s0 := t0
             a0 := r_s0
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 3
             t0:32 := t0:32
             a1 := t0
@@ -8581,150 +8819,150 @@ jit_compile_proto:
             r_s0 := t0
             else
             if r_s3 == 53 then
-                goto .L132
-            end
-            if r_s3 ~= 57 then
                 goto .L131
             end
-            .L132:
-            t0 = mem64[stack + frame.l14]
-            if t0 ~= 0 then
-                goto .L133
+            if r_s3 ~= 57 then
+                goto .L130
             end
-            addr_stack @t0, frame.l10
+            .L131:
+            t0 = mem64[stack + frame.l15]
+            if t0 ~= 0 then
+                goto .L132
+            end
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 125
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 88
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L133:
+            .L132:
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke is_known_int
             t0 := r0
             if t0 ~= 0 then
-                goto .L134
+                goto .L133
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             t0 = 2
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L134:
-            addr_stack @t0, frame.l10
+            .L133:
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 187
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 40
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 1
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l12]
+            a1 = mem64[stack + frame.l13]
             invoke emit_fuel_check
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 24
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 57
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 200
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l47] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l48] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 255
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 48
@@ -8734,56 +8972,293 @@ jit_compile_proto:
             t0 = sext32(t0)
             a2 := t0
             invoke emit_st_rbx_imm
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 56
             t0 = sext32(t0)
             a1 := t0
             invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s2
             t0 = sext32(t0)
             t0 += 1
             t0 = sext32(t0)
-            t1 = mem64[stack + frame.l33]
+            t1 = mem64[stack + frame.l34]
             t0 += t1
             t0 = sext32(t0)
             t0:32 := t0:32
             a1 := t0
             invoke emit_jmp_pc
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l47]
-            addr_stack @t0, frame.l10
+            a1 = mem64[stack + frame.l48]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             a0 := r_s0
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 3
             t0:32 := t0:32
             a1 := t0
             invoke set_known_int
             t0 := r0
             r_s0 := t0
-            goto .L135
-            .L131:
+            goto .L134
+            .L130:
             if r_s3 == 15 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l35]
+            a1 = mem64[stack + frame.l36]
             t0 = 5
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 116
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            a0 := r_s0
+            a1 = mem64[stack + frame.l32]
+            invoke is_known_int
+            t0 := r0
+            if t0 ~= 0 then
+                goto .L135
+            end
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l37]
+            t0 = 2
+            t0 = zext8(t0)
+            a2 := t0
+            invoke emit_cmp_tag_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 116
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            .L135:
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = mem64[stack + frame.l37]
+            t0 += 8
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_ld_rax_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 255
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 200
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = mem64[stack + frame.l36]
+            t0 += 8
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_ld_rcx_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 81
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 32
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 57
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 208
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 114
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 193
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 224
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 4
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 3
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 65
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 16
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 56
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke emit_jcc_placeholder
+            t0 := r0
+            t0:32 := t0:32
+            mem64[stack + frame.l49] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 121
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 56
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 116
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l49]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 8
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 80
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 8
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 := r_s1
+            invoke emit_st_rbx_rcx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 147
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 := r_s1
+            t0 += 8
+            t0 = sext32(t0)
+            a1 := t0
+            invoke jb_i32
+            a0 := r_s0
+            a1 = mem64[stack + frame.l32]
+            invoke set_known_int
+            t0 := r0
+            r_s0 := t0
+            a0 := r_s0
+            a1 = mem64[stack + frame.l30]
+            invoke clr_known_int
+            t0 := r0
+            r_s0 := t0
+            else
+            if r_s3 == 16 then
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 := r_s1
+            t0 = 5
+            t0 = zext8(t0)
+            a2 := t0
+            invoke emit_cmp_tag_rbx
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
@@ -8796,542 +9271,305 @@ jit_compile_proto:
             if t0 ~= 0 then
                 goto .L136
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l36]
             t0 = 2
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
             .L136:
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 = mem64[stack + frame.l36]
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 255
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 200
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = mem64[stack + frame.l35]
-            t0 += 8
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 81
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 32
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 57
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 208
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 114
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 193
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 224
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 4
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 3
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 65
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 16
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 56
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke emit_jcc_placeholder
-            t0 := r0
-            t0:32 := t0:32
-            mem64[stack + frame.l48] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 121
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 56
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 116
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l48]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 8
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 80
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 8
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 := r_s1
-            invoke emit_st_rbx_rcx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 147
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 := r_s1
-            t0 += 8
-            t0 = sext32(t0)
-            a1 := t0
-            invoke jb_i32
-            a0 := r_s0
-            a1 = mem64[stack + frame.l31]
-            invoke set_known_int
-            t0 := r0
-            r_s0 := t0
-            a0 := r_s0
-            a1 = mem64[stack + frame.l29]
-            invoke clr_known_int
-            t0 := r0
-            r_s0 := t0
-            else
-            if r_s3 == 16 then
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 := r_s1
-            t0 = 5
-            t0 = zext8(t0)
-            a2 := t0
-            invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 116
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            a0 := r_s0
-            a1 = mem64[stack + frame.l30]
-            invoke is_known_int
-            t0 := r0
-            if t0 ~= 0 then
-                goto .L137
-            end
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l35]
-            t0 = 2
-            t0 = zext8(t0)
-            a2 := t0
-            invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 116
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            .L137:
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = mem64[stack + frame.l35]
-            t0 += 8
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 255
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 200
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 81
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 32
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 57
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 208
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 114
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 193
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 224
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 4
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 3
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 16
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 56
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 133
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l49] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l50] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 121
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 56
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l49]
-            addr_stack @t0, frame.l10
+            a1 = mem64[stack + frame.l50]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l36]
+            a1 = mem64[stack + frame.l37]
             invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 147
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l36]
+            t0 = mem64[stack + frame.l37]
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke jb_i32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 8
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 80
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 8
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 249
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 = 4
             t0 = zext8(t0)
             a1 := t0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 130
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l50] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l51] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             invoke emit_gc_barrier_tbl_rcx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l50]
-            addr_stack @t0, frame.l10
+            a1 = mem64[stack + frame.l51]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
             a0 := r_s0
-            a1 = mem64[stack + frame.l30]
+            a1 = mem64[stack + frame.l31]
             invoke set_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 17 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l27]
+            a2 = mem64[stack + frame.l28]
             a3 := r_s2
             invoke jit_emit_get_field
             a0 := r_s0
-            a1 = mem64[stack + frame.l29]
+            a1 = mem64[stack + frame.l30]
             invoke clr_known_int
             t0 := r0
             r_s0 := t0
             else
             if r_s3 == 18 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l27]
+            a2 = mem64[stack + frame.l28]
             a3 := r_s2
             invoke jit_emit_set_field
             else
             if r_s3 ~= 48 then
-                goto .L138
-            end
-            t0 = mem64[stack + frame.l30]
-            if t0 == 0 then
-                goto .L138
+                goto .L137
             end
             t0 = mem64[stack + frame.l31]
-            if t0 ~= 2 then
-                goto .L138
+            if t0 == 0 then
+                goto .L137
             end
-            addr_stack @t0, frame.l10
+            t0 = mem64[stack + frame.l32]
+            if t0 ~= 2 then
+                goto .L137
+            end
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l27]
-            a3 = mem64[stack + frame.l18]
+            a2 = mem64[stack + frame.l28]
+            a3 = mem64[stack + frame.l19]
             a4 := r_s2
             invoke jit_emit_call
             r_s0 = 0
-            goto .L139
-            .L138:
+            goto .L138
+            .L137:
             if r_s3 ~= 49 then
-                goto .L140
+                goto .L139
             end
-            t0 = mem64[stack + frame.l13]
+            t0 = mem64[stack + frame.l14]
             if t0 == 0 then
-                goto .L140
+                goto .L139
             end
-            t0 = mem64[stack + frame.l30]
+            t0 = mem64[stack + frame.l31]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
@@ -9341,102 +9579,102 @@ jit_compile_proto:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 ~= t1 then
+                goto .L139
+            end
+            t0 = mem64[stack + frame.l15]
+            if t0 ~= 0 then
                 goto .L140
             end
-            t0 = mem64[stack + frame.l14]
-            if t0 ~= 0 then
-                goto .L141
-            end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 125
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 88
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            .L141:
-            addr_stack @t0, frame.l10
+            .L140:
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 := r_s1
             t0 = 6
             t0 = zext8(t0)
             a2 := t0
             invoke emit_cmp_tag_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 := r_s1
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
             invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 59
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 116
             a2 := r_s2
             a3 := r_s4
             invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l12]
+            a1 = mem64[stack + frame.l13]
             invoke emit_fuel_check
             t0 = 0
-            mem64[stack + frame.l51] = t0
+            mem64[stack + frame.l52] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 40]
             mem64[stack + frame.e0] = t0
-            .L142:
+            .L141:
             t1 = mem64[stack + frame.e0]
-            t0 = mem64[stack + frame.l51]
+            t0 = mem64[stack + frame.l52]
             if t0 >=u t1 then
-                goto .L144
+                goto .L143
             end
-            t0 = mem64[stack + frame.l29]
+            t0 = mem64[stack + frame.l30]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.l51]
+            t0 = mem64[stack + frame.l52]
             t0:32 := t0:32
             t1 := t0
             t0 = mem64[stack + frame.e1]
@@ -9445,1071 +9683,1083 @@ jit_compile_proto:
             t0 <<= 4
             t0:32 := t0:32
             t0 = sext32(t0)
-            mem64[stack + frame.l52] = t0
-            t0 = mem64[stack + frame.l51]
+            mem64[stack + frame.l53] = t0
+            t0 = mem64[stack + frame.l52]
             t0:32 := t0:32
             t0 <<= 4
             t0:32 := t0:32
             t0 = sext32(t0)
-            mem64[stack + frame.l53] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l52]
-            invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = mem64[stack + frame.l52]
-            t0 += 8
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l54] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l53]
-            invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
+            invoke emit_ld_rax_rbx
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 = mem64[stack + frame.l53]
             t0 += 8
             t0 = sext32(t0)
             a1 := t0
+            invoke emit_ld_rcx_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l54]
+            invoke emit_st_rbx_rax
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = mem64[stack + frame.l54]
+            t0 += 8
+            t0 = sext32(t0)
+            a1 := t0
             invoke emit_st_rbx_rcx
-            .L143:
-            t0 = mem64[stack + frame.l51]
+            .L142:
+            t0 = mem64[stack + frame.l52]
             t0 += 1
-            mem64[stack + frame.l51] = t0
-            goto .L142
-            .L144:
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l52] = t0
+            goto .L141
+            .L143:
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 233
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
-            mem64[stack + frame.l54] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l55] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 0
             invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l54]
-            a2 = mem64[stack + frame.l18]
-            invoke jb_patch_rel32
-            r_s0 = 0
-            goto .L145
-            .L140:
-            if r_s3 ~= 50 then
-                goto .L146
-            end
-            t0 = mem64[stack + frame.l30]
-            if t0 ~= 2 then
-                goto .L146
-            end
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 77
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 133
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 219
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 132
-            invoke emit_jcc_placeholder
-            t0 := r0
-            t0:32 := t0:32
-            mem64[stack + frame.l55] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 := r_s1
-            invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 := r_s1
-            t0 += 8
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = 16
-            t0 = -t0
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = 8
-            t0 = -t0
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_st_rbx_rcx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 195
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l55]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
+            a2 = mem64[stack + frame.l19]
             invoke jb_patch_rel32
-            t0 = mem64[stack + frame.l14]
-            if t0 ~= 0 then
-                goto .L147
-            end
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 125
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 88
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 116
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            .L147:
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 65
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 126
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 32
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 116
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 65
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 126
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 28
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 1
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 116
-            a2 := r_s2
-            a3 := r_s4
-            invoke emit_guard_deopt
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 := r_s1
-            invoke emit_ld_rax_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 := r_s1
-            t0 += 8
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_ld_rcx_rbx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = 16
-            t0 = -t0
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_st_rbx_rax
-            addr_stack @t0, frame.l10
-            a0 := t0
-            t0 = 8
-            t0 = -t0
-            t0 = sext32(t0)
-            a1 := t0
-            invoke emit_st_rbx_rcx
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 49
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 192
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 := r_s4
-            invoke emit_jmp_pc
             r_s0 = 0
-            goto .L148
-            .L146:
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 := r_s2
-            a2 := r_s4
-            invoke emit_deopt
-            r_s0 = 0
-            .L148:
-            .L145:
+            goto .L144
             .L139:
+            if r_s3 ~= 50 then
+                goto .L145
             end
+            t0 = mem64[stack + frame.l31]
+            if t0 ~= 2 then
+                goto .L145
             end
-            end
-            end
-            .L135:
-            end
-            .L127:
-            end
-            end
-            .L123:
-            end
-            .L119:
-            end
-            .L116:
-            end
-            end
-            end
-            end
-            end
-            end
-            t0 = mem64[stack + frame.l24]
-            t0 += 1
-            mem64[stack + frame.l24] = t0
-            end
-            goto .L110
-            .L111:
-            t0 = mem64[stack + frame.l9]
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l12]
-            t0 <<= 2
-            t1 = mem64[stack + frame.e0]
-            t0 += t1
-            mem64[stack + frame.e0] = t0
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 199
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 192
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            movi @a1, 4294967295
-            invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 69
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 49
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 228
-            invoke jb_u8
-            t0 = mem64[stack + frame.l9]
-            mem64[stack + frame.e0] = t0
-            t0 := r_s4
-            t0 <<= 2
-            t1 = mem64[stack + frame.e0]
-            t0 += t1
-            mem64[stack + frame.e0] = t0
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 77
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 133
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 219
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 132
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
             mem64[stack + frame.l56] = t0
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            a1 := r_s1
+            invoke emit_ld_rax_rbx
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 133
+            t0 := r_s1
+            t0 += 8
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_ld_rcx_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = 16
+            t0 = -t0
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_st_rbx_rax
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = 8
+            t0 = -t0
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_st_rbx_rcx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 195
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l56]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            t0 = mem64[stack + frame.l15]
+            if t0 ~= 0 then
+                goto .L146
+            end
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 125
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 88
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 116
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            .L146:
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 65
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 126
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 32
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 116
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 65
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 126
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 28
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 1
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 116
+            a2 := r_s2
+            a3 := r_s4
+            invoke emit_guard_deopt
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 := r_s1
+            invoke emit_ld_rax_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 := r_s1
+            t0 += 8
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_ld_rcx_rbx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = 16
+            t0 = -t0
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_st_rbx_rax
+            addr_stack @t0, frame.l11
+            a0 := t0
+            t0 = 8
+            t0 = -t0
+            t0 = sext32(t0)
+            a1 := t0
+            invoke emit_st_rbx_rcx
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 49
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 := r_s4
+            invoke emit_jmp_pc
+            r_s0 = 0
+            goto .L147
+            .L145:
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 := r_s2
+            a2 := r_s4
+            invoke emit_deopt
+            r_s0 = 0
+            .L147:
+            .L144:
+            .L138:
+            end
+            end
+            end
+            end
+            .L134:
+            end
+            .L126:
+            end
+            end
+            .L122:
+            end
+            .L118:
+            end
+            .L115:
+            end
+            end
+            end
+            end
+            end
+            end
+            t0 = mem64[stack + frame.l25]
+            t0 += 1
+            mem64[stack + frame.l25] = t0
+            end
+            goto .L109
+            .L110:
+            t0 = mem64[stack + frame.l10]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l13]
+            t0 <<= 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 199
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 192
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            movi @a1, 4294967295
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 69
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 49
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 228
+            invoke jb_u8
+            t0 = mem64[stack + frame.l10]
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t0 <<= 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 77
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 219
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 132
+            invoke emit_jcc_placeholder
+            t0 := r0
+            t0:32 := t0:32
+            mem64[stack + frame.l57] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 133
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 192
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 142
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l57] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l58] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 68
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 255
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 242
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 114
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 20
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 139
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 125
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            t0 = mem64[stack + frame.l2]
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 184
+            a1 = 168
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            else
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 217
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            mem64[stack + frame.l58] = t0
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 139
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 131
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 232
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 16
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 194
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 73
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 193
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 234
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 32
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 68
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 82
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 16
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 37
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 255
-            invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 1
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 240
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 112
+            a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 1
+            a1 = 184
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            end
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 72
+            a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 217
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            mem64[stack + frame.l59] = t0
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 131
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 194
+            a1 = 232
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 48
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 137
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 58
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 72
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 199
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 66
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 8
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 0
-            invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 199
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 66
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 16
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 0
-            invoke jb_u32
-            addr_stack @t0, frame.l10
+            a1 = 73
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 114
+            a1 = 194
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 20
+            a1 = 73
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 137
+            a1 = 193
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 66
+            a1 = 234
             invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 24
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 199
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 66
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 28
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 1
-            invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 199
-            invoke jb_u8
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = 66
-            invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 32
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = 0
+            a1 = 68
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 82
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 16
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 37
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 255
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 1
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 240
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 141
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 112
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 1
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 131
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 194
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 48
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 58
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 199
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 66
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 8
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 199
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 66
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 16
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 114
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 20
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 137
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 66
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 24
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 199
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 66
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 28
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 1
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 199
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 66
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 32
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 0
+            invoke jb_u32
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 199
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 66
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 36
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 48]
             a1 := t0
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 255
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 201
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 133
             invoke emit_jcc_placeholder
             t0 := r0
             t0:32 := t0:32
-            mem64[stack + frame.l59] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l60] = t0
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l59]
-            a2 = mem64[stack + frame.l58]
+            a1 = mem64[stack + frame.l60]
+            a2 = mem64[stack + frame.l59]
             invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 68
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 74
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 16
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 69
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 1
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 157
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 140
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 129
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 198
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 48]
             a1 := t0
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 181
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 136
             invoke jb_u32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 199
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 192
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             movi @a1, 4294967294
             invoke jb_u32
-            addr_stack @t0, frame.l10
-            a0 := t0
-            a1 = mem64[stack + frame.l56]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l57]
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = mem64[stack + frame.l58]
+            addr_stack @t0, frame.l11
+            t0 = mem32[t0 + 8]
+            a2 := t0
+            invoke jb_patch_rel32
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 76
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 137
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 226
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            t0 = mem64[stack + frame.l2]
+            if t0 ~= 0 then
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 72
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 125
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 184
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 139
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 117
+            invoke jb_u8
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 176
+            invoke jb_u8
+            end
+            addr_stack @t0, frame.l11
+            a0 := t0
+            a1 = 72
+            invoke jb_u8
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 141
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 101
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 216
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 95
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 94
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 93
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 65
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 92
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 91
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 93
             invoke jb_u8
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 195
             invoke jb_u8
             t0 = 0
-            mem64[stack + frame.l60] = t0
-            addr_stack @t0, frame.l10
+            mem64[stack + frame.l61] = t0
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 20]
             mem64[stack + frame.e0] = t0
-            .L149:
+            .L148:
             t1 = mem64[stack + frame.e0]
-            t0 = mem64[stack + frame.l60]
+            t0 = mem64[stack + frame.l61]
             if t0 >=u t1 then
-                goto .L151
+                goto .L150
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.l60]
+            t0 = mem64[stack + frame.l61]
             t0 <<= 3
             t1 := t0
             t0 = mem64[stack + frame.e1]
             t0 += t1
-            mem64[stack + frame.l61] = t0
-            t0 = mem64[stack + frame.l61]
-            t0 = mem32[t0 + 4]
             mem64[stack + frame.l62] = t0
             t0 = mem64[stack + frame.l62]
-            t1 = mem64[stack + frame.l12]
+            t0 = mem32[t0 + 4]
+            mem64[stack + frame.l63] = t0
+            t0 = mem64[stack + frame.l63]
+            t1 = mem64[stack + frame.l13]
             if t0 <=u t1 then
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l61]
+            t0 = mem64[stack + frame.l62]
             t0 = mem32[t0]
             a1 := t0
-            t0 = mem64[stack + frame.l62]
-            t1 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l63]
+            t1 = mem64[stack + frame.l10]
             t0 = mem32[t1 + t0 * 4]
             a2 := t0
             invoke jb_patch_rel32
             end
-            .L150:
-            t0 = mem64[stack + frame.l60]
+            .L149:
+            t0 = mem64[stack + frame.l61]
             t0 += 1
-            mem64[stack + frame.l60] = t0
-            goto .L149
+            mem64[stack + frame.l61] = t0
+            goto .L148
+            .L150:
             .L151:
-            .L152:
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             t1 = 3
             t0 &= t1
             if t0 == 0 then
-                goto .L153
+                goto .L152
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
             a1 = 144
             invoke jb_u8
-            goto .L152
-            .L153:
-            addr_stack @t0, frame.l10
+            goto .L151
+            .L152:
+            addr_stack @t0, frame.l11
             a0 := t0
-            a1 = mem64[stack + frame.l16]
-            addr_stack @t0, frame.l10
+            a1 = mem64[stack + frame.l17]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
             a2 := t0
             invoke jb_patch_rel32
             t0 = 0
-            mem64[stack + frame.l63] = t0
+            mem64[stack + frame.l64] = t0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 24]
             mem64[stack + frame.e0] = t0
-            .L154:
+            .L153:
             t1 = mem64[stack + frame.e0]
-            t0 = mem64[stack + frame.l63]
+            t0 = mem64[stack + frame.l64]
             if t0 >=u t1 then
-                goto .L156
+                goto .L155
             end
-            addr_stack @t0, frame.l10
+            addr_stack @t0, frame.l11
             a0 := t0
-            t0 = mem64[stack + frame.l63]
-            t1 = mem64[stack + frame.l9]
+            t0 = mem64[stack + frame.l64]
+            t1 = mem64[stack + frame.l10]
             t0 = mem32[t1 + t0 * 4]
             a1 := t0
             invoke jb_u32
-            .L155:
-            t0 = mem64[stack + frame.l63]
+            .L154:
+            t0 = mem64[stack + frame.l64]
             t0 += 1
-            mem64[stack + frame.l63] = t0
-            goto .L154
-            .L156:
-            a0 = mem64[stack + frame.l0]
-            a1 = mem64[stack + frame.l7]
-            invoke core.heap_free_raw
+            mem64[stack + frame.l64] = t0
+            goto .L153
+            .L155:
             a0 = mem64[stack + frame.l0]
             a1 = mem64[stack + frame.l8]
             invoke core.heap_free_raw
-            addr_stack @t0, frame.l10
+            a0 = mem64[stack + frame.l0]
+            a1 = mem64[stack + frame.l9]
+            invoke core.heap_free_raw
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 16]
             if t0 ~= 0 then
             a0 = mem64[stack + frame.l0]
-            a1 = mem64[stack + frame.l6]
+            a1 = mem64[stack + frame.l7]
             invoke core.heap_free_raw
             t0 = 0
             r0 := t0
             goto .ret
             end
-            addr_stack @t0, frame.l10
+            a0 = mem64[stack + frame.l0]
+            a1 = mem64[stack + frame.l1]
+            a2 = mem64[stack + frame.l7]
+            addr_stack @t0, frame.l11
             t0 = mem32[t0 + 8]
-            t0 += 4095
-            mem64[stack + frame.e0] = t0
-            t0 = 4095
-            t0 = ~t0
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
-            t0 &= t1
-            mem64[stack + frame.l64] = t0
-            t0 = mem64[stack + frame.l64]
-            t1 = 4096
-            if t0 <u t1 then
-            t0 = 4096
-            mem64[stack + frame.l64] = t0
-            end
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 208]
-            a0 := t0
-            a1 = mem64[stack + frame.l64]
-            invoke jrt.jit_host_alloc
+            a3 := t0
+            invoke core.jit_install_code
             t0 := r0
             mem64[stack + frame.l65] = t0
-            t0 = mem64[stack + frame.l65]
-            if t0 == 0 then
             a0 = mem64[stack + frame.l0]
-            a1 = mem64[stack + frame.l6]
+            a1 = mem64[stack + frame.l7]
             invoke core.heap_free_raw
-            t0 = 0
-            r0 := t0
-            goto .ret
-            end
-            a0 = mem64[stack + frame.l65]
-            a1 = mem64[stack + frame.l6]
-            addr_stack @t0, frame.l10
-            t0 = mem32[t0 + 8]
-            a2 := t0
-            invoke rt.rt_memcpy
-            t0 := r0
-            a0 = mem64[stack + frame.l0]
-            a1 = mem64[stack + frame.l6]
-            invoke core.heap_free_raw
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 216]
-            a0 := t0
-            a1 = mem64[stack + frame.l65]
-            a2 = mem64[stack + frame.l64]
-            invoke jrt.jit_host_seal
-            t0 := r0
-            mem64[stack + frame.l66] = t0
-            t0 = mem64[stack + frame.l66]
-            if t0 == 0 then
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 224]
-            if t0 ~= 0 then
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 224]
-            a0 := t0
             t0 = mem64[stack + frame.l65]
-            a1 := t0
-            a2 = mem64[stack + frame.l64]
-            invoke rt.rt_call_u64_u64
-            t0 := r0
-            end
-            t0 = 0
             r0 := t0
-            goto .ret
-            end
-            t0 = mem64[stack + frame.l1]
-            t0 += 64
+        .ret:
+        end
+        ret
+    end
+
+align 4
+jit_compile_proto:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
+            r_s0 := a0
+            r_s1 := a1
+            t0 := r_s0
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l66]
-            t1 = mem64[stack + frame.e0]
-            mem64[t1] = t0
-            t0 = mem64[stack + frame.l1]
-            t0 += 76
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l64]
+            t0 := r_s1
+            mem64[stack + frame.e1] = t0
+            invoke jrt.jit_abi_is_win64
+            t0 := r0
             t0:32 := t0:32
-            t1 = mem64[stack + frame.e0]
-            mem32[t1] = t0
-            t0 = mem64[stack + frame.l66]
-            r0 := t0
+            a2 := t0
+            a0 = mem64[stack + frame.e0]
+            a1 = mem64[stack + frame.e1]
+            invoke jit_compile_proto_abi
         .ret:
         end
         ret
@@ -10519,8 +10769,8 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=45a017bd0603e800f146b9c6170423da863959fc0b9df90770bb87f3f770a6eb target=portable
-// @hydro-input kind=hydro path=jit_x64.hydro ver=0.0.0 blake3=7f1ae98220ca5918d54ee5098a0930bfafa879e25b41766c33bffa0bec687267
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=3f4f12c5e214b6dd6cc197b824de14bcdbd3d3257298f164c58c2a3e2dfe91ed
-// @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=8abee69d5482d2ba19fd70dca885ebfc4ceff0960052e3d898228e05a9d34750
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
+// @hydro-input kind=hydro path=jit_x64.hydro ver=0.0.0 blake3=9deaa0c7b57a12bc4e412dacb1cb92eee583d053d679208008bd16ed89f45c90
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=b119e16d1b4a00604027171283f04871859991453ade0abe0fe9c3ce9424e142
+// @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=478d0959e9560d5d4d68a350adff35cf57b263185c8c7a0338be5a821ee38b03
 // @hydro-provenance-end

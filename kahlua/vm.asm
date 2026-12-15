@@ -723,7 +723,7 @@ end
 contract kahlua_vm_set_jit_hooks
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 // hydro: function kahlua_vm_new_ext_str(vm: *core.VmState, ptr: *const u8, len: u64): *u8
@@ -25687,18 +25687,32 @@ kahlua_vm_set_jit_hooks:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
             r_s0 := a0
             r_s1 := a1
             r_s2 := a2
             r_s3 := a3
+            t0 := r_s0
+            if t0 == 0 then
+            goto .ret
+            end
+            t0 = mem32[r_s0 + 48]
+            r_s4 := t0
+            t0 = 1
+            mem32[r_s0 + 48] = t0
+            a0 := r_s0
+            invoke core.jit_flush_all
+            a0 := r_s0
+            invoke core.jit_slab_destroy
             t0 := r_s1
             mem64[r_s0 + 208] = t0
             t0 := r_s2
             mem64[r_s0 + 216] = t0
             t0 := r_s3
             mem64[r_s0 + 224] = t0
+            t0 := r_s4
+            mem32[r_s0 + 48] = t0
         .ret:
         end
         ret
@@ -25801,9 +25815,10 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=45a017bd0603e800f146b9c6170423da863959fc0b9df90770bb87f3f770a6eb target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=29d1853198482e5931ee5a9179ada6fbc3b4015c24ef61349f05023bd5d87216
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=3f4f12c5e214b6dd6cc197b824de14bcdbd3d3257298f164c58c2a3e2dfe91ed
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=63c8cf4915429b57a9c32ce7069f90934382074e396cf23c38b7ba77ddada4c0
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=255f8b1db2c1f3d7e71294afd7f4bed7b4c1485e84fe9084038abeb6665644c4
-// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=2ce590c76966dfcf01dabcfd9c7f37bf0095008d2225d6b423061c32917fb853
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=e83d454f18afee63eff70ceef2d842671630d39d15b811a66e74d2e3da64ab79
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=b119e16d1b4a00604027171283f04871859991453ade0abe0fe9c3ce9424e142
+// @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=478d0959e9560d5d4d68a350adff35cf57b263185c8c7a0338be5a821ee38b03
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=922a6900682bfaf5bfa2b39f5712364ba7ca71565ee25c07fb375c304c37bfa0
+// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=fb12d723f146ddccbfda44e9843c58e7b8df2def7aa623591c96b3a4322406fb
 // @hydro-provenance-end

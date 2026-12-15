@@ -1120,12 +1120,12 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     emit_ldr_w(jb, 12, 19, 196)                   // vm.frame_cap
     emit_cmp_w_rr(jb, 11, 12)
     emit_guard_deopt(jb, CC_LO, pc, epi_sent)
-    // cbase = fr.base + a + 1 in w11; cms = cp.imm.max_stack in w12; check cbase + cms + 8 <= stack_cap
+    // cbase = fr.base + a + 1 in w11; cms = cp.imm.max_stack in w12; check cbase + cms + 16 <= stack_cap
     emit_ldr_w(jb, 11, 22, 20)
     jb_u32(jb, 0x11000000 | (((a + 1) & 0xFFF) << 10) | (11 << 5) | 11)
     emit_ldr_w(jb, 12, 10, 48)                    // w12 = imm.max_stack
     jb_u32(jb, 0x0B000000 | (12 << 16) | (11 << 5) | 13) // add w13, w11, w12
-    jb_u32(jb, 0x11002000 | (13 << 5) | 13)              // add w13, w13, #8
+    jb_u32(jb, 0x11004000 | (13 << 5) | 13)              // add w13, w13, #16
     emit_ldr_w(jb, 14, 19, 192)                          // vm.stack_cap
     emit_cmp_w_rr(jb, 13, 14)
     emit_guard_deopt(jb, CC_LS, pc, epi_sent)
@@ -1334,7 +1334,13 @@ end
 // ---- Main Proto JIT Compiler ----
 
 export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
-    if vm.jit_alloc_fn == 0 or vm.jit_seal_fn == 0 then
+    if (p.jit_code as u64) ~= 0 then
+        return p.jit_code
+    end
+    if vm.jit_seal_fn == 0 then
+        return nil
+    end
+    if (core.jit_get_slab(vm) as u64) == 0 and vm.jit_alloc_fn == 0 then
         return nil
     end
     if p.imm.code_len == 0 or p.imm.code_len > MAX_JIT_CODE_LEN then
@@ -1746,28 +1752,8 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
         return nil
     end
 
-    // Exact page-aligned W^X host allocation
-    local alloc_sz: u64 = ((jb.len as u64) + 4095) & (~(4095 as u64))
-    if alloc_sz < 4096 then alloc_sz = 4096 end
-    local rw_buf: *u8 = jrt.jit_host_alloc(vm.jit_alloc_fn, alloc_sz)
-    if (rw_buf as u64) == 0 then
-        core.heap_free_raw(vm, scratch_raw)
-        return nil
-    end
-
-    rt.rt_memcpy(rw_buf, scratch_raw, jb.len as u64)
+    local rx_ptr: *u8 = core.jit_install_code(vm, p, scratch_raw, jb.len as u64)
     core.heap_free_raw(vm, scratch_raw)
-
-    // Seal RW buffer -> RX via host W^X hook!
-    local rx_ptr: *u8 = jrt.jit_host_seal(vm.jit_seal_fn, rw_buf, alloc_sz)
-    if (rx_ptr as u64) == 0 then
-        if vm.jit_free_fn ~= 0 then
-            rt.rt_call_u64_u64(vm.jit_free_fn, rw_buf as u64, alloc_sz)
-        end
-        return nil
-    end
-    p.jit_code = rx_ptr
-    p.jit_size = alloc_sz as u32
     return rx_ptr
 end
 

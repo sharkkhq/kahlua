@@ -1,6 +1,7 @@
 // src/core.hydro — Kahlua Core Types, Mark-Sweep GC, Strings, Tables & Value Ops
 
 import "kahlua/rt.asm" as rt
+import "kahlua/jit_rt.asm" as jrt
 
 // ---- KVal Tags ----
 const KVAL_NIL:     u32 = 0
@@ -76,6 +77,11 @@ const VM_EXT_HASH_K1:      u64 = 29
 const VM_EXT_GC_TOMB_CUR:  u64 = 30
 const VM_EXT_GC_SWEEP_PP:  u64 = 31
 const VM_EXT_GC_STEP_WORK: u64 = 32
+const VM_EXT_JIT_SLAB:     u64 = 33
+
+const JIT_NODE_NONE:       u32 = 0xFFFFFFFF
+const JIT_SLAB_INIT_NODES: u32 = 64
+const JIT_SLAB_MIN_SPLIT:  u64 = 64
 
 // Default deterministic 128-bit SipHash-1-3 key (for VOPR/tests; hosts supply CSPRNG seed)
 const DEFAULT_HASH_K0:   u64 = 0x0706050403020100
@@ -239,6 +245,35 @@ export struct KCoro
     yield_rwant: u32
 end
 const assert(sizeof(KCoro) == 96)
+
+export struct JitSlabNode
+    off:       u64
+    size:      u64
+    last_used: u64
+    owner:     *KProto
+    prev_phys: u32
+    next_phys: u32
+    in_use:    u32
+    pad:       u32
+end
+const assert(sizeof(JitSlabNode) == 48)
+
+export struct JitSlab
+    base:           *u8
+    cap:            u64
+    used:           u64
+    lru_clock:      u64
+    evictions:      u64
+    write_begin_fn: u64
+    nodes:          *JitSlabNode
+    owned:          u32
+    phys_head:      u32
+    node_cap:       u32
+    node_len:       u32
+    free_node:      u32
+    live_count:     u32
+end
+const assert(sizeof(JitSlab) == 80)
 
 export struct VmState
     heap_base:        *u8
@@ -1082,9 +1117,7 @@ function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
                 end
             elseif k == GC_PROTO then
                 local p: *KProto = cur as *KProto
-                if (p.jit_code as u64) ~= 0 and p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
-                    rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
-                end
+                jit_free_proto(vm, p)
                 local imm: *KProtoImm = p.imm
                 if (imm as u64) ~= 0 then
                     if (imm.flags & PROTO_IMM_RO) == 0 then
@@ -2716,22 +2749,478 @@ export function kproto_new_with_imm(vm: *VmState, imm: *KProtoImm): *KProto
     return p
 end
 
-export function kahlua_vm_destroy(vm: *VmState)
-    if (vm as u64) == 0 or vm.jit_free_fn == 0 then
+// ---- Bounded LRU W^X JIT Code-Cache Slab ----
+
+function jit_slab_node_ptr(nodes: *JitSlabNode, idx: u32): *JitSlabNode
+    return ((nodes as u64) + (idx as u64) * 48) as *JitSlabNode
+end
+
+export function jit_get_slab(vm: *VmState): *JitSlab
+    if (vm as u64) == 0 or (vm.small_bins as u64) == 0 then
+        return nil
+    end
+    return vm.small_bins[VM_EXT_JIT_SLAB] as *JitSlab
+end
+
+function jit_slab_reset_blocks(slab: *JitSlab)
+    slab.used = 0
+    slab.live_count = 0
+    slab.free_node = JIT_NODE_NONE
+    if (slab.base as u64) == 0 or (slab.nodes as u64) == 0 or slab.node_cap == 0 then
+        slab.phys_head = JIT_NODE_NONE
+        slab.node_len = 0
+        return
+    end
+    slab.phys_head = 0
+    slab.node_len = 1
+    local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, 0)
+    nd.off = 0
+    nd.size = slab.cap
+    nd.last_used = 0
+    nd.owner = nil
+    nd.prev_phys = JIT_NODE_NONE
+    nd.next_phys = JIT_NODE_NONE
+    nd.in_use = 0
+    nd.pad = 0
+end
+
+function jit_slab_free_node(slab: *JitSlab, idx: u32)
+    local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, idx)
+    nd.in_use = 0
+    nd.owner = nil
+    nd.last_used = 0
+    nd.prev_phys = JIT_NODE_NONE
+    nd.next_phys = slab.free_node
+    slab.free_node = idx
+end
+
+function jit_slab_alloc_node(vm: *VmState, slab: *JitSlab): u32
+    if slab.free_node ~= JIT_NODE_NONE then
+        local idx: u32 = slab.free_node
+        local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, idx)
+        slab.free_node = nd.next_phys
+        nd.next_phys = JIT_NODE_NONE
+        nd.prev_phys = JIT_NODE_NONE
+        nd.in_use = 0
+        nd.owner = nil
+        nd.last_used = 0
+        return idx
+    end
+    if slab.node_len < slab.node_cap then
+        local idx: u32 = slab.node_len
+        slab.node_len += 1
+        return idx
+    end
+    // Dynamically grow node table (uncapped; gracefully falls back to non-splitting if VM heap is tight)
+    local new_cap: u32 = slab.node_cap * 2
+    if new_cap <= slab.node_cap then
+        return JIT_NODE_NONE
+    end
+    local saved_err_kind: u32 = vm.err_kind
+    local saved_err_tag:  u32 = vm.err_val.tag
+    local saved_err_aux:  u32 = vm.err_val.aux
+    local saved_err_data: u64 = vm.err_val.data
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+    local raw: *u8 = heap_alloc_raw(vm, (new_cap as u64) * 48)
+    vm.gc_paused = prev_paused
+    vm.err_kind = saved_err_kind
+    vm.err_val.tag = saved_err_tag
+    vm.err_val.aux = saved_err_aux
+    vm.err_val.data = saved_err_data
+    if (raw as u64) == 0 then
+        return JIT_NODE_NONE
+    end
+    rt.rt_memcpy(raw, slab.nodes as *u8, (slab.node_len as u64) * 48)
+    heap_free_raw(vm, slab.nodes as *u8)
+    slab.nodes = raw as *JitSlabNode
+    slab.node_cap = new_cap
+    local idx: u32 = slab.node_len
+    slab.node_len += 1
+    return idx
+end
+
+function jit_slab_release_node(slab: *JitSlab, idx: u32): u32
+    local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, idx)
+    if nd.in_use ~= 0 then
+        nd.in_use = 0
+        nd.owner = nil
+        nd.last_used = 0
+        if slab.used >= nd.size then
+            slab.used -= nd.size
+        else
+            slab.used = 0
+        end
+        if slab.live_count > 0 then
+            slab.live_count -= 1
+        end
+    end
+    // Coalesce with physical successor if free
+    local nx: u32 = nd.next_phys
+    if nx ~= JIT_NODE_NONE then
+        local nnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, nx)
+        if nnd.in_use == 0 then
+            nd.size += nnd.size
+            local nn: u32 = nnd.next_phys
+            nd.next_phys = nn
+            if nn ~= JIT_NODE_NONE then
+                local nnnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, nn)
+                nnnd.prev_phys = idx
+            end
+            jit_slab_free_node(slab, nx)
+        end
+    end
+    // Coalesce with physical predecessor if free
+    local pr: u32 = nd.prev_phys
+    if pr ~= JIT_NODE_NONE then
+        local pnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, pr)
+        if pnd.in_use == 0 then
+            pnd.size += nd.size
+            local cur_nx: u32 = nd.next_phys
+            pnd.next_phys = cur_nx
+            if cur_nx ~= JIT_NODE_NONE then
+                local nxnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, cur_nx)
+                nxnd.prev_phys = pr
+            end
+            jit_slab_free_node(slab, idx)
+            return pr
+        end
+    end
+    return idx
+end
+
+function jit_slab_alloc_block(vm: *VmState, slab: *JitSlab, need: u64): u32
+    local blk: u32 = JIT_NODE_NONE
+    // Pass 1: first-fit scan across physical blocks
+    local cur: u32 = slab.phys_head
+    while cur ~= JIT_NODE_NONE do
+        local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, cur)
+        if nd.in_use == 0 and nd.size >= need then
+            blk = cur
+            break
+        end
+        cur = nd.next_phys
+    end
+    // Pass 2: deterministic LRU eviction + physical coalescing until a block >= need exists
+    while blk == JIT_NODE_NONE and slab.live_count > 0 do
+        local best: u32 = JIT_NODE_NONE
+        local best_tick: u64 = 0
+        local scan: u32 = slab.phys_head
+        while scan ~= JIT_NODE_NONE do
+            local snd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, scan)
+            if snd.in_use ~= 0 then
+                if best == JIT_NODE_NONE or snd.last_used < best_tick then
+                    best = scan
+                    best_tick = snd.last_used
+                end
+            end
+            scan = snd.next_phys
+        end
+        if best == JIT_NODE_NONE then
+            break
+        end
+        local bnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, best)
+        local vp: *KProto = bnd.owner
+        if (vp as u64) ~= 0 then
+            vp.jit_code = nil
+            vp.jit_size = 0
+            if vp.hot_count ~= 0xFFFFFFFF then
+                vp.hot_count = 0
+            end
+        end
+        slab.evictions += 1
+        local merged: u32 = jit_slab_release_node(slab, best)
+        local mnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, merged)
+        if mnd.size >= need then
+            blk = merged
+            break
+        end
+    end
+    if blk == JIT_NODE_NONE then
+        return JIT_NODE_NONE
+    end
+    // Split block if remainder >= JIT_SLAB_MIN_SPLIT
+    local bnd0: *JitSlabNode = jit_slab_node_ptr(slab.nodes, blk)
+    if bnd0.size >= need + JIT_SLAB_MIN_SPLIT then
+        local rem_idx: u32 = jit_slab_alloc_node(vm, slab)
+        if rem_idx ~= JIT_NODE_NONE then
+            // Reload bnd after potential slab.nodes growth
+            local bnd1: *JitSlabNode = jit_slab_node_ptr(slab.nodes, blk)
+            local rem: *JitSlabNode = jit_slab_node_ptr(slab.nodes, rem_idx)
+            local nx: u32 = bnd1.next_phys
+            rem.off = bnd1.off + need
+            rem.size = bnd1.size - need
+            rem.last_used = 0
+            rem.owner = nil
+            rem.prev_phys = blk
+            rem.next_phys = nx
+            rem.in_use = 0
+            rem.pad = 0
+            bnd1.size = need
+            bnd1.next_phys = rem_idx
+            if nx ~= JIT_NODE_NONE then
+                local nxnd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, nx)
+                nxnd.prev_phys = rem_idx
+            end
+        end
+    end
+    local bnd_fin: *JitSlabNode = jit_slab_node_ptr(slab.nodes, blk)
+    bnd_fin.in_use = 1
+    slab.used += bnd_fin.size
+    slab.live_count += 1
+    return blk
+end
+
+function jit_slab_flush_live(slab: *JitSlab)
+    local cur: u32 = slab.phys_head
+    while cur ~= JIT_NODE_NONE do
+        local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, cur)
+        local nx: u32 = nd.next_phys
+        if nd.in_use ~= 0 and (nd.owner as u64) ~= 0 then
+            local vp: *KProto = nd.owner
+            vp.jit_code = nil
+            vp.jit_size = 0
+            if vp.hot_count ~= 0xFFFFFFFF then
+                vp.hot_count = 0
+            end
+        end
+        cur = nx
+    end
+    jit_slab_reset_blocks(slab)
+end
+
+export function jit_free_proto(vm: *VmState, p: *KProto)
+    if (p as u64) == 0 or (p.jit_code as u64) == 0 then
+        return
+    end
+    local slab: *JitSlab = jit_get_slab(vm)
+    if (slab as u64) ~= 0 then
+        if p.jit_size > 0 and (slab.nodes as u64) ~= 0 then
+            local idx: u32 = p.jit_size - 1
+            if idx < slab.node_len then
+                local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, idx)
+                if nd.in_use ~= 0 and (nd.owner as u64) == (p as u64) then
+                    jit_slab_release_node(slab, idx)
+                end
+            end
+        end
+    else
+        if p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
+            rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
+        end
+    end
+    p.jit_code = nil
+    p.jit_size = 0
+end
+
+export function jit_flush_all(vm: *VmState)
+    if (vm as u64) == 0 then
         return
     end
     local cur: *GCHdr = vm.gc_all
     while (cur as u64) ~= 0 do
         if cur.kind == GC_PROTO then
             local p: *KProto = cur as *KProto
-            if (p.jit_code as u64) ~= 0 and p.jit_size ~= 0 then
-                rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
-                p.jit_code = nil
-                p.jit_size = 0
+            if (p.jit_code as u64) ~= 0 then
+                jit_free_proto(vm, p)
+                if p.hot_count ~= 0xFFFFFFFF then
+                    p.hot_count = 0
+                end
             end
         end
         cur = cur.next_gc
     end
+    local slab: *JitSlab = jit_get_slab(vm)
+    if (slab as u64) ~= 0 and (slab.base as u64) ~= 0 then
+        jit_slab_reset_blocks(slab)
+    end
+end
+
+export function jit_slab_destroy(vm: *VmState)
+    local slab: *JitSlab = jit_get_slab(vm)
+    if (slab as u64) == 0 then
+        return
+    end
+    vm.small_bins[VM_EXT_JIT_SLAB] = 0
+    if slab.owned ~= 0 and (slab.base as u64) ~= 0 and vm.jit_free_fn ~= 0 then
+        rt.rt_call_u64_u64(vm.jit_free_fn, slab.base as u64, slab.cap)
+    end
+    if (slab.nodes as u64) ~= 0 then
+        heap_free_raw(vm, slab.nodes as *u8)
+    end
+    heap_free_raw(vm, slab as *u8)
+end
+
+export function jit_install_code(vm: *VmState, p: *KProto, scratch: *u8, code_len: u64): *u8
+    if (vm as u64) == 0 or (p as u64) == 0 or (scratch as u64) == 0 or code_len == 0 then
+        return nil
+    end
+    if (p.jit_code as u64) ~= 0 then
+        return p.jit_code
+    end
+    if vm.jit_seal_fn == 0 then
+        return nil
+    end
+    local slab: *JitSlab = jit_get_slab(vm)
+    if (slab as u64) ~= 0 then
+        if (slab.base as u64) == 0 then
+            if vm.jit_alloc_fn == 0 then
+                return nil
+            end
+            local base: *u8 = jrt.jit_host_alloc(vm.jit_alloc_fn, slab.cap)
+            if (base as u64) == 0 then
+                return nil
+            end
+            slab.base = base
+            jit_slab_reset_blocks(slab)
+        end
+        local need: u64 = (code_len + 15) & (~(15 as u64))
+        if need > slab.cap then
+            return nil
+        end
+        local blk: u32 = jit_slab_alloc_block(vm, slab, need)
+        if blk == JIT_NODE_NONE then
+            return nil
+        end
+        local nd: *JitSlabNode = jit_slab_node_ptr(slab.nodes, blk)
+        local dst: *u8 = ((slab.base as u64) + nd.off) as *u8
+        local wb_rc: i64 = jrt.jit_host_write_begin(slab.write_begin_fn, slab.base, slab.cap)
+        if wb_rc < 0 then
+            jit_slab_release_node(slab, blk)
+            return nil
+        end
+        rt.rt_memcpy(dst, scratch, code_len)
+        local rx_base: *u8 = jrt.jit_host_seal(vm.jit_seal_fn, slab.base, slab.cap)
+        if (rx_base as u64) == 0 then
+            // W^X co-tenancy safety: slab may now be RW/non-executable; flush all live protos.
+            jit_slab_flush_live(slab)
+            return nil
+        end
+        slab.lru_clock += 1
+        nd.last_used = slab.lru_clock
+        nd.owner = p
+        p.jit_code = dst
+        p.jit_size = blk + 1
+        return dst
+    end
+    // Legacy per-proto 3-hook fallback (when caller only invoked kahlua_set_jit_hooks)
+    if vm.jit_alloc_fn == 0 then
+        return nil
+    end
+    local alloc_sz: u64 = (code_len + 4095) & (~(4095 as u64))
+    if alloc_sz < 4096 then alloc_sz = 4096 end
+    local rw_buf: *u8 = jrt.jit_host_alloc(vm.jit_alloc_fn, alloc_sz)
+    if (rw_buf as u64) == 0 then
+        return nil
+    end
+    rt.rt_memcpy(rw_buf, scratch, code_len)
+    local rx_ptr: *u8 = jrt.jit_host_seal(vm.jit_seal_fn, rw_buf, alloc_sz)
+    if (rx_ptr as u64) == 0 then
+        if vm.jit_free_fn ~= 0 then
+            rt.rt_call_u64_u64(vm.jit_free_fn, rw_buf as u64, alloc_sz)
+        end
+        return nil
+    end
+    p.jit_code = rx_ptr
+    p.jit_size = alloc_sz as u32
+    return rx_ptr
+end
+
+export function kahlua_vm_set_jit_slab(vm: *VmState, slab_ptr: *u8, slab_bytes: u64, write_begin_fn: u64, seal_exec_fn: u64): i32
+    if (vm as u64) == 0 or (vm.small_bins as u64) == 0 then
+        return -1
+    end
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+    jit_flush_all(vm)
+    jit_slab_destroy(vm)
+
+    if (slab_ptr as u64) == 0 and slab_bytes == 0 then
+        vm.jit_seal_fn = 0
+        vm.gc_paused = prev_paused
+        return 0
+    end
+    if write_begin_fn == 0 or seal_exec_fn == 0 then
+        vm.gc_paused = prev_paused
+        return -1
+    end
+    if slab_bytes < 4096 or (slab_bytes & 4095) ~= 0 then
+        vm.gc_paused = prev_paused
+        return -1
+    end
+    if (slab_ptr as u64) ~= 0 then
+        if ((slab_ptr as u64) & 4095) ~= 0 then
+            vm.gc_paused = prev_paused
+            return -1
+        end
+    else
+        if vm.jit_alloc_fn == 0 then
+            vm.gc_paused = prev_paused
+            return -1
+        end
+    end
+
+    local saved_err_kind: u32 = vm.err_kind
+    local saved_err_tag:  u32 = vm.err_val.tag
+    local saved_err_aux:  u32 = vm.err_val.aux
+    local saved_err_data: u64 = vm.err_val.data
+    local slab_raw: *u8 = heap_alloc_raw(vm, sizeof(JitSlab) as u64)
+    local nodes_raw: *u8 = heap_alloc_raw(vm, (JIT_SLAB_INIT_NODES as u64) * 48)
+    vm.err_kind = saved_err_kind
+    vm.err_val.tag = saved_err_tag
+    vm.err_val.aux = saved_err_aux
+    vm.err_val.data = saved_err_data
+    if (slab_raw as u64) == 0 or (nodes_raw as u64) == 0 then
+        if (slab_raw as u64) ~= 0 then heap_free_raw(vm, slab_raw) end
+        if (nodes_raw as u64) ~= 0 then heap_free_raw(vm, nodes_raw) end
+        vm.gc_paused = prev_paused
+        return -1
+    end
+    rt.rt_memset(slab_raw, 0, sizeof(JitSlab) as u64)
+    local slab: *JitSlab = slab_raw as *JitSlab
+    slab.base = slab_ptr
+    slab.cap = slab_bytes
+    slab.write_begin_fn = write_begin_fn
+    slab.nodes = nodes_raw as *JitSlabNode
+    slab.node_cap = JIT_SLAB_INIT_NODES
+    if (slab_ptr as u64) ~= 0 then
+        slab.owned = 0
+        jit_slab_reset_blocks(slab)
+    else
+        slab.owned = 1
+        slab.phys_head = JIT_NODE_NONE
+        slab.node_len = 0
+        slab.free_node = JIT_NODE_NONE
+    end
+    vm.small_bins[VM_EXT_JIT_SLAB] = slab as u64
+    vm.jit_seal_fn = seal_exec_fn
+    vm.gc_paused = prev_paused
+    return 0
+end
+
+export function kahlua_vm_jit_cache_stats(vm: *const VmState, out_used: *u64, out_cap: *u64, out_evictions: *u64)
+    local used: u64 = 0
+    local cap: u64 = 0
+    local ev: u64 = 0
+    if (vm as u64) ~= 0 and (vm.small_bins as u64) ~= 0 then
+        local slab: *JitSlab = vm.small_bins[VM_EXT_JIT_SLAB] as *JitSlab
+        if (slab as u64) ~= 0 then
+            used = slab.used
+            cap = slab.cap
+            ev = slab.evictions
+        end
+    end
+    if (out_used as u64) ~= 0 then out_used[0] = used end
+    if (out_cap as u64) ~= 0 then out_cap[0] = cap end
+    if (out_evictions as u64) ~= 0 then out_evictions[0] = ev end
+end
+
+export function kahlua_vm_destroy(vm: *VmState)
+    if (vm as u64) == 0 then
+        return
+    end
+    jit_flush_all(vm)
+    jit_slab_destroy(vm)
 end
 
 export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
@@ -2908,21 +3397,12 @@ export function kahlua_vm_set_hash_seed(vm: *VmState, k0: u64, k1: u64): i32
     vm.small_bins[VM_EXT_HASH_K1] = k1
 
     // 1. Recompute SipHash-1-3 for every live KStr and invalidate cached JIT code (which bakes kstr.hash)
+    jit_flush_all(vm)
     cur = vm.gc_all
     while (cur as u64) ~= 0 do
         if cur.kind == GC_STR then
             local s: *KStr = cur as *KStr
             s.hash = kstr_hash_keyed(k0, k1, s.ptr, s.len)
-        elseif cur.kind == GC_PROTO then
-            local p: *KProto = cur as *KProto
-            if (p.jit_code as u64) ~= 0 then
-                if p.jit_size ~= 0 and vm.jit_free_fn ~= 0 then
-                    rt.rt_call_u64_u64(vm.jit_free_fn, p.jit_code as u64, p.jit_size as u64)
-                end
-                p.jit_code = nil
-                p.jit_size = 0
-                p.hot_count = 0
-            end
         end
         cur = cur.next_gc
     end

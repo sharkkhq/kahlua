@@ -28,6 +28,13 @@ assert core.VmState.stack_cap == 192
 assert core.VmState.frame_cap == 196
 assert core.VmState.gc_phase == 204
 assert core.VmState.jit_alloc_fn == 208
+assert core.VmState.jit_seal_fn == 216
+assert core.VmState.small_bins == 232
+assert core.JitSlab.lru_clock == 24
+assert core.JitSlab.nodes == 48
+assert core.JitSlab.node_len == 68
+assert core.JitSlabNode.SIZE == 48
+assert core.JitSlabNode.last_used == 16
 assert core.CallFrame.SIZE == 48
 assert core.CallFrame.closure == 0
 assert core.CallFrame.vararg_tab == 8
@@ -50,6 +57,7 @@ assert core.KProto.imm == 16
 assert core.KProto.consts == 24
 assert core.KProto.jit_code == 64
 assert core.KProto.hot_count == 72
+assert core.KProto.jit_size == 76
 assert core.KUpval.v == 16
 assert core.KUpval.next_open == 24
 assert core.KUpval.closed == 32
@@ -1293,7 +1301,7 @@ vm_run_fast:
             a5 <<= 2
             s_pc += a5
             // Tier 1 JIT OSR re-entry (safe with 3-strike deopt blacklist)
-            t0 = mem64[s_vm + 208]          // vm.jit_alloc_fn
+            t0 = mem64[s_vm + 216]          // vm.jit_seal_fn
             if t0 ~= 0 then
                 a4 = mem64[s_fr + 0]        // cl
                 a4 = mem64[a4 + 16]         // p
@@ -1359,8 +1367,8 @@ vm_run_fast:
                 a5 >>>= 16
                 a5 <<= 2
                 s_pc += a5
-                // Tier 1 JIT OSR trigger: if host registered W^X hooks, compile & enter loop body!
-                t0 = mem64[s_vm + 208]      // vm.jit_alloc_fn
+                // Tier 1 JIT OSR trigger: if host registered W^X hooks or slab, compile & enter loop body!
+                t0 = mem64[s_vm + 216]      // vm.jit_seal_fn
                 if t0 ~= 0 then
                     a4 = mem64[s_fr + 0]    // cl
                     a4 = mem64[a4 + 16]     // p
@@ -1642,8 +1650,8 @@ vm_run_fast:
             t0 = mem64[a5 + 24]             // cp.consts
             mem64[stack + frame.consts] = t0
 
-            // Tier 1 JIT function-entry trigger (opt-in via vm.jit_alloc_fn)
-            t0 = mem64[s_vm + 208]
+            // Tier 1 JIT function-entry trigger (opt-in via vm.jit_seal_fn)
+            t0 = mem64[s_vm + 216]
             if t0 ~= 0 then
                 t1 = mem32[a5 + 72]         // cp.hot_count
                 t0 = -1
@@ -1673,12 +1681,37 @@ vm_run_fast:
 
         // ---- Tier 1 JIT Invocation & OSR Deopt Handoff (a1=jit_code, a5=entry_pc) ----
         .enter_jit:
+            mem64[s_vm + 120] = s_fuel      // sync vm.fuel for 4-arg jit_invoke
+            // O(1) LRU touch when bounded code-cache slab is active
+            t0 = mem64[s_vm + 232]          // vm.small_bins
+            if t0 ~= 0 then
+                t0 = mem64[t0 + 264]        // slab = small_bins[33]
+                if t0 ~= 0 then
+                    t1 = mem64[s_fr + 0]    // cl
+                    t1 = mem64[t1 + 16]     // p
+                    a2 = mem32[t1 + 76]     // p.jit_size (node_idx + 1)
+                    if a2 ~= 0 then
+                        a2 -= 1
+                        a3 = mem32[t0 + 68] // slab.node_len
+                        if a2 <u a3 then
+                            a3 = mem64[t0 + 24] // slab.lru_clock
+                            a3 += 1
+                            mem64[t0 + 24] = a3
+                            t1 := a2
+                            a2 <<= 5        // idx * 32
+                            t1 <<= 4        // idx * 16
+                            a2 += t1        // idx * 48
+                            t1 = mem64[t0 + 48] // slab.nodes
+                            a2 += t1
+                            mem64[a2 + 16] = a3 // node.last_used = lru_clock
+                        end
+                    end
+                end
+            end
             a0 := a1                        // fn_ptr = jit_code
             a1 := s_vm                      // vm
-            a2 := s_base                    // base_ptr
-            a3 := s_fuel                    // fuel
-            a4 := s_fr                      // fr
-            // a5 = entry_pc already set
+            a2 := s_fr                      // fr
+            a3 := a5                        // entry_pc
             invoke jrt.jit_invoke
             s_fuel := r1
             if r0 == 0 then
@@ -1726,7 +1759,28 @@ vm_run_fast:
                 t1 = 3
                 t1 <<= 16                   // 0x30000
                 if a2 >=u t1 then
-                    mem32[a1 + 72] = t0     // blacklisted; keep p.jit_code for GC sweep
+                    mem32[a1 + 72] = t0     // blacklisted; demote LRU to 0 so slab reclaims it first
+                    t0 = mem64[s_vm + 232]
+                    if t0 ~= 0 then
+                        t0 = mem64[t0 + 264]
+                        if t0 ~= 0 then
+                            a3 = mem32[a1 + 76]
+                            if a3 ~= 0 then
+                                a3 -= 1
+                                a4 = mem32[t0 + 68]
+                                if a3 <u a4 then
+                                    t1 := a3
+                                    a3 <<= 5
+                                    t1 <<= 4
+                                    a3 += t1
+                                    t1 = mem64[t0 + 48]
+                                    a3 += t1
+                                    t1 = 0
+                                    mem64[a3 + 16] = t1
+                                end
+                            end
+                        end
+                    end
                 else
                     mem32[a1 + 72] = a2
                 end
@@ -1824,7 +1878,7 @@ vm_run_fast:
             mem64[stack + frame.consts] = t0
 
             // Tier 1 JIT trigger on hot tailcalls (e.g. tail-recursive loops!)
-            t0 = mem64[s_vm + 208]
+            t0 = mem64[s_vm + 216]
             if t0 ~= 0 then
                 t1 = mem32[a5 + 72]         // cp.hot_count
                 t0 = -1

@@ -1,12 +1,18 @@
 // src/jit_x64.hydro — Kahlua Tier 1 Baseline x86_64 JIT Compiler (Strict W^X, OSR Deopt)
 // Compiles hot 32-bit Register VM KProtos directly to native x86_64 machine code using host W^X hooks.
 //
-// JIT Entry ABI (SysV AMD64):
+// JIT Entry ABI (SysV AMD64 / Darwin x64):
 //   rdi = vm (*VmState)     -> pinned in r13
 //   rsi = base_ptr (u64)    -> pinned in rbx (&vm.stack[fr.base])
 //   rdx = fuel (u64)        -> pinned in r12
 //   rcx = fr (*CallFrame)   -> pinned in r14
 //   r8d = entry_pc (u32)    -> 0 = function entry, >0 = OSR entry at bytecode PC
+// JIT Entry ABI (Win64 x64, selected via jrt.jit_abi_is_win64()):
+//   rcx = vm (*VmState)     -> pinned in r13 (rdi & rsi saved/restored at [rbp-72]/[rbp-80])
+//   rdx = base_ptr (u64)    -> pinned in rbx
+//   r8  = fuel (u64)        -> pinned in r12
+//   r9  = fr (*CallFrame)   -> pinned in r14
+//   [rbp + 48] = entry_pc (u32)
 // Returns:
 //   rax = 0   -> clean OP_RETURN (single value placed at [rbx - 16], caller pops frame)
 //   rax = -1  -> fuel exhausted (ERR_FUEL)
@@ -70,13 +76,13 @@ struct JitFixup
 end
 
 struct JitBuf
-    buf:     *u8
-    len:     u32
-    cap:     u32
-    oom:     u32
-    fix_len: u32
-    pad:     u32
-    fixups:  *JitFixup
+    buf:      *u8
+    len:      u32
+    cap:      u32
+    oom:      u32
+    fix_len:  u32
+    is_win64: u32
+    fixups:   *JitFixup
 end
 
 region text
@@ -1040,11 +1046,11 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     jb_u8(jb, 0x41); jb_u8(jb, 0x8B); jb_u8(jb, 0x95); jb_u32(jb, 140) // mov edx, [r13 + 140] (frame_count)
     jb_u8(jb, 0x41); jb_u8(jb, 0x3B); jb_u8(jb, 0x95); jb_u32(jb, 196) // cmp edx, [r13 + 196] (frame_cap)
     emit_guard_deopt(jb, 0x72, pc, epi_sent)                        // jb ok
-    // cbase = fr.base + a + 1 in esi; cms = cp.imm.max_stack in edi; check cbase + cms + 8 <= stack_cap
+    // cbase = fr.base + a + 1 in esi; cms = cp.imm.max_stack in edi; check cbase + cms + 16 <= stack_cap
     jb_u8(jb, 0x41); jb_u8(jb, 0x8B); jb_u8(jb, 0x76); jb_u8(jb, 0x14) // mov esi, [r14 + 20]
     jb_u8(jb, 0x81); jb_u8(jb, 0xC6); jb_u32(jb, a + 1)             // add esi, a + 1
     jb_u8(jb, 0x8B); jb_u8(jb, 0x79); jb_u8(jb, 0x30)               // mov edi, [rcx + 48] (imm.max_stack)
-    jb_u8(jb, 0x44); jb_u8(jb, 0x8D); jb_u8(jb, 0x44); jb_u8(jb, 0x3E); jb_u8(jb, 0x08) // lea r8d, [rsi + rdi + 8]
+    jb_u8(jb, 0x44); jb_u8(jb, 0x8D); jb_u8(jb, 0x44); jb_u8(jb, 0x3E); jb_u8(jb, 0x10) // lea r8d, [rsi + rdi + 16]
     jb_u8(jb, 0x45); jb_u8(jb, 0x3B); jb_u8(jb, 0x85); jb_u32(jb, 192) // cmp r8d, [r13 + 192]
     emit_guard_deopt(jb, 0x76, pc, epi_sent)                        // jbe ok
     emit_fuel_check(jb, fuel_sent)
@@ -1081,12 +1087,26 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     jb_u8(jb, 0x01); jb_u8(jb, 0xF7)                                // add edi, esi
     jb_u8(jb, 0x41); jb_u8(jb, 0x89); jb_u8(jb, 0xBD); jb_u32(jb, 136)
 
-    // Call callee JIT: rdi=vm, rsi=cbase_ptr(rdx), rdx=fuel(r12), rcx=callee_fr, r8d=0
-    jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xEF)               // mov rdi, r13
-    jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xD6)               // mov rsi, rdx
-    jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xE2)               // mov rdx, r12
-    jb_u8(jb, 0x45); jb_u8(jb, 0x31); jb_u8(jb, 0xC0)               // xor r8d, r8d
-    jb_u8(jb, 0x41); jb_u8(jb, 0xFF); jb_u8(jb, 0xD1)               // call r9
+    // Call callee JIT (SysV/Darwin x64 vs Win64 x64)
+    if jb.is_win64 ~= 0 then
+        // Win64 x64: rcx=vm(r13), rdx=cbase_ptr(rdx), r8=fuel(r12), r9=callee_fr(rcx), [rsp+32]=0
+        // Note: native_depth == 0 so rsp == rbp - 80 (16B aligned); sub rsp, 48 keeps 16B alignment.
+        jb_u8(jb, 0x4D); jb_u8(jb, 0x89); jb_u8(jb, 0xCA)           // mov r10, r9 (cp.jit_code)
+        jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0xC9)           // mov r9, rcx (callee_fr)
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xE9)           // mov rcx, r13 (vm)
+        jb_u8(jb, 0x4D); jb_u8(jb, 0x89); jb_u8(jb, 0xE0)           // mov r8, r12 (fuel)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 0x30) // sub rsp, 48
+        jb_u8(jb, 0x48); jb_u8(jb, 0xC7); jb_u8(jb, 0x44); jb_u8(jb, 0x24); jb_u8(jb, 0x20); jb_u32(jb, 0) // mov qword [rsp+32], 0
+        jb_u8(jb, 0x41); jb_u8(jb, 0xFF); jb_u8(jb, 0xD2)           // call r10
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 0x30) // add rsp, 48
+    else
+        // SysV/Darwin x64: rdi=vm, rsi=cbase_ptr(rdx), rdx=fuel(r12), rcx=callee_fr, r8d=0
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xEF)           // mov rdi, r13
+        jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xD6)           // mov rsi, rdx
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xE2)           // mov rdx, r12
+        jb_u8(jb, 0x45); jb_u8(jb, 0x31); jb_u8(jb, 0xC0)           // xor r8d, r8d
+        jb_u8(jb, 0x41); jb_u8(jb, 0xFF); jb_u8(jb, 0xD1)           // call r9
+    end
     jb_u8(jb, 0x45); jb_u8(jb, 0x31); jb_u8(jb, 0xDB)               // xor r11d, r11d (restore native_depth = 0)
     jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0xD4)               // mov r12, rdx (remaining fuel)
 
@@ -1119,8 +1139,14 @@ end
 
 // ---- Main Proto JIT Compiler ----
 
-export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
-    if vm.jit_alloc_fn == 0 or vm.jit_seal_fn == 0 then
+export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win64: u32): *u8
+    if (p.jit_code as u64) ~= 0 then
+        return p.jit_code
+    end
+    if vm.jit_seal_fn == 0 then
+        return nil
+    end
+    if (core.jit_get_slab(vm) as u64) == 0 and vm.jit_alloc_fn == 0 then
         return nil
     end
     if p.imm.code_len == 0 or p.imm.code_len > MAX_JIT_CODE_LEN then
@@ -1153,6 +1179,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb.cap = (JIT_BUF_CAP - 64) as u32
     jb.oom = 0
     jb.fix_len = 0
+    jb.is_win64 = is_win64
     jb.fixups = fix_raw as *JitFixup
 
     // Sentinel target indices in pc_off:
@@ -1166,8 +1193,9 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     local is_leaf: bool = (p.imm.proto_len == 0)
 
     // ==== PROLOGUE ====
-    // push rbp; mov rbp, rsp; push rbx; push r12; push r13; push r14; push r15; sub rsp, 24
-    // Stack alignment: 8(ret) + 48(6 pushes) + 24 = 80 (16-byte aligned!)
+    // SysV/Darwin: push rbp; mov rbp, rsp; push rbx,r12..r15; sub rsp, 24 (rsp = rbp-64, 16B aligned)
+    // Win64 x64:   push rbp; mov rbp, rsp; push rbx,r12..r15; sub rsp, 40 (rsp = rbp-80, 16B aligned)
+    //              [rbp-72]=saved rdi, [rbp-80]=saved rsi, desc_0=[rbp-88]
     // r11        = native_depth (u64, starts 0)
     // [rbp - 48] = max_native_depth = vm.frame_cap - vm.frame_count (u64)
     // [rbp - 56] = stack_limit_ptr (u64)
@@ -1179,13 +1207,24 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb_u8(&jb, 0x41); jb_u8(&jb, 0x55)                  // push r13
     jb_u8(&jb, 0x41); jb_u8(&jb, 0x56)                  // push r14
     jb_u8(&jb, 0x41); jb_u8(&jb, 0x57)                  // push r15
-    jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xEC); jb_u8(&jb, 24) // sub rsp, 24
-
-    // r13 = rdi (vm), rbx = rsi (base_ptr), r12 = rdx (fuel), r14 = rcx (fr)
-    jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xFD) // mov r13, rdi
-    jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0xF3) // mov rbx, rsi
-    jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xD4) // mov r12, rdx
-    jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xCE) // mov r14, rcx
+    if is_win64 ~= 0 then
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xEC); jb_u8(&jb, 40) // sub rsp, 40
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x7D); jb_u8(&jb, 0xB8) // mov [rbp-72], rdi
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0x75); jb_u8(&jb, 0xB0) // mov [rbp-80], rsi
+        // r13=rcx(vm), rbx=rdx(base_ptr), r12=r8(fuel), r14=r9(fr), r8d=[rbp+48](entry_pc)
+        jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xCD) // mov r13, rcx
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0xD3) // mov rbx, rdx
+        jb_u8(&jb, 0x4D); jb_u8(&jb, 0x89); jb_u8(&jb, 0xC4) // mov r12, r8
+        jb_u8(&jb, 0x4D); jb_u8(&jb, 0x89); jb_u8(&jb, 0xCE) // mov r14, r9
+        jb_u8(&jb, 0x44); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x45); jb_u8(&jb, 0x30) // mov r8d, [rbp+48]
+    else
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x83); jb_u8(&jb, 0xEC); jb_u8(&jb, 24) // sub rsp, 24
+        // r13 = rdi (vm), rbx = rsi (base_ptr), r12 = rdx (fuel), r14 = rcx (fr)
+        jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xFD) // mov r13, rdi
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x89); jb_u8(&jb, 0xF3) // mov rbx, rsi
+        jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xD4) // mov r12, rdx
+        jb_u8(&jb, 0x49); jb_u8(&jb, 0x89); jb_u8(&jb, 0xCE) // mov r14, rcx
+    end
 
     // xor r11d, r11d (native_depth = 0)
     jb_u8(&jb, 0x45); jb_u8(&jb, 0x31); jb_u8(&jb, 0xDB)
@@ -1600,12 +1639,16 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb_u8(&jb, 0x48); jb_u8(&jb, 0x85); jb_u8(&jb, 0xC0) // test rax, rax
     local j_no_mat2: u32 = emit_jcc_placeholder(&jb, 0x8E) // jle .epi_finish
 
-    // Materialize D = r11 CallFrames from [rbp - 72 - k*16] descriptors
+    // Materialize D = r11 CallFrames from [rbp - 72 - k*16] (SysV) or [rbp - 88 - k*16] (Win64)
     jb_u8(&jb, 0x44); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x48); jb_u8(&jb, 0xFF) // lea r9d, [rax - 1]
     jb_u8(&jb, 0x4C); jb_u8(&jb, 0x89); jb_u8(&jb, 0xF2)                   // mov rdx, r14 (cur_fr)
     jb_u8(&jb, 0x8B); jb_u8(&jb, 0x72); jb_u8(&jb, 0x14)                   // mov esi, [rdx + 20] (cur_base)
     jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x7D); jb_u8(&jb, 0xC0) // mov rdi, [rbp - 64] (self_closure)
-    jb_u8(&jb, 0x4C); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x45); jb_u8(&jb, 0xB8) // lea r8, [rbp - 72] (&desc_0)
+    if is_win64 ~= 0 then
+        jb_u8(&jb, 0x4C); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x45); jb_u8(&jb, 0xA8) // lea r8, [rbp - 88] (&desc_0)
+    else
+        jb_u8(&jb, 0x4C); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x45); jb_u8(&jb, 0xB8) // lea r8, [rbp - 72] (&desc_0)
+    end
     jb_u8(&jb, 0x4C); jb_u8(&jb, 0x89); jb_u8(&jb, 0xD9)                   // mov rcx, r11 (loop count D)
 
     local mat_loop_off: u32 = jb.len
@@ -1642,6 +1685,11 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jb_patch_rel32(&jb, j_no_mat2, jb.len)
     // mov rdx, r12 (4C 89 E2)
     jb_u8(&jb, 0x4C); jb_u8(&jb, 0x89); jb_u8(&jb, 0xE2)
+    // Win64 x64: restore rdi/rsi strictly AFTER mat_loop and BEFORE raising rsp (0-byte red zone!)
+    if is_win64 ~= 0 then
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x7D); jb_u8(&jb, 0xB8) // mov rdi, [rbp - 72]
+        jb_u8(&jb, 0x48); jb_u8(&jb, 0x8B); jb_u8(&jb, 0x75); jb_u8(&jb, 0xB0) // mov rsi, [rbp - 80]
+    end
     // lea rsp, [rbp - 40] (48 8D 65 D8) -- cleanly unwinds any nested native_depth!
     jb_u8(&jb, 0x48); jb_u8(&jb, 0x8D); jb_u8(&jb, 0x65); jb_u8(&jb, 0xD8)
     jb_u8(&jb, 0x41); jb_u8(&jb, 0x5F) // pop r15
@@ -1676,29 +1724,13 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
         return nil
     end
 
-    // Exact page-aligned W^X host allocation
-    local alloc_sz: u64 = ((jb.len as u64) + 4095) & (~(4095 as u64))
-    if alloc_sz < 4096 then alloc_sz = 4096 end
-    local rw_buf: *u8 = jrt.jit_host_alloc(vm.jit_alloc_fn, alloc_sz)
-    if (rw_buf as u64) == 0 then
-        core.heap_free_raw(vm, scratch_raw)
-        return nil
-    end
-
-    rt.rt_memcpy(rw_buf, scratch_raw, jb.len as u64)
+    local rx_ptr: *u8 = core.jit_install_code(vm, p, scratch_raw, jb.len as u64)
     core.heap_free_raw(vm, scratch_raw)
-
-    // Seal RW buffer -> RX via host W^X hook!
-    local rx_ptr: *u8 = jrt.jit_host_seal(vm.jit_seal_fn, rw_buf, alloc_sz)
-    if (rx_ptr as u64) == 0 then
-        if vm.jit_free_fn ~= 0 then
-            rt.rt_call_u64_u64(vm.jit_free_fn, rw_buf as u64, alloc_sz)
-        end
-        return nil
-    end
-    p.jit_code = rx_ptr
-    p.jit_size = alloc_sz as u32
     return rx_ptr
+end
+
+export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
+    return jit_compile_proto_abi(vm, p, jrt.jit_abi_is_win64())
 end
 
 end

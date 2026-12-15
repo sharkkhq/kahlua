@@ -41,7 +41,7 @@ $(BUILD_DIR):
 # Hydro `export struct/function` emits typed `// hydro:` interop headers automatically.
 hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/jit_x64.asm kahlua/jit_a64.asm kahlua/vm.asm
 
-kahlua/core.asm: src/core.hydro kahlua/rt.asm
+kahlua/core.asm: src/core.hydro kahlua/rt.asm kahlua/jit_rt.asm
 	$(HYDRO) compile -t portable $< -o $@
 
 kahlua/std.asm: src/std.hydro kahlua/core.asm

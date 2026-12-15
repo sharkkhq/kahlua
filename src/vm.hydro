@@ -5432,9 +5432,17 @@ export function kahlua_vm_set_host_dispatch(vm: *core.VmState, dispatch_fn: u64)
 end
 
 export function kahlua_vm_set_jit_hooks(vm: *core.VmState, alloc_rw_fn: u64, seal_exec_fn: u64, free_fn: u64)
+    if (vm as u64) == 0 then
+        return
+    end
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+    core.jit_flush_all(vm)
+    core.jit_slab_destroy(vm)
     vm.jit_alloc_fn = alloc_rw_fn
     vm.jit_seal_fn = seal_exec_fn
     vm.jit_free_fn = free_fn
+    vm.gc_paused = prev_paused
 end
 
 export function kahlua_vm_new_ext_str(vm: *core.VmState, ptr: *const u8, len: u64): *u8
