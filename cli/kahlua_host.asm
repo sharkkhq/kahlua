@@ -1,4 +1,4 @@
-// cli/kahlua_host.asm — Standalone Cross-OS Kahlua Host CLI (sysv_x64, aapcs64, darwin_a64)
+// cli/kahlua_host.asm — Standalone Cross-OS Kahlua Host CLI (sysv_x64, darwin_x64, win64_x64, aapcs64, darwin_a64, win64_a64)
 // Opt-in host CLI completely separate from freestanding kahlua/lib.asm.
 //
 // Usage:
@@ -8,41 +8,39 @@
 //   - Standard Lua `arg` table (`arg[-1]` = argv[0], `arg[0]` = script/"-e"/"-", `arg[1..k]` = script args)
 //   - Opt-in `host` table (`host.fs`, `host.proc`, `host.time`, `host.io`, `host.net`)
 
-if_abi darwin_a64
+if_abi darwin
     org 0x100000000
-    import "std/abi/macho64.asm" as mo
     import "std/macho64_exe.asm" as mo_exe
-    import "std/abi/darwin.asm" as dsys
-    import "std/os/darwin.asm" as ostime
-    MAP_JIT = 0x0800
+elseif_abi win64
+    org 0
+    import "std/abi/pe64.asm" as pe
+    import "std/pe64_exe.asm" as pe_exe
 else
     org 0x400000
     import "std/elf64_exe.asm" as elf_exe
-    import "std/abi/linux.asm" as sys
-    import "std/os/linux.asm" as linux_os
-    import "std/os/time.asm" as ostime
-    import "std/net/http.asm" as net_http
-    import "std/net/dns.asm" as net_dns
 end
 import "std/os/io.asm" as osio
 import "std/os/fs.asm" as osfs
 import "std/os/proc.asm" as osproc
 import "std/os/net.asm" as osnet
+import "std/os/time.asm" as ostime
+import "std/os/vm.asm" as osvm
 import "std/crypto/random.asm" as osrand
 import "kahlua/lib.asm" as kahlua
 
-HEAP_BYTES    = 4194304     // 4 MiB GC heap
-SRC_CAP       = 1048576     // 1 MiB max script source
-OUT_CAP       = 262144      // 256 KiB captured output buffer
-DEFAULT_FUEL  = 500000000   // 500M instructions default fuel budget
-FS_BUF_CAP    = 1048576     // 1 MiB file read / proc capture buffer
-PATH_CAP      = 4096        // 4 KiB NUL-terminated path scratch
-MOD_PATH_CAP  = 1024        // 1 KiB module path scratch ('.' -> '/')
-PKG_ERR_CAP   = 4096        // 4 KiB accumulated package.searchers error buffer
-WALK_SCRATCH  = 16384       // 16 KiB DirWalker scratch
-NET_IO_CAP    = 65536       // 64 KiB stdin / socket recv buffer
-PROC_MAX_ARGV = 32          // max argv entries for host.proc.exec
-PROC_ARENA    = 16384       // 16 KiB NUL-terminated argv string arena
+HEAP_BYTES     = 4194304    // 4 MiB GC heap
+JIT_SLAB_BYTES = 262144     // 256 KiB bounded LRU W^X code-cache slab
+SRC_CAP        = 1048576    // 1 MiB max script source
+OUT_CAP        = 262144     // 256 KiB captured output buffer
+DEFAULT_FUEL   = 500000000  // 500M instructions default fuel budget
+FS_BUF_CAP     = 1048576    // 1 MiB file read / proc capture buffer
+PATH_CAP       = 4096       // 4 KiB NUL-terminated path scratch
+MOD_PATH_CAP   = 1024       // 1 KiB module path scratch ('.' -> '/')
+PKG_ERR_CAP    = 4096       // 4 KiB accumulated package.searchers error buffer
+WALK_SCRATCH   = 16384      // 16 KiB DirWalker scratch
+NET_IO_CAP     = 65536      // 64 KiB stdin / socket recv buffer
+PROC_MAX_ARGV  = 32         // max argv entries for host.proc.exec
+PROC_ARENA     = 16384      // 16 KiB NUL-terminated argv string arena
 
 // Host native IDs (100..130)
 NAT_FS_READ         = 100
@@ -73,72 +71,67 @@ NAT_NET_CLOSE       = 129
 NAT_PKG_SEARCHER    = 130
 
 ehdr:
-if_abi darwin_a64
-    emit mo_exe.hdr_libsystem_bss(entry=_start, base=ehdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end, bss_size=mem_end - linkedit_seg)
+if_abi darwin
+    emit mo_exe.hdr_libsystem_bss(entry=mo_exe._start, base=ehdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end, bss_size=mem_end - linkedit_seg)
+    emit mo_exe.start_main(entry_fn=host_main)
+elseif_abi win64
+    emit pe_exe.headers(machine=pe.PE_HOST_MACHINE, entry=_start, text_start=text_start, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=((mem_end - data_start) + 0xFFF) & ~0xFFF, import_rva=idt_start, import_size=idt_end - idt_start, iat_rva=iat_start, iat_size=iat_end - iat_start)
+    text_start:
+    align 16
+    _start:
+        if_arch aarch64
+            mov x0, 0
+            mov x1, 0
+            mov x2, 0
+            mov x9, sp
+            and x9, x9, -16
+            mov sp, x9
+            bl host_main
+            bl osproc.exit
+        else
+            xor ecx, ecx
+            xor edx, edx
+            xor r8d, r8d
+            and rsp, -16
+            sub rsp, 32
+            call host_main
+            mov rcx, rax
+            call osproc.exit
+        end
 else
     emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+    _start:
+        emit elf_exe.start_main(entry_fn=host_main)
 end
 
 // ---- Contracts ----
 
-if_abi darwin_a64
-    contract got_jit_wp_cb
-        callback
-        inputs    x0
-        outputs   none
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
+contract host_jit_alloc
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_net 0
+end
 
-    contract got_icache_cb
-        callback
-        inputs    x0, x1
-        outputs   none
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
+contract host_jit_write_begin
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_net 0
+end
 
-    contract darwin_jit_alloc
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
+contract host_jit_seal
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_net 0
+end
 
-    contract darwin_jit_seal
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
-
-    contract darwin_jit_free
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
-else
-    contract linux_jit_alloc
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
-
-    contract linux_jit_seal
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
-
-    contract linux_jit_free
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
+contract host_jit_free
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_net 0
 end
 
 contract cstr_len
@@ -200,21 +193,21 @@ end
 contract host_fs_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract host_proc_exec_impl
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract host_net_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
@@ -228,202 +221,101 @@ end
 contract host_pkg_searcher
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract host_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract host_main
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
-// ---- Entry Point ----
+// ---- Portable 6-ABI W^X JIT Slab Host Adapters (wrapping std/os/vm.asm) ----
 
 align 16
-_start:
-if_abi darwin_a64
-    bl host_main
-    mov x16, dsys.SYS_EXIT
-    svc 0x80
-    brk 0
-elseif_arch aarch64
-    ldr x0, [sp]
-    add x1, sp, #8
-    add x2, x0, #1
-    lsl x2, x2, #3
-    add x2, x1, x2
-    bl host_main
-    mov x8, sys.SYS_EXIT_GROUP
-    svc 0
-    brk 0
-else
-    mov rdi, [rsp]
-    lea rsi, [rsp + 8]
-    lea rdx, [rsi + rdi * 8 + 8]
-    and rsp, -16
-    call host_main
-    mov rdi, rax
-    mov eax, sys.SYS_EXIT_GROUP
-    syscall
-    ud2
-end
-
-// ---- JIT Host Hooks ----
-
-if_abi darwin_a64
-    // darwin_jit_alloc(x0=size) -> x0=rw_ptr (or 0)
-    align 16
-    darwin_jit_alloc:
-        frame save x29, x30, x19, align 16
-            movi x9, 0x3fff
-            add x1, x0, x9
-            movi x9, ~0x3fff
-            and x1, x1, x9
-            mov x0, 0
-            mov x2, dsys.PROT_READ | dsys.PROT_WRITE | dsys.PROT_EXEC
-            mov x3, dsys.MAP_PRIVATE | dsys.MAP_ANON | MAP_JIT
-            mov x4, -1
-            mov x5, 0
-            mov x16, dsys.SYS_MMAP
-            svc 0x80
-            b.cc .dj_mm_ok
-            mov x0, 0
-        .dj_mm_ok:
-            mov x19, x0
-            cbz x19, .dj_mm_done
-            mov x0, 0
-            addr x9, got_jit_wp
-            ldr x9, [x9]
-            blr x9  // advise:contract got_jit_wp_cb
-        .dj_mm_done:
-            mov x0, x19
+host_jit_alloc:
+    do
+        frame save abi.lr, align 16
+            invoke osvm.jit_alloc
         end
         ret
+    end
 
-    // darwin_jit_seal(x0=ptr, x1=size) -> x0=rx_ptr
+if_abi darwin
     align 16
-    darwin_jit_seal:
-        frame save x29, x30, x19, x20, align 16
-            mov x19, x0
-            movi x9, 0x3fff
-            add x20, x1, x9
-            movi x9, ~0x3fff
-            and x20, x20, x9
-
-            mov x0, 1
-            addr x9, got_jit_wp
-            ldr x9, [x9]
-            blr x9  // advise:contract got_jit_wp_cb
-
-            mov x0, x19
-            mov x1, x20
-            addr x9, got_icache
-            ldr x9, [x9]
-            blr x9  // advise:contract got_icache_cb
-
-            mov x0, x19
-        end
-        ret
-
-    // darwin_jit_free(x0=ptr, x1=size) -> x0=0
-    align 16
-    darwin_jit_free:
-        cbz x0, .dj_fr_done
-        cbz x1, .dj_fr_done
-        movi x9, 0x3fff
-        add x1, x1, x9
-        movi x9, ~0x3fff
-        and x1, x1, x9
-        mov x16, dsys.SYS_MUNMAP
-        svc 0x80
-    .dj_fr_done:
-        mov x0, 0
-        ret
-else
-    // linux_jit_alloc(a0=size) -> r0=rw_ptr (or 0)
-    align 16
-    linux_jit_alloc:
+    host_jit_write_begin:
         do
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-            let r0 @ abi.ret0, t0 @ abi.t0
-            a1 := a0
-            a0 = 0
-            a2 = sys.PROT_READ | sys.PROT_WRITE
-            a3 = sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-            a4 = -1
-            a5 = 0
-            sys_trap sys.SYS_MMAP
-            t0 = -4095
-            if r0 >=u t0 then
-                r0 = 0
+            let a2 @ abi.arg2
+            frame save abi.lr, align 16
+                addr @a2, data_seg
+                invoke osvm.jit_write_begin
             end
             ret
         end
 
-    // linux_jit_seal(a0=ptr, a1=size) -> r0=rx_ptr (or 0)
     align 16
-    linux_jit_seal:
+    host_jit_seal:
         do
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-            let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-            t0 := a0
-            t1 := a1
-            a2 = sys.PROT_READ | sys.PROT_EXEC
-            sys_trap sys.SYS_MPROTECT
-            if r0 ~= 0 then
-                r0 = 0
-                ret
-            end
-            if_arch x86
-            elseif_arch aarch64
-                add x11, @t0, @t1
-                mov x12, @t0
-            .dc_loop:
-                cmp x12, x11
-                b.hs .dc_done
-                dc cvau, x12
-                add x12, x12, #64
-                b .dc_loop
-            .dc_done:
-                dsb ish
-                mov x12, @t0
-            .ic_loop:
-                cmp x12, x11
-                b.hs .ic_done
-                ic ivau, x12
-                add x12, x12, #64
-                b .ic_loop
-            .ic_done:
-                dsb ish
-                isb
-            end
-            r0 := t0
-            ret
-        end
-
-    // linux_jit_free(a0=ptr, a1=size) -> r0=0
-    align 16
-    linux_jit_free:
-        do
-            let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-            if a0 ~= 0 then
-                if a1 ~= 0 then
-                    sys_trap sys.SYS_MUNMAP
+            let a0 @ abi.arg0, a2 @ abi.arg2, r0 @ abi.ret0, s_ptr @ abi.s0
+            frame save abi.lr, abi.s0, align 16
+                s_ptr := a0
+                addr @a2, data_seg
+                invoke osvm.jit_seal
+                if r0 == 0 then
+                    r0 := s_ptr
+                else
+                    r0 = 0
                 end
             end
-            r0 = 0
+            ret
+        end
+else
+    align 16
+    host_jit_write_begin:
+        do
+            let a2 @ abi.arg2
+            frame save abi.lr, align 16
+                a2 = 0
+                invoke osvm.jit_write_begin
+            end
+            ret
+        end
+
+    align 16
+    host_jit_seal:
+        do
+            let a0 @ abi.arg0, a2 @ abi.arg2, r0 @ abi.ret0, s_ptr @ abi.s0
+            frame save abi.lr, abi.s0, align 16
+                s_ptr := a0
+                a2 = 0
+                invoke osvm.jit_seal
+                if r0 == 0 then
+                    r0 := s_ptr
+                else
+                    r0 = 0
+                end
+            end
             ret
         end
 end
+
+align 16
+host_jit_free:
+    do
+        frame save abi.lr, align 16
+            invoke osvm.jit_free
+        end
+        ret
+    end
 
 // ---- Small Portable Helpers ----
 
@@ -1410,7 +1302,7 @@ host_proc_exec_impl:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_vm @ abi.s0, s_base @ abi.s1, s_nargs @ abi.s2, s_exe @ abi.s3, s_off @ abi.s4, s_i @ abi.s5
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(wstatus: u32, args_ok: u64, arg_ptr: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(opts: u8[72], args_ok: u64, arg_ptr: u64), align 16
             s_vm := a0
             s_base := a1
             s_nargs := a2
@@ -1552,16 +1444,25 @@ host_proc_exec_impl:
                     invoke kahlua.kahlua_val_set_str
                     r0 = 2
                 else
-                    a0 = 0
-                    mem32[stack + frame.wstatus] = a0:32
+                    // Zero SpawnIoOpts (72 bytes) and configure stdout capture
+                    t0 = 0
+                    mem64[stack + frame.opts + 0] = t0
+                    mem64[stack + frame.opts + 8] = t0
+                    addr @t1, fs_buf
+                    mem64[stack + frame.opts + 16] = t1
+                    movi @t1, FS_BUF_CAP
+                    mem64[stack + frame.opts + 24] = t1
+                    mem64[stack + frame.opts + 32] = t0
+                    mem64[stack + frame.opts + 40] = t0
+                    mem64[stack + frame.opts + 48] = t0
+                    mem64[stack + frame.opts + 56] = t0
+                    mem64[stack + frame.opts + 64] = t0
                     a0 := s_exe
                     addr @a1, proc_argv
                     addr @t0, saved_envp
                     a2 = mem64[t0]
-                    addr @a3, fs_buf
-                    movi @a4, FS_BUF_CAP
-                    addr_stack @a5, frame.wstatus
-                    invoke osproc.spawn_capture
+                    addr_stack @a3, frame.opts
+                    invoke osproc.spawn_io
                     if r0 <s 0 then
                         a0 := s_vm
                         a1 := s_base
@@ -1579,19 +1480,10 @@ host_proc_exec_impl:
                         a3 = 0
                         invoke kahlua.kahlua_val_set_str
                     else
-                        s_off := r0     // captured stdout length
-                        // Decode POSIX wait4 wstatus
+                        s_off = mem64[stack + frame.opts + 48]
                         s_i = 0
-                        s_i:32 = mem32[stack + frame.wstatus]
-                        t0 := s_i
-                        t0 &= 0x7f
-                        if t0 == 0 then
-                            s_i >>= 8
-                            s_i &= 0xff
-                        else
-                            s_i = 0
-                            s_i -= t0
-                        end
+                        s_i:32 = mem32[stack + frame.opts + 64]
+                        s_i = sext32(s_i)
                         a0 := s_vm
                         a1 := s_base
                         invoke kahlua.kahlua_slot_ptr
@@ -2447,20 +2339,21 @@ host_main:
                 goto .main_ret
             end
 
-            // Optional W^X Tier 1 JIT hooks
+            // Optional W^X bounded LRU Tier 1 JIT code-cache slab
             t0 = mem64[stack + frame.opt_jit]
             if t0 ~= 0 then
                 addr @a0, cli_vm
-                if_abi darwin_a64
-                    addr @a1, darwin_jit_alloc
-                    addr @a2, darwin_jit_seal
-                    addr @a3, darwin_jit_free
-                else
-                    addr @a1, linux_jit_alloc
-                    addr @a2, linux_jit_seal
-                    addr @a3, linux_jit_free
-                end
+                addr @a1, host_jit_alloc
+                addr @a2, host_jit_seal
+                addr @a3, host_jit_free
                 invoke kahlua.kahlua_set_jit_hooks
+
+                addr @a0, cli_vm
+                a1 = 0
+                movi @a2, JIT_SLAB_BYTES
+                addr @a3, host_jit_write_begin
+                addr @a4, host_jit_seal
+                invoke kahlua.kahlua_set_jit_slab
             end
 
             // Register opt-in `host` table & native dispatch
@@ -2656,50 +2549,78 @@ emit osio.text
 emit osfs.text
 emit osproc.text
 emit osrand.text
-if_abi linux
-    emit ostime.text
-    emit linux_os.ipc
-    emit linux_os.net
-    emit net_http.text
-    emit net_dns.text
-end
+emit ostime.text
+emit osvm.text
+emit osvm.text_jit
 emit osnet.text
 emit kahlua.text
 emit kahlua.rodata
 
 text_end:
-if_abi darwin_a64
-    align 0x4000
-
+if_abi darwin
+    if_arch aarch64
+        align 0x4000
+    else
+        align 0x1000
+    end
     data_seg:
-    got_jit_wp:
-        qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // _pthread_jit_write_protect_np
-    got_icache:
-        qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // _sys_icache_invalidate
-    align 0x4000
-
+        emit mo_exe.got_jit
     linkedit_seg:
-        dword 0, cf_starts - linkedit_seg, cf_imports - linkedit_seg, cf_syms - linkedit_seg
-        dword 2, mo.DYLD_CHAINED_IMPORT, 0, 0
-    cf_starts:
-        dword 4, 0, 0, cf_seg_data - cf_starts, 0, 0
-    cf_seg_data:
-        dword 24
-        word  mo.ARM64_PAGE_SIZE, mo.DYLD_CHAINED_PTR_64
-        qword data_seg - ehdr
-        dword 0
-        word  1, 0
-    cf_imports:
-        dword 1 | ((sym_jit_wp - cf_syms) << 9)
-        dword 1 | ((sym_icache - cf_syms) << 9)
-    cf_syms:
-        byte 0
-    sym_jit_wp: byte "_pthread_jit_write_protect_np", 0
-    sym_icache: byte "_sys_icache_invalidate", 0
-    align 16
+        emit mo_exe.fixups_jit(base=ehdr, data_seg=data_seg, linkedit_seg=linkedit_seg)
     linkedit_end:
 
     region bss, address=linkedit_seg
+        saved_envp:   reserve u8[8], align=8
+        cli_vm:       reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
+        cli_heap:     reserve u8[HEAP_BYTES], align=16
+        cli_src:      reserve u8[SRC_CAP], align=16
+        cli_out:      reserve u8[OUT_CAP], align=16
+        fs_buf:       reserve u8[FS_BUF_CAP], align=16
+        path_buf1:    reserve u8[PATH_CAP], align=16
+        path_buf2:    reserve u8[PATH_CAP], align=16
+        pkg_mod_buf:  reserve u8[MOD_PATH_CAP], align=16
+        pkg_err_buf:  reserve u8[PKG_ERR_CAP], align=16
+        walk_scratch: reserve u8[WALK_SCRATCH], align=16
+        net_buf:      reserve u8[NET_IO_CAP], align=16
+        proc_argv:    reserve u8[(PROC_MAX_ARGV + 1) * 8], align=8
+        proc_arena:   reserve u8[PROC_ARENA], align=16
+        mem_end:
+    end
+elseif_abi win64
+    align 0x1000
+    rdata_start:
+    iat_start:
+        emit osio.iat
+        emit osfs.iat
+        emit osproc.iat
+        emit osrand.iat
+        emit ostime.iat
+        emit osvm.iat
+        emit osnet.iat
+    iat_end:
+    align 4
+    idt_start:
+        emit osio.idt
+        emit osfs.idt
+        emit osproc.idt
+        emit osrand.idt
+        emit ostime.idt
+        emit osvm.idt
+        emit osnet.idt
+        fill 20, 0
+    idt_end:
+    align 8
+    emit osio.rdata
+    emit osfs.rdata
+    emit osproc.rdata
+    emit osrand.rdata
+    emit ostime.rdata
+    emit osvm.rdata
+    emit osnet.rdata
+    align 0x1000
+    rdata_end:
+    data_start:
+    region bss, address=data_start
         saved_envp:   reserve u8[8], align=8
         cli_vm:       reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
         cli_heap:     reserve u8[HEAP_BYTES], align=16

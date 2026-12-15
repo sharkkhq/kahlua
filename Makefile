@@ -59,16 +59,23 @@ kahlua/jit_a64.asm: src/jit_a64.hydro kahlua/core.asm kahlua/jit_rt.asm
 kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm
 	$(HYDRO) compile -t portable $< -o $@
 
-# Portable multi-OS/arch CLI runners (sysv_x64 + aapcs64 + darwin_a64)
-cli: $(BUILD_DIR)/kahlua_cli_x64 $(BUILD_DIR)/kahlua_cli_arm64 $(BUILD_DIR)/kahlua_cli_darwin_a64
+# Portable multi-OS/arch CLI runners (sysv_x64, darwin_x64, aapcs64, win64_a64, darwin_a64)
+cli: $(BUILD_DIR)/kahlua_cli_x64 $(BUILD_DIR)/kahlua_cli_darwin_x64 $(BUILD_DIR)/kahlua_cli_arm64 $(BUILD_DIR)/kahlua_cli_win64_a64.exe $(BUILD_DIR)/kahlua_cli_darwin_a64
 
 $(BUILD_DIR)/kahlua_cli_x64: tests/cli.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_x64.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target sysv_x64 -o $@ tests/cli.asm
 	@chmod +x $@
 
+$(BUILD_DIR)/kahlua_cli_darwin_x64: tests/cli.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_x64.asm | $(BUILD_DIR)
+	$(SAPPHIRE) build --target darwin_x64 -o $@ tests/cli.asm
+	@chmod +x $@
+
 $(BUILD_DIR)/kahlua_cli_arm64: tests/cli.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_a64.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target aapcs64 -o $@ tests/cli.asm
 	@chmod +x $@
+
+$(BUILD_DIR)/kahlua_cli_win64_a64.exe: tests/cli.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_a64.asm | $(BUILD_DIR)
+	$(SAPPHIRE) build --target win64_a64 -o $@ tests/cli.asm
 
 $(BUILD_DIR)/kahlua_cli_darwin_a64: tests/cli.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_a64.asm | $(BUILD_DIR)
 	$(SAPPHIRE) build --target darwin_a64 -o $@ tests/cli.asm
@@ -147,13 +154,15 @@ exe: | $(BUILD_DIR)
 
 gex: exe
 
-# Static multi-OS/arch Sapphire contract verification (sysv_x64, aapcs64, darwin_a64)
+# Static multi-OS/arch Sapphire contract verification (6-ABI runtime + 5-ABI full binaries)
 check:
-	$(SAPPHIRE) check --emit exe --prune --target sysv_x64,aapcs64,darwin_a64 --contracts tests/exe_smoke.asm
+	$(SAPPHIRE) check --check-unemitted --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts kahlua/rt.asm
+	$(SAPPHIRE) check --check-unemitted --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts kahlua/jit_rt.asm
+	$(SAPPHIRE) check --emit exe --prune --target sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts tests/exe_smoke.asm
 	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tests/host_test.asm
-	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tests/cli.asm
+	$(SAPPHIRE) check --target sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts tests/cli.asm
 	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tests/run_cases.asm
-	$(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts cli/kahlua_host.asm
+	$(SAPPHIRE) check --target sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts cli/kahlua_host.asm
 
 clean:
 	rm -rf $(BUILD_DIR)
