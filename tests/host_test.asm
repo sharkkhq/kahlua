@@ -157,6 +157,13 @@ contract run_test_18
     stack_net 0
 end
 
+contract run_test_19
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
 contract host_fn_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -3087,6 +3094,430 @@ run_test_18:
         ret
     end
 
+// Test 19: Uncapped Category 1 limits & kahlua_set_limit / kahlua_get_limit power-user controls
+//   - Verifies sensible defaults + UINT64_MAX sentinel on invalid kind
+//   - Verifies immediate clamping when lowering LIMIT_FRAMES & LIMIT_STACK (no pre-alloc cap bypass!)
+//   - Verifies uncapping (0) allows growable table.unpack (>512) & deep recursion
+//   - Verifies KAHLUA_LIMIT_JIT_CODE gating + uncapped >600-instruction JIT compilation
+//   - Verifies KBC1 dump/load round-trip with 270 captured upvalues (> old 255 cap!)
+align 16
+run_test_19:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ok @ abi.s0, s_slab @ abi.s1, s_len @ abi.s2, s_h256 @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_ok = 1
+            s_slab = 0
+            s_h256 = 0
+            addr @t0, t18_fail_seal
+            t1 = 0
+            mem64[t0] = t1
+
+            // Initialize VM (128 KiB heap)
+            addr @a0, test_vm
+            addr @a1, test_heap
+            movi @a2, HEAP_BYTES
+            invoke kahlua.kahlua_init
+            if r0:32 ~= 0 then
+                s_ok = 0
+            end
+
+            // 1. Check defaults & invalid-kind sentinel (UINT64_MAX)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_STACK
+                invoke kahlua.kahlua_get_limit
+                movi @t0, 65536
+                if r0 ~= t0 then
+                    s_ok = 0
+                end
+
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_FRAMES
+                invoke kahlua.kahlua_get_limit
+                movi @t0, 4096
+                if r0 ~= t0 then
+                    s_ok = 0
+                end
+
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_CORO_DEPTH
+                invoke kahlua.kahlua_get_limit
+                if r0 ~= 200 then
+                    s_ok = 0
+                end
+
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_MSGH_DEPTH
+                invoke kahlua.kahlua_get_limit
+                if r0 ~= 64 then
+                    s_ok = 0
+                end
+
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_JIT_CODE
+                invoke kahlua.kahlua_get_limit
+                if r0 ~= 0 then
+                    s_ok = 0
+                end
+
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_JIT_BYTES
+                invoke kahlua.kahlua_get_limit
+                if r0 ~= 0 then
+                    s_ok = 0
+                end
+
+                addr @a0, test_vm
+                a1 = 99
+                invoke kahlua.kahlua_get_limit
+                t0 = -1
+                if r0 ~= t0 then
+                    s_ok = 0
+                end
+            end
+
+            // 2. Lower LIMIT_FRAMES = 12 (below initial frame_cap=64!) -> rec(20) MUST fail with stack overflow!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_FRAMES
+                a2 = 12
+                invoke kahlua.kahlua_set_limit
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_low_frames
+                movi @a2, tc_19_low_frames_e - tc_19_low_frames
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Uncap LIMIT_FRAMES = 0 -> rec(80) MUST succeed!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_FRAMES
+                a2 = 0
+                invoke kahlua.kahlua_set_limit
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_hi_frames
+                movi @a2, tc_19_hi_frames_e - tc_19_hi_frames
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 3. Lower LIMIT_STACK = 48 (below initial stack_cap=512!) -> unpack(100) MUST fail!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_STACK
+                a2 = 48
+                invoke kahlua.kahlua_set_limit
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_low_stack
+                movi @a2, tc_19_low_stack_e - tc_19_low_stack
+                movi @a3, 200000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // Uncap LIMIT_STACK = 0 -> unpack(600) MUST grow stack past 512 and succeed!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_STACK
+                a2 = 0
+                invoke kahlua.kahlua_set_limit
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_hi_stack
+                movi @a2, tc_19_hi_stack_e - tc_19_hi_stack
+                movi @a3, 300000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 4. Uncapped JIT (>550 instructions > old 512 cap!) + KAHLUA_LIMIT_JIT_CODE power-user gate!
+            if s_ok ~= 0 then
+                movi @a0, 262144
+                invoke osvm.alloc_rw
+                s_h256 := r0
+                if s_h256 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_destroy
+                addr @a0, test_vm
+                a1 := s_h256
+                movi @a2, 262144
+                invoke kahlua.kahlua_init
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                movi @a0, 65536
+                invoke osvm.jit_alloc
+                s_slab := r0
+                if s_slab == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 := s_slab
+                movi @a2, 65536
+                addr @a3, t18_jit_write_begin
+                addr @a4, t18_jit_seal
+                invoke kahlua.kahlua_set_jit_slab
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            // Gate JIT to <= 100 instructions -> big_fn (~650 insns) MUST stay uncompiled (jit_code == 0)!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_JIT_CODE
+                a2 = 100
+                invoke kahlua.kahlua_set_limit
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_big_jit
+                movi @a2, tc_19_big_jit_e - tc_19_big_jit
+                movi @a3, 400000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t19_k_big
+                a2 = 6
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                else
+                    addr @t0, t12_val0
+                    t0 = mem64[t0 + 8]     // KClosure*
+                    t0 = mem64[t0 + 16]    // KProto*
+                    t1 = mem64[t0 + 64]    // jit_code (must be 0!)
+                    if t1 ~= 0 then
+                        s_ok = 0
+                    end
+                end
+            end
+            // Uncap LIMIT_JIT_CODE = 0 -> big_fn (~650 insns > old 512!) MUST now JIT-compile (jit_code != 0)!
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = kahlua.KAHLUA_LIMIT_JIT_CODE
+                a2 = 0
+                invoke kahlua.kahlua_set_limit
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_big_run
+                movi @a2, tc_19_big_run_e - tc_19_big_run
+                movi @a3, 400000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t19_k_big
+                a2 = 6
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                addr @t0, t12_val0
+                t0 = mem64[t0 + 8]     // KClosure*
+                t0 = mem64[t0 + 16]    // KProto*
+                t1 = mem64[t0 + 64]    // jit_code (must be NON-ZERO!)
+                if t1 == 0 then
+                    s_ok = 0
+                end
+            end
+
+            // 5. KBC1 round-trip with 270 captured upvalues (> old 255 cap!)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                invoke kahlua.kahlua_destroy
+                addr @a0, test_vm
+                a1 := s_h256
+                movi @a2, 262144
+                invoke kahlua.kahlua_init
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, tc_19_up270
+                movi @a2, tc_19_up270_e - tc_19_up270
+                movi @a3, 400000
+                addr @a4, test_out
+                movi @a5, OUT_CAP
+                invoke kahlua.kahlua_eval
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t19_k_upchunk
+                a2 = 7
+                addr @a3, t12_val0
+                invoke kahlua.kahlua_get_global
+                r0 &= 0xff
+                if r0 == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val0
+                addr @a2, t19_kbc_buf
+                movi @a3, 16384
+                invoke kahlua.kahlua_dump_kbc1
+                s_len := r0
+                if r1:32 ~= 0 then
+                    s_ok = 0
+                end
+                if s_len == 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t19_kbc_buf
+                a2 := s_len
+                addr @a3, t12_val1
+                invoke kahlua.kahlua_load_kbc1
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                addr @a1, t12_val1
+                a2 = 0
+                a3 = 0
+                movi @a4, 200000
+                invoke kahlua.kahlua_call_val
+                if r0:32 ~= 0 then
+                    s_ok = 0
+                end
+            end
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                addr @a2, t12_val0
+                invoke kahlua.kahlua_get_result
+                addr @a0, t12_val0
+                invoke kahlua.kahlua_val_as_int
+                movi @t0, 36585
+                if r0 ~= t0 then
+                    s_ok = 0
+                end
+            end
+
+            // Cleanup
+            addr @a0, test_vm
+            invoke kahlua.kahlua_destroy
+            if s_slab ~= 0 then
+                a0 := s_slab
+                movi @a1, 65536
+                invoke osvm.jit_free
+            end
+            if s_h256 ~= 0 then
+                a0 := s_h256
+                movi @a1, 262144
+                invoke osvm.free
+            end
+
+            if s_ok ~= 0 then
+                addr @a0, s_pass
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_19
+                movi @a1, tn_19_e - tn_19
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_pass
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                addr @a0, s_fail
+                a1 = 7
+                invoke print_str
+                addr @a0, tn_19
+                movi @a1, tn_19_e - tn_19
+                invoke print_str
+                addr @a0, s_nl
+                a1 = 1
+                invoke print_str
+                addr @t0, n_fail
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            end
+        end
+        ret
+    end
+
 // Host native callback for Test 11:
 //   ABI: arg0 = vm, arg1 = native_id, arg2 = nargs -> ret0 = nret (or -1 on error)
 align 16
@@ -3465,6 +3896,9 @@ host_main:
             // 18. Issue #18: bounded 4 KiB LRU W^X code-cache slab + live Win64 x64 JIT execution
             invoke run_test_18
 
+            // 19. Uncapped Category 1 limits, kahlua_set_limit controls, >512-insn JIT & 270-upval KBC1
+            invoke run_test_19
+
             // Summary & return exit code
             addr @t0, n_fail
             t1 = mem64[t0]
@@ -3751,6 +4185,26 @@ tc_18_gc_unlink_e:
 tc_18_win64_setup: byte "local function wh_loc(x) return x * 3 + 1 end\nwh = wh_loc\nfunction wm(n) local s = 0; for i = 1, n do s = s + wh_loc(i) end; return s end\nlocal function wr_loc(n) if n == 0 then return 0 elseif n == 103 then return #tostring(n) elseif 100 <= n then return 1 + wr_loc(n + 1) end return n + wr_loc(n - 1) end\nwr = wr_loc"
 tc_18_win64_setup_e:
 
+// Test 19: Uncapped Category 1 limits & kahlua_set_limit / kahlua_get_limit controls
+tn_19: byte "19. Configurable limits (clamp/uncap), >600-insn JIT & 270-upval KBC1"
+tn_19_e:
+t19_k_big:     byte "big_fn"
+t19_k_upchunk: byte "upchunk"
+tc_19_low_frames: byte "function r19(n) if n<=0 then return 0 end return 1+r19(n-1) end\nlocal ok, e = pcall(r19, 20)\nassert(not ok)"
+tc_19_low_frames_e:
+tc_19_hi_frames: byte "assert(r19(80) == 80)"
+tc_19_hi_frames_e:
+tc_19_low_stack: byte "local t = {} for i=1,100 do t[i]=i end\nlocal ok = pcall(function() return select('#', table.unpack(t)) end)\nassert(not ok)"
+tc_19_low_stack_e:
+tc_19_hi_stack: byte "local t = {} for i=1,600 do t[i]=i end\nassert(select('#', table.unpack(t)) == 600)"
+tc_19_hi_stack_e:
+tc_19_big_jit: byte "local p = {'return function(x) local s=x\\n'} for i=1,550 do p[#p+1]='s=s+1\\n' end p[#p+1]='return s end'\nbig_fn = assert(load(table.concat(p)))()\nfor k=1,8 do assert(big_fn(10) == 560) end"
+tc_19_big_jit_e:
+tc_19_big_run: byte "for k=1,8 do assert(big_fn(20) == 570) end"
+tc_19_big_run_e:
+tc_19_up270: byte "local p = {} for i=1,270 do p[#p+1]='local u'..i..'='..i..'\\n' end p[#p+1]='local f=function() return 0' for i=1,270 do p[#p+1]='+u'..i end p[#p+1]=' end return f()'\nupchunk = assert(load(table.concat(p)))"
+tc_19_up270_e:
+
 text_end:
 if_abi darwin_a64
     align 0x4000
@@ -3774,5 +4228,6 @@ bss_start:
     t13_ctx_val: reserve u64, align=8
     t17_bad_buf: reserve u8[4096], align=16
     t18_fail_seal: reserve u64, align=8
+    t19_kbc_buf: reserve u8[16384], align=16
 bss_end:
 end
