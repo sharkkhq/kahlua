@@ -94,6 +94,7 @@ NATIVE_CORO_RESUME = 84
 NATIVE_CORO_YIELD  = 85
 NATIVE_CORO_WRAP   = 87
 NATIVE_REQUIRE     = 90
+NATIVE_STRING_DUMP = 92
 
 contract vm_run_fast
     inputs    abi.arg0, abi.arg1
@@ -1497,6 +1498,9 @@ vm_run_fast:
                     goto .slow
                 end
                 if t0 == NATIVE_REQUIRE then
+                    goto .slow
+                end
+                if t0 == NATIVE_STRING_DUMP then
                     goto .slow
                 end
                 if s_fuel == 0 then

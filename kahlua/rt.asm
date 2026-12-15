@@ -184,7 +184,7 @@ contract rt_call_u64_u64
     stack_net 0
 end
 
-RT_STR_COUNT = 180
+RT_STR_COUNT = 181
 
 region rodata
     align 8
@@ -368,6 +368,7 @@ region rodata
     rs_177: byte "config", 0
     rs_178: byte "./?.lua;./?/init.lua", 0
     rs_179: byte 47, 10, 59, 10, 63, 10, 33, 10, 45, 10, 0
+    rs_180: byte "dump", 0
 
     align 8
     rs_offs:
@@ -416,6 +417,7 @@ region rodata
         dword rs_168 - rs_0, rs_169 - rs_0, rs_170 - rs_0, rs_171 - rs_0
         dword rs_172 - rs_0, rs_173 - rs_0, rs_174 - rs_0, rs_175 - rs_0
         dword rs_176 - rs_0, rs_177 - rs_0, rs_178 - rs_0, rs_179 - rs_0
+        dword rs_180 - rs_0
 
     rs_lens:
         byte 3, 4, 5, 7, 6, 6, 5, 8
@@ -440,7 +442,7 @@ region rodata
         byte 9, 6, 5, 6, 4, 11, 7, 6
         byte 9, 6, 4, 28, 37, 41, 41, 31
         byte 31, 24, 5, 7, 7, 6, 7, 9
-        byte 4, 6, 20, 10
+        byte 4, 6, 20, 10, 4
 end
 
 region text

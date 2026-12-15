@@ -104,6 +104,7 @@ const NATIVE_STRING_MATCH:       u32 = 77
 const NATIVE_STRING_GMATCH:      u32 = 78
 const NATIVE_STRING_GMATCH_ITER: u32 = 79
 const NATIVE_STRING_GSUB:        u32 = 80
+const NATIVE_STRING_DUMP:        u32 = 92
 const NATIVE_LOAD:               u32 = 81
 const NATIVE_COLLECTGARBAGE:     u32 = 82
 const NATIVE_CORO_CREATE:        u32 = 83
@@ -194,6 +195,7 @@ const RT_STR_DEBUG:        u32 = 119
 const RT_STR_TRACEBACK:    u32 = 120
 const RT_STR_CHUNK_STRING: u32 = 121
 const RT_STR_PACKSIZE:     u32 = 123
+const RT_STR_DUMP:         u32 = 180
 const RT_STR_MATCH:        u32 = 124
 const RT_STR_GMATCH:       u32 = 125
 const RT_STR_GSUB:         u32 = 126
@@ -571,6 +573,7 @@ export function kahlua_open_stdlib(vm: *core.VmState)
         reg_fn(vm, s_tbl, RT_STR_MATCH,    NATIVE_STRING_MATCH)
         reg_fn(vm, s_tbl, RT_STR_GMATCH,   NATIVE_STRING_GMATCH)
         reg_fn(vm, s_tbl, RT_STR_GSUB,     NATIVE_STRING_GSUB)
+        reg_fn(vm, s_tbl, RT_STR_DUMP,     NATIVE_STRING_DUMP)
         local sk: *core.KStr = core.kstr_new_rt(vm, RT_STR_STRING)
         if (sk as u64) ~= 0 then
             local sv: core.KVal
