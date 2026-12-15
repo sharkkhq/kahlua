@@ -51,11 +51,25 @@ const PROTO_IMM_SHARED: u32 = 8
 const BLK_FREE: u32 = 0
 const BLK_USED: u32 = 1
 
-// ---- VM Limits ----
-const STACK_CAP:     u32 = 512
-const MAX_STACK_CAP: u32 = 8192
-const FRAME_CAP:     u32 = 64
-const ROOT_CAP:      u32 = 128
+// ---- VM Limits & Defaults ----
+const STACK_CAP:              u32 = 512
+const FRAME_CAP:              u32 = 64
+const ROOT_CAP:               u32 = 128
+
+const DEFAULT_MAX_STACK:      u64 = 65536
+const DEFAULT_MAX_FRAMES:     u64 = 4096
+const DEFAULT_MAX_CORO_DEPTH: u64 = 200
+const DEFAULT_MAX_MSGH_DEPTH: u64 = 64
+const HARD_MAX_STACK:         u64 = 0x07FFFFFF // keeps (slots * 16) safely < 2 GiB (fits u32 BlockHdr.size)
+const HARD_MAX_FRAMES:        u64 = 0x03FFFFFF // keeps (frames * 48) safely < 3 GiB (fits u32 BlockHdr.size)
+const HARD_MAX_C_DEPTH:       u64 = 65534      // prevents u16 c_nny / coro_depth wraparound
+
+const KAHLUA_LIMIT_STACK:      u32 = 0
+const KAHLUA_LIMIT_FRAMES:     u32 = 1
+const KAHLUA_LIMIT_CORO_DEPTH: u32 = 2
+const KAHLUA_LIMIT_MSGH_DEPTH: u32 = 3
+const KAHLUA_LIMIT_JIT_CODE:   u32 = 4
+const KAHLUA_LIMIT_JIT_BYTES:  u32 = 5
 
 // ---- Error Kinds ----
 const ERR_OK:      u32 = 0
@@ -75,9 +89,15 @@ const VM_EXT_YIELD_QUEUE:  u64 = 27
 const VM_EXT_HASH_K0:      u64 = 28
 const VM_EXT_HASH_K1:      u64 = 29
 const VM_EXT_GC_TOMB_CUR:  u64 = 30
-const VM_EXT_GC_SWEEP_PP:  u64 = 31
-const VM_EXT_GC_STEP_WORK: u64 = 32
-const VM_EXT_JIT_SLAB:     u64 = 33
+const VM_EXT_GC_SWEEP_PP:     u64 = 31
+const VM_EXT_GC_STEP_WORK:    u64 = 32
+const VM_EXT_JIT_SLAB:        u64 = 33
+const VM_EXT_MAX_STACK:       u64 = 34
+const VM_EXT_MAX_FRAMES:      u64 = 35
+const VM_EXT_MAX_CORO_DEPTH:  u64 = 36
+const VM_EXT_MAX_MSGH_DEPTH:  u64 = 37
+const VM_EXT_MAX_JIT_CODE:    u64 = 38
+const VM_EXT_MAX_JIT_BYTES:   u64 = 39
 
 const JIT_NODE_NONE:       u32 = 0xFFFFFFFF
 const JIT_SLAB_INIT_NODES: u32 = 64
@@ -612,12 +632,12 @@ export function gc_push_root(vm: *VmState, obj: *GCHdr)
         return
     end
     if vm.gc_root_top >= vm.gc_root_cap then
-        local nc: u32 = vm.gc_root_cap * 2
-        if nc < ROOT_CAP then nc = ROOT_CAP end
-        if nc <= 4096 then
+        local nc: u64 = (vm.gc_root_cap as u64) * 2
+        if nc < (ROOT_CAP as u64) then nc = ROOT_CAP as u64 end
+        if nc <= 0x0FFFFFFF then
             local prev_p: u32 = vm.gc_paused
             vm.gc_paused = 1
-            local nb: *u8 = heap_alloc_raw(vm, (nc as u64) * 8)
+            local nb: *u8 = heap_alloc_raw(vm, nc * 8)
             vm.gc_paused = prev_p
             if (nb as u64) ~= 0 then
                 if (vm.gc_roots as u64) ~= 0 and vm.gc_root_top > 0 then
@@ -625,7 +645,7 @@ export function gc_push_root(vm: *VmState, obj: *GCHdr)
                     heap_free_raw(vm, vm.gc_roots as *u8)
                 end
                 vm.gc_roots = nb as *u64
-                vm.gc_root_cap = nc
+                vm.gc_root_cap = nc as u32
             end
         end
     end
@@ -1229,6 +1249,10 @@ end
 
 export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if bytes == 0 then
+        return nil
+    end
+    if bytes > 0xFFFFFFE0 then
+        vm.err_kind = ERR_OOM
         return nil
     end
     local need: u64 = ((bytes + 15) & (~(15 as u64))) + 16
@@ -3302,10 +3326,20 @@ export function vm_init_core_seeded(vm: *VmState, heap_ptr: *u8, heap_bytes: u64
         end
         vm.small_bins[VM_EXT_HASH_K0] = k0
         vm.small_bins[VM_EXT_HASH_K1] = k1
+        vm.small_bins[VM_EXT_MAX_STACK] = DEFAULT_MAX_STACK
+        vm.small_bins[VM_EXT_MAX_FRAMES] = DEFAULT_MAX_FRAMES
+        vm.small_bins[VM_EXT_MAX_CORO_DEPTH] = DEFAULT_MAX_CORO_DEPTH
+        vm.small_bins[VM_EXT_MAX_MSGH_DEPTH] = DEFAULT_MAX_MSGH_DEPTH
+        vm.small_bins[VM_EXT_MAX_JIT_CODE] = 0
+        vm.small_bins[VM_EXT_MAX_JIT_BYTES] = 0
         base_addr += 512
         avail -= 512
     end
 
+    // BlockHdr.size is u32: clamp initial free block to 4 GiB - 16 so large heaps never truncate
+    if avail > 0xFFFFFFF0 then
+        avail = 0xFFFFFFF0
+    end
     local init_blk: *BlockHdr = base_addr as *BlockHdr
     init_blk.size = avail as u32
     init_blk.flags = BLK_FREE
@@ -3454,13 +3488,137 @@ export function kahlua_vm_set_hash_seed(vm: *VmState, k0: u64, k1: u64): i32
     return 0
 end
 
+// ---- Configurable Runtime Limits (0 = unlimited; sensible defaults on init) ----
+
+export function kahlua_vm_get_limit(vm: *const VmState, kind: u32): u64
+    if (vm as u64) == 0 or kind > KAHLUA_LIMIT_JIT_BYTES then
+        return 0xFFFFFFFFFFFFFFFF
+    end
+    if (vm.small_bins as u64) == 0 then
+        if kind == KAHLUA_LIMIT_STACK then return DEFAULT_MAX_STACK
+        elseif kind == KAHLUA_LIMIT_FRAMES then return DEFAULT_MAX_FRAMES
+        elseif kind == KAHLUA_LIMIT_CORO_DEPTH then return DEFAULT_MAX_CORO_DEPTH
+        elseif kind == KAHLUA_LIMIT_MSGH_DEPTH then return DEFAULT_MAX_MSGH_DEPTH
+        else return 0 end
+    end
+    return vm.small_bins[VM_EXT_MAX_STACK + (kind as u64)]
+end
+
+export function vm_eff_max_stack(vm: *const VmState): u64
+    local lim: u64 = kahlua_vm_get_limit(vm, KAHLUA_LIMIT_STACK)
+    if lim == 0 or lim > HARD_MAX_STACK then
+        return HARD_MAX_STACK
+    end
+    return lim
+end
+
+export function vm_eff_max_frames(vm: *const VmState): u64
+    local lim: u64 = kahlua_vm_get_limit(vm, KAHLUA_LIMIT_FRAMES)
+    if lim == 0 or lim > HARD_MAX_FRAMES then
+        return HARD_MAX_FRAMES
+    end
+    return lim
+end
+
+export function vm_eff_max_c_depth(vm: *const VmState): u64
+    local lim: u64 = kahlua_vm_get_limit(vm, KAHLUA_LIMIT_CORO_DEPTH)
+    if lim == 0 or lim > HARD_MAX_C_DEPTH then
+        return HARD_MAX_C_DEPTH
+    end
+    return lim
+end
+
+export function vm_eff_max_msgh_depth(vm: *const VmState): u64
+    local lim: u64 = kahlua_vm_get_limit(vm, KAHLUA_LIMIT_MSGH_DEPTH)
+    if lim == 0 or lim > HARD_MAX_C_DEPTH then
+        return HARD_MAX_C_DEPTH
+    end
+    return lim
+end
+
+export function kahlua_vm_set_limit(vm: *VmState, kind: u32, value: u64): i32
+    if (vm as u64) == 0 or (vm.small_bins as u64) == 0 or kind > KAHLUA_LIMIT_JIT_BYTES then
+        return -1
+    end
+    vm.small_bins[VM_EXT_MAX_STACK + (kind as u64)] = value
+    // Immediately clamp pre-allocated stack_cap / frame_cap so lowering a limit cannot be bypassed!
+    // (heap_free_raw reads BlockHdr.size at ptr-16, so clamping cap fields is always free-safe.)
+    if kind == KAHLUA_LIMIT_STACK and value > 0 then
+        local eff: u64 = value
+        if eff > HARD_MAX_STACK then eff = HARD_MAX_STACK end
+        local min_s: u64 = (vm.stack_top as u64) + 16
+        if vm.frame_count > 0 and (vm.frames as u64) ~= 0 then
+            local tfr: *CallFrame = ((vm.frames as u64) + ((vm.frame_count - 1) as u64) * 48) as *CallFrame
+            local fe: u64 = ((tfr.base as u64) + (tfr.num_locals as u64)) + 16
+            if fe > min_s then min_s = fe end
+        end
+        local new_cap: u64 = eff
+        if new_cap < min_s then new_cap = min_s end
+        if (vm.stack_cap as u64) > new_cap then
+            vm.stack_cap = new_cap as u32
+        end
+        local cur: *GCHdr = vm.gc_all
+        while (cur as u64) ~= 0 do
+            if cur.kind == GC_THREAD then
+                local co: *KCoro = cur as *KCoro
+                local cmin: u64 = (co.stack_top as u64) + 16
+                if co.frame_count > 0 and (co.frames as u64) ~= 0 then
+                    local cfr: *CallFrame = ((co.frames as u64) + ((co.frame_count - 1) as u64) * 48) as *CallFrame
+                    local cfe: u64 = ((cfr.base as u64) + (cfr.num_locals as u64)) + 16
+                    if cfe > cmin then cmin = cfe end
+                end
+                local ccap: u64 = eff
+                if ccap < cmin then ccap = cmin end
+                if (co.stack_cap as u64) > ccap then
+                    co.stack_cap = ccap as u32
+                end
+            end
+            cur = cur.next_gc
+        end
+    elseif kind == KAHLUA_LIMIT_FRAMES and value > 0 then
+        local eff: u64 = value
+        if eff > HARD_MAX_FRAMES then eff = HARD_MAX_FRAMES end
+        local new_fc: u64 = eff
+        if new_fc < (vm.frame_count as u64) then new_fc = vm.frame_count as u64 end
+        if (vm.frame_cap as u64) > new_fc then
+            vm.frame_cap = new_fc as u32
+        end
+        local cur: *GCHdr = vm.gc_all
+        while (cur as u64) ~= 0 do
+            if cur.kind == GC_THREAD then
+                local co: *KCoro = cur as *KCoro
+                local cfc: u64 = eff
+                if cfc < (co.frame_count as u64) then cfc = co.frame_count as u64 end
+                if (co.frame_cap as u64) > cfc then
+                    co.frame_cap = cfc as u32
+                end
+            end
+            cur = cur.next_gc
+        end
+    elseif kind == KAHLUA_LIMIT_JIT_CODE or kind == KAHLUA_LIMIT_JIT_BYTES then
+        // Allow previously skipped/uncompiled protos to retry JIT under updated limits
+        local cur: *GCHdr = vm.gc_all
+        while (cur as u64) ~= 0 do
+            if cur.kind == GC_PROTO then
+                local p: *KProto = cur as *KProto
+                if (p.jit_code as u64) == 0 and p.hot_count ~= 0xFFFFFFFF then
+                    p.hot_count = 0
+                end
+            end
+            cur = cur.next_gc
+        end
+    end
+    return 0
+end
+
 // ---- Stack Growth & Host FFI Helpers ----
 
 export function vm_ensure_stack(vm: *VmState, need: u32): bool
     if need <= vm.stack_cap then
         return true
     end
-    if need > MAX_STACK_CAP then
+    local max_stk: u64 = vm_eff_max_stack(vm)
+    if (need as u64) > max_stk then
         vm.err_kind = ERR_RUNTIME
         local s: *KStr = kstr_new_rt(vm, RT_STR_ERR_STACK)
         if (s as u64) ~= 0 then
@@ -3470,11 +3628,16 @@ export function vm_ensure_stack(vm: *VmState, need: u32): bool
         end
         return false
     end
-    local nc: u32 = vm.stack_cap * 2
+    local nc: u64 = (vm.stack_cap as u64) * 2
     if nc < 64 then nc = 64 end
-    while nc < need do nc = nc * 2 end
-    if nc > MAX_STACK_CAP then nc = MAX_STACK_CAP end
-    local nb: *u8 = heap_alloc_raw(vm, (nc as u64) * 16)
+    while nc < (need as u64) do nc = nc * 2 end
+    if nc > max_stk then nc = max_stk end
+    local nb: *u8 = heap_alloc_raw(vm, nc * 16)
+    if (nb as u64) == 0 and nc > (need as u64) then
+        // Tight heap fallback: retry with exact `need` before reporting OOM
+        nc = need as u64
+        nb = heap_alloc_raw(vm, nc * 16)
+    end
     if (nb as u64) == 0 then
         vm.err_kind = ERR_OOM
         local s: *KStr = kstr_new_rt(vm, RT_STR_ERR_OOM)
@@ -3490,8 +3653,8 @@ export function vm_ensure_stack(vm: *VmState, need: u32): bool
     if (old_stack as u64) ~= 0 and old_cap > 0 then
         rt.rt_memcpy(nb, old_stack as *const u8, (old_cap as u64) * 16)
     end
-    if nc > old_cap then
-        rt.rt_memset(((nb as u64) + (old_cap as u64) * 16) as *u8, 0, ((nc - old_cap) as u64) * 16)
+    if nc > (old_cap as u64) then
+        rt.rt_memset(((nb as u64) + (old_cap as u64) * 16) as *u8, 0, (nc - (old_cap as u64)) * 16)
     end
     if (old_stack as u64) ~= 0 then
         local old_lo: u64 = old_stack as u64
@@ -3508,7 +3671,7 @@ export function vm_ensure_stack(vm: *VmState, need: u32): bool
         heap_free_raw(vm, old_stack as *u8)
     end
     vm.stack = nb as *KVal
-    vm.stack_cap = nc
+    vm.stack_cap = nc as u32
     return true
 end
 

@@ -1675,17 +1675,21 @@ vm_run_fast:
                         a5 = 0              // entry_pc = 0
                         goto .enter_jit
                     end
-                    t1 += 1
-                    mem32[a5 + 72] = t1
-                    if t1 == 4 then
-                        mem64[s_vm + 120] = s_fuel
-                        a0 := s_vm
-                        a1 := a5
-                        invoke vm_jit_compile
-                        a1 := r0
-                        if a1 ~= 0 then
-                            a5 = 0
-                            goto .enter_jit
+                    t0 := t1
+                    t0 &= 0xFFFF
+                    if t0 <u 4 then
+                        t1 += 1
+                        mem32[a5 + 72] = t1
+                        if t1 == 4 then
+                            mem64[s_vm + 120] = s_fuel
+                            a0 := s_vm
+                            a1 := a5
+                            invoke vm_jit_compile
+                            a1 := r0
+                            if a1 ~= 0 then
+                                a5 = 0
+                                goto .enter_jit
+                            end
                         end
                     end
                 end
@@ -1902,17 +1906,21 @@ vm_run_fast:
                         a5 = 0
                         goto .enter_jit
                     end
-                    t1 += 1
-                    mem32[a5 + 72] = t1
-                    if t1 == 4 then
-                        mem64[s_vm + 120] = s_fuel
-                        a0 := s_vm
-                        a1 := a5
-                        invoke vm_jit_compile
-                        a1 := r0
-                        if a1 ~= 0 then
-                            a5 = 0
-                            goto .enter_jit
+                    t0 := t1
+                    t0 &= 0xFFFF
+                    if t0 <u 4 then
+                        t1 += 1
+                        mem32[a5 + 72] = t1
+                        if t1 == 4 then
+                            mem64[s_vm + 120] = s_fuel
+                            a0 := s_vm
+                            a1 := a5
+                            invoke vm_jit_compile
+                            a1 := r0
+                            if a1 ~= 0 then
+                                a5 = 0
+                                goto .enter_jit
+                            end
                         end
                     end
                 end

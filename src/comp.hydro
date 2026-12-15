@@ -326,7 +326,7 @@ struct Compiler
     pad_prev:        u32
 end
 
-const MAX_LOCAL_SLOT:  u32 = 65535
+const MAX_LOCAL_SLOT:  u32 = 65519 // local_stack_idx(slot) = slot + 16 <= 65534 -> max_stack <= 65535 (16-bit Bx)
 const MAX_UPVAL_IDX:   u32 = 65535
 const MAX_PARSE_DEPTH: u32 = 200
 

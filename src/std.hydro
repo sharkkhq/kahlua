@@ -2575,10 +2575,19 @@ function nat_table_unpack(vm: *core.VmState, base: u32, nargs: u32): i64
     end
     if lo > hi then return 0 end
     local diff: u64 = (hi as u64) - (lo as u64)
-    if diff >= (vm.stack_cap as u64) or ((base as u64) + diff + 5) > (vm.stack_cap as u64) then
+    local max_stk: u64 = core.vm_eff_max_stack(vm)
+    if diff >= max_stk or ((base as u64) + diff + 5) > max_stk then
         return set_err_rt(vm, RT_STR_ERR_STACK)
     end
     local cnt: u64 = diff + 1
+    if ((base as u64) + cnt + 4) > (vm.stack_cap as u64) then
+        core.gc_push_root(vm, tbl as *core.GCHdr)
+        local ok_es: bool = core.vm_ensure_stack(vm, ((base as u64) + cnt + 4) as u32)
+        core.gc_pop_roots(vm, 1)
+        if not ok_es then
+            return -1
+        end
+    end
     for i in 0 ..< cnt do
         if vm.fuel == 0 then
             vm.err_kind = ERR_FUEL
@@ -3142,8 +3151,17 @@ function nat_string_byte(vm: *core.VmState, base: u32, nargs: u32): i64
     if hi > slen then hi = slen end
     if lo > hi then return 0 end
     local cnt: u64 = ((hi - lo) as u64) + 1
-    if (base as u64) + cnt + 4 > (vm.stack_cap as u64) then
+    local max_stk: u64 = core.vm_eff_max_stack(vm)
+    if cnt >= max_stk or ((base as u64) + cnt + 4) > max_stk then
         return set_err_rt(vm, RT_STR_ERR_STACK)
+    end
+    if ((base as u64) + cnt + 4) > (vm.stack_cap as u64) then
+        core.gc_push_root(vm, s as *core.GCHdr)
+        local ok_es: bool = core.vm_ensure_stack(vm, ((base as u64) + cnt + 4) as u32)
+        core.gc_pop_roots(vm, 1)
+        if not ok_es then
+            return -1
+        end
     end
     for i in 0 ..< cnt do
         local b: u8 = s.ptr[(lo - 1 + (i as i64)) as u64]

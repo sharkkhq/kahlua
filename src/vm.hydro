@@ -25,11 +25,6 @@ const CORO_NORMAL:    u8 = 2
 const CORO_DEAD:      u8 = 3
 
 const VM_YIELD:       i32 = 2
-const MAX_CORO_DEPTH: u16 = 64
-
-// ---- Limits & Constants ----
-const MAX_STACK_CAP: u32 = 8192
-const MAX_FRAME_CAP: u32 = 512
 
 const ERR_OK:      u32 = 0
 const ERR_COMPILE: u32 = 1
@@ -113,7 +108,6 @@ const RT_STR_LOAD_CHUNK:            u32 = 170
 const RT_STR_LOADED:                u32 = 173
 const RT_STR_SEARCHERS:             u32 = 175
 const MAX_TM_CHAIN:                 u32 = 200
-const MAX_MSGH_DEPTH:               u32 = 32
 
 // ---- Register VM Bytecode Opcodes (must match src/comp.hydro!) ----
 const OP_NOP:          u32 = 0
@@ -222,19 +216,29 @@ function vm_ensure_stack(vm: *core.VmState, need: u32): bool
     return core.vm_ensure_stack(vm, need)
 end
 
+function vm_check_c_depth(vm: *const core.VmState): bool
+    local cur: u64 = (vm.c_nny as u64) + (vm.coro_depth as u64)
+    return cur < core.vm_eff_max_c_depth(vm)
+end
+
 function vm_ensure_frames(vm: *core.VmState, need: u32): bool
     if need <= vm.frame_cap then
         return true
     end
-    if need > MAX_FRAME_CAP then
+    local max_fr: u64 = core.vm_eff_max_frames(vm)
+    if (need as u64) > max_fr then
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
         return false
     end
-    local nc: u32 = vm.frame_cap * 2
+    local nc: u64 = (vm.frame_cap as u64) * 2
     if nc < 64 then nc = 64 end
-    while nc < need do nc = nc * 2 end
-    if nc > MAX_FRAME_CAP then nc = MAX_FRAME_CAP end
-    local nb: *u8 = core.heap_alloc_raw(vm, (nc as u64) * 48)
+    while nc < (need as u64) do nc = nc * 2 end
+    if nc > max_fr then nc = max_fr end
+    local nb: *u8 = core.heap_alloc_raw(vm, nc * 48)
+    if (nb as u64) == 0 and nc > (need as u64) then
+        nc = need as u64
+        nb = core.heap_alloc_raw(vm, nc * 48)
+    end
     if (nb as u64) == 0 then
         vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
         return false
@@ -246,7 +250,7 @@ function vm_ensure_frames(vm: *core.VmState, need: u32): bool
         core.heap_free_raw(vm, vm.frames as *u8)
     end
     vm.frames = nb as *core.CallFrame
-    vm.frame_cap = nc
+    vm.frame_cap = nc as u32
     return true
 end
 
@@ -330,7 +334,7 @@ function vm_run_msgh(vm: *core.VmState, msgh_slot: u32): bool
     if vm.err_kind == ERR_FUEL or vm.err_kind == ERR_OOM then
         return false
     end
-    if vm.msgh_depth >= MAX_MSGH_DEPTH then
+    if (vm.msgh_depth as u64) >= core.vm_eff_max_msgh_depth(vm) or (not vm_check_c_depth(vm)) then
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_IN_ERR_HANDLING)
         return true
     end
@@ -684,7 +688,7 @@ function kbc1_load_proto(vm: *core.VmState, buf_ptr: *const u8, buf_len: u64, ze
         local reserved:   u32 = kbc_rd_u32(buf_ptr, off + 32)
         off += 36
 
-        if code_len == 0 or const_len > 65535 or upval_len > 255 or max_stack < 2 or max_stack > MAX_STACK_CAP then
+        if code_len == 0 or const_len > 65535 or upval_len > 65535 or max_stack < 2 or max_stack > 65535 then
             ok = false; break
         end
         if num_params > max_stack or (pflags & (~(PROTO_VARARG | PROTO_NAMED_VARARG))) ~= 0 or has_lines > 1 or reserved ~= 0 then
@@ -1370,27 +1374,35 @@ function vm_exec_coro_create(vm: *core.VmState, call_slot: u32, nargs: u32, ret_
     core.gc_push_root(vm, co as *core.GCHdr)
     nr += 1
 
-    local sp: *u8 = core.heap_alloc_raw(vm, 64 * 16)
+    local init_scap: u64 = 64
+    local eff_ms: u64 = core.vm_eff_max_stack(vm)
+    if eff_ms < init_scap then init_scap = eff_ms end
+    if init_scap < 16 then init_scap = 16 end
+    local sp: *u8 = core.heap_alloc_raw(vm, init_scap * 16)
     if (sp as u64) == 0 then
         core.gc_pop_roots(vm, nr)
         vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
         return false
     end
-    rt.rt_memset(sp, 0, 64 * 16)
+    rt.rt_memset(sp, 0, init_scap * 16)
     co.stack = sp as *core.KVal
-    co.stack_cap = 64
+    co.stack_cap = init_scap as u32
     co.stack_top = 1
     core.kval_copy(co.stack, &fn_copy)
 
-    local fp: *u8 = core.heap_alloc_raw(vm, 8 * 48)
+    local init_fcap: u64 = 8
+    local eff_mf: u64 = core.vm_eff_max_frames(vm)
+    if eff_mf < init_fcap then init_fcap = eff_mf end
+    if init_fcap < 2 then init_fcap = 2 end
+    local fp: *u8 = core.heap_alloc_raw(vm, init_fcap * 48)
     if (fp as u64) == 0 then
         core.gc_pop_roots(vm, nr)
         vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
         return false
     end
-    rt.rt_memset(fp, 0, 8 * 48)
+    rt.rt_memset(fp, 0, init_fcap * 48)
     co.frames = fp as *core.CallFrame
-    co.frame_cap = 8
+    co.frame_cap = init_fcap as u32
     co.frame_count = 0
     co.status = CORO_SUSPENDED
     co.started = 0
@@ -1537,7 +1549,7 @@ function vm_coro_resume_impl(vm: *core.VmState, call_slot: u32, nargs: u32, ret_
         return true
     end
 
-    if vm.coro_depth >= MAX_CORO_DEPTH then
+    if not vm_check_c_depth(vm) then
         if is_wrap then
             vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_CORO_DEPTH)
             if is_pcall ~= 0 then
@@ -1802,6 +1814,10 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
                 return vm_do_call(vm, call_slot + 1, nargs - 1, ret_want, 1, call_slot)
             end
             // Nested pcall(pcall, fn, ...) or xpcall(pcall, msgh, fn, ...)
+            if not vm_check_c_depth(vm) then
+                vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+                return vm_finish_pcall_err(vm, is_pcall, pcall_slot, ret_want)
+            end
             local saved_fc: u32 = vm.frame_count
             vm.c_nny += 1
             local ok_np: bool = vm_do_call(vm, call_slot + 1, nargs - 1, MULTRET, 1, call_slot)
@@ -1866,6 +1882,10 @@ function vm_do_call(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32
                 return vm_do_call(vm, call_slot + 1, x_nargs, ret_want, 2, call_slot)
             end
             // Nested pcall(xpcall, ...) or xpcall(xpcall, ...)
+            if not vm_check_c_depth(vm) then
+                vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+                return vm_finish_pcall_err(vm, is_pcall, pcall_slot, ret_want)
+            end
             local saved_fc: u32 = vm.frame_count
             vm.c_nny += 1
             local ok_nx: bool = vm_do_call(vm, call_slot + 1, x_nargs, MULTRET, 2, call_slot)
@@ -2278,6 +2298,11 @@ function vm_call_tm(vm: *core.VmState, tm_fn: *core.KVal, a1: *core.KVal, a2: *c
     if nargs >= 3 then core.kval_copy(slot(vm, tm_slot + 3), &la3) end
     vm.stack_top = tm_slot + 1 + nargs
 
+    if not vm_check_c_depth(vm) then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+        if not vm_handle_error(vm) then return -1 end
+        return 1
+    end
     vm.c_nny += 1
     local ok_tm: bool = vm_do_call(vm, tm_slot, nargs, ret_want, 0, 0)
     local rc_tm: i32 = 0
@@ -4458,7 +4483,7 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         if cc ~= 0 then
             count = cc - 1
         else
-            if n > (MAX_STACK_CAP as i64) then
+            if n > (core.vm_eff_max_stack(vm) as i64) then
                 vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
                 if not vm_handle_error(vm) then return -1 end
                 return 0
@@ -4611,6 +4636,11 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         core.kval_copy(slot(vm, call_s + 2), slot(vm, base + a + 2))
         vm.stack_top = call_s + 3
 
+        if not vm_check_c_depth(vm) then
+            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+            if not vm_handle_error(vm) then return -1 end
+            return 0
+        end
         local saved_fc: u32 = vm.frame_count
         vm.c_nny += 1
         local ok_tf: bool = vm_do_call(vm, call_s, 2, b, 0, 0)
@@ -4906,7 +4936,7 @@ export function vm_call_val_setup(vm: *core.VmState, fn_val: *const core.KVal, a
         return ERR_RUNTIME as i32
     end
 
-    if (nargs as u64) > (MAX_STACK_CAP as u64) - 17 then
+    if ((nargs as u64) + 17) > core.vm_eff_max_stack(vm) then
         vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
         return ERR_RUNTIME as i32
     end
@@ -5023,6 +5053,11 @@ function vm_deliver_resume_args(vm: *core.VmState, co: *core.KCoro, args: *const
         y_dst = co.yield_base - 1
         y_extra = 1
     end
+    local need_u64: u64 = (y_dst as u64) + (y_extra as u64) + (nargs as u64) + 16
+    if need_u64 > core.vm_eff_max_stack(vm) then
+        vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+        return false
+    end
     local pushed: u32 = 0
     if nargs > 0 and (args as u64) ~= 0 then
         for i in 0 ..< (nargs as u64) do
@@ -5030,7 +5065,7 @@ function vm_deliver_resume_args(vm: *core.VmState, co: *core.KCoro, args: *const
             pushed += core.gc_push_val_root(vm, av)
         end
     end
-    local ok_st: bool = vm_ensure_stack(vm, y_dst + y_extra + nargs + 16)
+    local ok_st: bool = vm_ensure_stack(vm, need_u64 as u32)
     if pushed > 0 then core.gc_pop_roots(vm, pushed) end
     if not ok_st then
         return false
@@ -5174,13 +5209,18 @@ export function vm_coro_resume_host_setup(vm: *core.VmState, coro_val: *const co
 
     if co.started == 0 then
         co.started = 1
+        local need_c: u64 = 1 + (nargs as u64) + 16
+        if need_c > core.vm_eff_max_stack(vm) then
+            vm_set_err_rt(vm, ERR_RUNTIME, RT_STR_ERR_STACK)
+            return -1
+        end
         local p2: u32 = 0
         if nargs > 0 and (args as u64) ~= 0 then
             for i in 0 ..< (nargs as u64) do
                 p2 += core.gc_push_val_root(vm, ((args as u64) + i * 16) as *core.KVal)
             end
         end
-        local ok_es: bool = vm_ensure_stack(vm, 1 + nargs + 16)
+        local ok_es: bool = vm_ensure_stack(vm, need_c as u32)
         if p2 > 0 then core.gc_pop_roots(vm, p2) end
         if not ok_es then
             return -1

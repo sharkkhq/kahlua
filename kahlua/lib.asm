@@ -21,6 +21,12 @@
 // hydro: const KAHLUA_TAG_NATIVE: u32 = 7
 // hydro: const KAHLUA_TAG_HANDLE: u32 = 8
 // hydro: const KAHLUA_REF_NIL: i64 = 0
+// hydro: const KAHLUA_LIMIT_STACK: u32 = 0
+// hydro: const KAHLUA_LIMIT_FRAMES: u32 = 1
+// hydro: const KAHLUA_LIMIT_CORO_DEPTH: u32 = 2
+// hydro: const KAHLUA_LIMIT_MSGH_DEPTH: u32 = 3
+// hydro: const KAHLUA_LIMIT_JIT_CODE: u32 = 4
+// hydro: const KAHLUA_LIMIT_JIT_BYTES: u32 = 5
 //
 // hydro: function kahlua_init(vm: *u8, heap_ptr: *u8, heap_bytes: u64): i32
 // hydro: function kahlua_init_seeded(vm: *u8, heap_ptr: *u8, heap_bytes: u64, k0: u64, k1: u64): i32
@@ -33,6 +39,8 @@
 // hydro: function kahlua_set_jit_hooks(vm: *u8, alloc_rw_fn: u64, seal_exec_fn: u64, free_fn: u64)
 // hydro: function kahlua_set_jit_slab(vm: *u8, slab_ptr: *u8, slab_bytes: u64, write_begin_fn: u64, seal_exec_fn: u64): i32
 // hydro: function kahlua_jit_cache_stats(vm: *const u8, out_used: *u64, out_cap: *u64, out_evictions: *u64)
+// hydro: function kahlua_set_limit(vm: *u8, kind: u32, value: u64): i32
+// hydro: function kahlua_get_limit(vm: *const u8, kind: u32): u64
 // hydro: function kahlua_new_ext_str(vm: *u8, ptr: *const u8, len: u64): *u8
 // hydro: function kahlua_set_global_str(vm: *u8, name_ptr: *const u8, name_len: u64, kstr_ptr: *u8): i32
 // hydro: function kahlua_set_output(vm: *u8, out_buf: *u8, out_cap: u64)
@@ -121,7 +129,14 @@ KAHLUA_TAG_CLOSURE = 6
 KAHLUA_TAG_NATIVE  = 7
 KAHLUA_TAG_HANDLE  = 8
 
-KAHLUA_REF_NIL     = 0
+KAHLUA_REF_NIL          = 0
+
+KAHLUA_LIMIT_STACK      = 0
+KAHLUA_LIMIT_FRAMES     = 1
+KAHLUA_LIMIT_CORO_DEPTH = 2
+KAHLUA_LIMIT_MSGH_DEPTH = 3
+KAHLUA_LIMIT_JIT_CODE   = 4
+KAHLUA_LIMIT_JIT_BYTES  = 5
 
 // Zero-byte public API aliases
 alias kahlua_init              = vm.kahlua_vm_init
@@ -135,6 +150,8 @@ alias kahlua_set_host_dispatch = vm.kahlua_vm_set_host_dispatch
 alias kahlua_set_jit_hooks     = vm.kahlua_vm_set_jit_hooks
 alias kahlua_set_jit_slab      = core.kahlua_vm_set_jit_slab
 alias kahlua_jit_cache_stats   = core.kahlua_vm_jit_cache_stats
+alias kahlua_set_limit         = core.kahlua_vm_set_limit
+alias kahlua_get_limit         = core.kahlua_vm_get_limit
 alias kahlua_new_ext_str       = vm.kahlua_vm_new_ext_str
 alias kahlua_set_global_str    = vm.kahlua_vm_set_global_str
 alias kahlua_set_output        = core.kahlua_vm_set_output
