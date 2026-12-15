@@ -65,9 +65,11 @@ const OP_FOR_LOOP_I1:  u32 = 57
 
 const PROTO_VARARG: u32 = 1
 
-const MAX_JIT_CODE_LEN: u32 = 512
-const MAX_JIT_FIXUPS:   u32 = 1024
-const JIT_BUF_CAP:      u64 = 16384
+const JIT_MAX_NATIVE_DEPTH:  u32 = 512
+const KAHLUA_LIMIT_JIT_CODE: u32 = 4
+const KAHLUA_LIMIT_JIT_BYTES: u32 = 5
+const JIT_HARD_MAX_CODE_LEN: u32 = 0x3FFFFFFF
+const JIT_HARD_MAX_BYTES:    u64 = 0x7FFFF000
 
 const FIX_B26: u32 = 0
 const FIX_B19: u32 = 1
@@ -93,28 +95,82 @@ struct JitFixup
 end
 
 struct JitBuf
-    buf:     *u8
-    len:     u32
-    cap:     u32
-    oom:     u32
-    fix_len: u32
-    pad:     u32
-    fixups:  *JitFixup
+    vm:        *core.VmState
+    buf:       *u8
+    len:       u32
+    cap:       u32
+    oom:       u32
+    fix_len:   u32
+    fix_cap:   u32
+    pad:       u32
+    max_bytes: u64
+    fixups:    *JitFixup
 end
 
 region text
 
 // ---- Buffer & Patching Primitives ----
 
+function jb_ensure(j: *JitBuf, extra: u32): bool
+    if j.oom ~= 0 then return false end
+    local need: u64 = (j.len as u64) + (extra as u64)
+    if need <= (j.cap as u64) then return true end
+    if need > j.max_bytes then
+        j.oom = 1
+        return false
+    end
+    local nc: u64 = (j.cap as u64) * 2
+    if nc < 64 then nc = 64 end
+    while nc < need do
+        nc = nc * 2
+    end
+    if nc > j.max_bytes then nc = j.max_bytes end
+    local nb: *u8 = core.heap_alloc_raw(j.vm, nc)
+    if (nb as u64) == 0 and nc > need then
+        nc = need
+        nb = core.heap_alloc_raw(j.vm, nc)
+    end
+    if (nb as u64) == 0 then
+        j.oom = 1
+        return false
+    end
+    if j.len > 0 then
+        rt.rt_memcpy(nb, j.buf as *const u8, j.len as u64)
+    end
+    core.heap_free_raw(j.vm, j.buf)
+    j.buf = nb
+    j.cap = nc as u32
+    return true
+end
+
 function jb_u32(j: *JitBuf, v: u32)
-    if j.len + 4 > j.cap then j.oom = 1; return end
+    if not jb_ensure(j, 4) then return end
     local pu: *u32 = ((j.buf as u64) + (j.len as u64)) as *u32
     pu[0] = v
     j.len += 4
 end
 
 function jb_add_fixup(j: *JitBuf, pos: u32, target_pc: u32, kind: u32)
-    if j.fix_len >= MAX_JIT_FIXUPS then j.oom = 1; return end
+    if j.oom ~= 0 then return end
+    if j.fix_len >= j.fix_cap then
+        local nc: u64 = (j.fix_cap as u64) * 2
+        if nc < 64 then nc = 64 end
+        if nc > 0x0FFFFFFF then
+            j.oom = 1
+            return
+        end
+        local nb: *u8 = core.heap_alloc_raw(j.vm, nc * 12)
+        if (nb as u64) == 0 then
+            j.oom = 1
+            return
+        end
+        if j.fix_len > 0 then
+            rt.rt_memcpy(nb, j.fixups as *const u8, (j.fix_len as u64) * 12)
+        end
+        core.heap_free_raw(j.vm, j.fixups as *u8)
+        j.fixups = nb as *JitFixup
+        j.fix_cap = nc as u32
+    end
     local fx: *JitFixup = ((j.fixups as u64) + (j.fix_len as u64) * 12) as *JitFixup
     fx.pos = pos
     fx.target_pc = target_pc
@@ -124,21 +180,33 @@ end
 
 function jb_patch_b26(j: *JitBuf, pos: u32, target_off: u32)
     if j.oom ~= 0 then return end
-    local delta: i32 = ((target_off as i32) - (pos as i32)) >> 2
+    local delta: i64 = ((target_off as i64) - (pos as i64)) >> 2
+    if delta < -33554432 or delta > 33554431 then
+        j.oom = 1
+        return
+    end
     local pu: *u32 = ((j.buf as u64) + (pos as u64)) as *u32
     pu[0] = (pu[0] & 0xFC000000) | ((delta as u32) & 0x03FFFFFF)
 end
 
 function jb_patch_b19(j: *JitBuf, pos: u32, target_off: u32)
     if j.oom ~= 0 then return end
-    local delta: i32 = ((target_off as i32) - (pos as i32)) >> 2
+    local delta: i64 = ((target_off as i64) - (pos as i64)) >> 2
+    if delta < -262144 or delta > 262143 then
+        j.oom = 1
+        return
+    end
     local pu: *u32 = ((j.buf as u64) + (pos as u64)) as *u32
     pu[0] = (pu[0] & 0xFF00001F) | (((delta as u32) & 0x7FFFF) << 5)
 end
 
 function jb_patch_adr(j: *JitBuf, pos: u32, target_off: u32)
     if j.oom ~= 0 then return end
-    local delta: i32 = (target_off as i32) - (pos as i32)
+    local delta: i64 = (target_off as i64) - (pos as i64)
+    if delta < -1048576 or delta > 1048575 then
+        j.oom = 1
+        return
+    end
     local du: u32 = delta as u32
     local immlo: u32 = (du & 3) << 29
     local immhi: u32 = ((du >> 2) & 0x7FFFF) << 5
@@ -335,31 +403,33 @@ end
 // ---- High-Level Deopt, Fuel & Tag Guards ----
 
 function emit_deopt(j: *JitBuf, pc: u32, epi_sent: u32)
-    emit_movz_x(j, 0, pc + 1, 0)
+    emit_mov_u32(j, 0, pc + 1)
     emit_b_pc(j, epi_sent)
 end
 
 function emit_guard_deopt(j: *JitBuf, cc_ok: u32, pc: u32, epi_sent: u32)
-    // b.<cc_ok> +12 (skip 2 insns: movz + b)
-    jb_u32(j, 0x54000000 | (3 << 5) | (cc_ok & 15))
-    emit_movz_x(j, 0, pc + 1, 0)
-    emit_b_pc(j, epi_sent)
+    local skip: u32 = 3
+    if (pc + 1) > 0xFFFF then skip = 4 end
+    jb_u32(j, 0x54000000 | (skip << 5) | (cc_ok & 15))
+    emit_deopt(j, pc, epi_sent)
 end
 
 function emit_guard_cbz_ok(j: *JitBuf, is64: bool, rt: u32, pc: u32, epi_sent: u32)
     local base: u32 = 0x34000000
     if is64 then base = 0xB4000000 end
-    jb_u32(j, base | (3 << 5) | (rt & 31))
-    emit_movz_x(j, 0, pc + 1, 0)
-    emit_b_pc(j, epi_sent)
+    local skip: u32 = 3
+    if (pc + 1) > 0xFFFF then skip = 4 end
+    jb_u32(j, base | (skip << 5) | (rt & 31))
+    emit_deopt(j, pc, epi_sent)
 end
 
 function emit_guard_cbnz_ok(j: *JitBuf, is64: bool, rt: u32, pc: u32, epi_sent: u32)
     local base: u32 = 0x35000000
     if is64 then base = 0xB5000000 end
-    jb_u32(j, base | (3 << 5) | (rt & 31))
-    emit_movz_x(j, 0, pc + 1, 0)
-    emit_b_pc(j, epi_sent)
+    local skip: u32 = 3
+    if (pc + 1) > 0xFFFF then skip = 4 end
+    jb_u32(j, base | (skip << 5) | (rt & 31))
+    emit_deopt(j, pc, epi_sent)
 end
 
 function emit_fuel_check(j: *JitBuf, fuel_sent: u32)
@@ -498,44 +568,43 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                 local ok: bool = (prep_op == OP_FOR_PREP and prep_a == for_base and ((body_pc as i32) + prep_sbx == (lpc as i32) + 1))
                 if ok then
                     for tk in ((body_pc + 1) as u64) ..< (lpc + 1) do
-                        if is_target[tk] ~= 0 then ok = false end
+                        if is_target[tk] ~= 0 then ok = false; break end
                     end
                 end
                 if ok then
                     local tmp_regs: [4]u32
                     local tmp_cnt: u32 = 0
                     for kpc in (body_pc as u64) ..< lpc do
-                        if ok then
-                            local ki: u32 = p.imm.code[kpc]
-                            local kop: u32 = ki & 0xFF
-                            local ka: u32 = (ki >> 8) & 0xFF
-                            local kb: u32 = (ki >> 16) & 0xFF
-                            local kc: u32 = (ki >> 24) & 0xFF
-                            if kop == OP_NOP then
-                                // ok
-                            elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I then
-                                if ka >= for_base and ka <= var_reg then
+                        if not ok then break end
+                        local ki: u32 = p.imm.code[kpc]
+                        local kop: u32 = ki & 0xFF
+                        local ka: u32 = (ki >> 8) & 0xFF
+                        local kb: u32 = (ki >> 16) & 0xFF
+                        local kc: u32 = (ki >> 24) & 0xFF
+                        if kop == OP_NOP then
+                            // ok
+                        elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I then
+                            if ka >= for_base and ka <= var_reg then
+                                ok = false
+                            else
+                                if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
+                            end
+                            if ok and (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL) then
+                                if (kb >= for_base and kb < var_reg) or (kc >= for_base and kc < var_reg) then
                                     ok = false
                                 else
-                                    if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
+                                    if kb ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kb) >= 4 then ok = false end
+                                    if kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 4 then ok = false end
                                 end
-                                if ok and (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL) then
-                                    if (kb >= for_base and kb < var_reg) or (kc >= for_base and kc < var_reg) then
-                                        ok = false
-                                    else
-                                        if kb ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kb) >= 4 then ok = false end
-                                        if kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 4 then ok = false end
-                                    end
-                                elseif ok and (kop == OP_ADDI or kop == OP_MOVE) then
-                                    if kb >= for_base and kb < var_reg then
-                                        ok = false
-                                    else
-                                        if kb ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kb) >= 4 then ok = false end
-                                    end
+                            elseif ok and (kop == OP_ADDI or kop == OP_MOVE) then
+                                if kb >= for_base and kb < var_reg then
+                                    ok = false
+                                else
+                                    if kb ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kb) >= 4 then ok = false end
                                 end
-                            else
-                                ok = false
                             end
+                        else
+                            ok = false
                         end
                     end
                     if ok then
@@ -1223,10 +1292,14 @@ function jit_emit_prologue(jb: *JitBuf, p: *core.KProto, out_osr_tbl: *u32, out_
     emit_mov_rr(jb, 22, 3) // x22 = fr
     emit_movz_x(jb, 26, 0, 0) // x26 = native_depth = 0
 
-    // x28 = max_native_depth = vm.frame_cap - vm.frame_count
+    // x28 = max_native_depth = min(vm.frame_cap - vm.frame_count, JIT_MAX_NATIVE_DEPTH)
     emit_ldr_w(jb, 9, 19, 196)
     emit_ldr_w(jb, 10, 19, 140)
     jb_u32(jb, 0x4B000000 | (10 << 16) | (9 << 5) | 28) // sub w28, w9, w10
+    emit_mov_u32(jb, 9, JIT_MAX_NATIVE_DEPTH)
+    emit_cmp_w_rr(jb, 28, 9)
+    // csel w28, w9, w28, hi (clamp native recursion depth to protect C stack)
+    jb_u32(jb, 0x1A800000 | (28 << 16) | (CC_HI << 12) | (9 << 5) | 28)
 
     // x24 = self_closure = [x22 + 0]; x23 = consts = self_closure.proto.consts
     emit_ldr_x(jb, 24, 22, 0)
@@ -1255,8 +1328,22 @@ function jit_emit_prologue(jb: *JitBuf, p: *core.KProto, out_osr_tbl: *u32, out_
     // Self-call / self-tailcall entry: zero-fill [p.imm.num_params .. p.imm.max_stack - 1]
     out_self_off[0] = jb.len
     if p.imm.num_params < p.imm.max_stack then
-        for r in (p.imm.num_params as u64) ..< (p.imm.max_stack as u64) do
-            emit_str_x(jb, 31, 20, (r as u32) * 16)
+        if (p.imm.max_stack - p.imm.num_params) <= 16 and p.imm.max_stack <= 2047 then
+            for r in (p.imm.num_params as u64) ..< (p.imm.max_stack as u64) do
+                emit_str_x(jb, 31, 20, (r as u32) * 16)
+            end
+        else
+            emit_mov_u32(jb, 9, p.imm.num_params)
+            emit_mov_u32(jb, 10, p.imm.max_stack)
+            local zloop: u32 = jb.len
+            emit_cmp_w_rr(jb, 9, 10)
+            local j_zdone: u32 = emit_bcond_placeholder(jb, CC_HS)
+            emit_add_x_lsl(jb, 11, 20, 9, 4)
+            emit_str_x(jb, 31, 11, 0)
+            jb_u32(jb, 0x11000400 | (9 << 5) | 9) // add w9, w9, #1
+            local j_zback: u32 = emit_b_placeholder(jb)
+            jb_patch_b26(jb, j_zback, zloop)
+            jb_patch_b19(jb, j_zdone, jb.len)
         end
     end
 
@@ -1341,39 +1428,102 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     if vm.jit_seal_fn == 0 then
         return nil
     end
-    if (core.jit_get_slab(vm) as u64) == 0 and vm.jit_alloc_fn == 0 then
+    local slab: *core.JitSlab = core.jit_get_slab(vm)
+    if (slab as u64) == 0 and vm.jit_alloc_fn == 0 then
         return nil
     end
-    if p.imm.code_len == 0 or p.imm.code_len > MAX_JIT_CODE_LEN then
+    if p.imm.code_len == 0 or p.imm.code_len > JIT_HARD_MAX_CODE_LEN then
         return nil
     end
-    // Save VM error state so scratch OOM never poisons vm.err_kind/vm.err_val
+    local code_len_u64: u64 = p.imm.code_len as u64
+    local lim_code: u64 = core.kahlua_vm_get_limit(vm as *const core.VmState, KAHLUA_LIMIT_JIT_CODE)
+    if lim_code > 0 and code_len_u64 > lim_code then
+        return nil
+    end
+    local max_bytes: u64 = JIT_HARD_MAX_BYTES
+    local lim_bytes: u64 = core.kahlua_vm_get_limit(vm as *const core.VmState, KAHLUA_LIMIT_JIT_BYTES)
+    if lim_bytes > 0 and lim_bytes < max_bytes then
+        max_bytes = lim_bytes
+    end
+    if (slab as u64) ~= 0 and slab.cap < max_bytes then
+        max_bytes = slab.cap
+    end
+    if max_bytes < 64 then
+        return nil
+    end
+
+    // Save VM error state and pause GC so scratch allocs/OOM never sweep p/consts or poison vm.err_*
     local saved_err_kind: u32 = vm.err_kind
     local saved_err_tag:  u32 = vm.err_val.tag
     local saved_err_aux:  u32 = vm.err_val.aux
     local saved_err_data: u64 = vm.err_val.data
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
 
-    local scratch_raw: *u8 = core.heap_alloc_raw(vm, JIT_BUF_CAP)
-    local pc_off_raw: *u8 = core.heap_alloc_raw(vm, ((p.imm.code_len + 4) as u64) * 4)
-    local fix_raw: *u8 = core.heap_alloc_raw(vm, (MAX_JIT_FIXUPS as u64) * 12)
-    if (scratch_raw as u64) == 0 or (pc_off_raw as u64) == 0 or (fix_raw as u64) == 0 then
-        if (scratch_raw as u64) ~= 0 then core.heap_free_raw(vm, scratch_raw) end
-        if (pc_off_raw as u64) ~= 0 then core.heap_free_raw(vm, pc_off_raw) end
-        if (fix_raw as u64) ~= 0 then core.heap_free_raw(vm, fix_raw) end
-        vm.err_kind = saved_err_kind
-        vm.err_val.tag = saved_err_tag
-        vm.err_val.aux = saved_err_aux
-        vm.err_val.data = saved_err_data
-        return nil
+    local init_buf_cap: u64 = code_len_u64 * 32
+    if init_buf_cap < 2048 then init_buf_cap = 2048 end
+    if init_buf_cap > 16384 then init_buf_cap = 16384 end
+    if init_buf_cap > max_bytes then init_buf_cap = max_bytes end
+
+    local pc_off_bytes: u64 = (code_len_u64 + 4) * 4
+    local init_fix_cap: u64 = code_len_u64 * 2
+    if init_fix_cap < 64 then init_fix_cap = 64 end
+    if init_fix_cap > 1024 then init_fix_cap = 1024 end
+
+    local scratch_raw: *u8 = core.heap_alloc_raw(vm, init_buf_cap)
+    local pc_off_raw: *u8 = core.heap_alloc_raw(vm, pc_off_bytes)
+    local fix_raw: *u8 = core.heap_alloc_raw(vm, init_fix_cap * 12)
+    local is_target_raw: *u8 = core.heap_alloc_raw(vm, code_len_u64)
+    local pin_end_raw: *u8 = core.heap_alloc_raw(vm, code_len_u64 * 4)
+    if (scratch_raw as u64) == 0 or (pc_off_raw as u64) == 0 or (fix_raw as u64) == 0 or (is_target_raw as u64) == 0 or (pin_end_raw as u64) == 0 then
+        if (scratch_raw as u64) ~= 0 then core.heap_free_raw(vm, scratch_raw); scratch_raw = nil end
+        if (pc_off_raw as u64) ~= 0 then core.heap_free_raw(vm, pc_off_raw); pc_off_raw = nil end
+        if (fix_raw as u64) ~= 0 then core.heap_free_raw(vm, fix_raw); fix_raw = nil end
+        if (is_target_raw as u64) ~= 0 then core.heap_free_raw(vm, is_target_raw); is_target_raw = nil end
+        if (pin_end_raw as u64) ~= 0 then core.heap_free_raw(vm, pin_end_raw); pin_end_raw = nil end
+        if prev_paused == 0 then
+            core.gc_push_root(vm, p as *core.GCHdr)
+            vm.gc_paused = 0
+            core.gc_collect(vm)
+            core.gc_pop_roots(vm, 1)
+            vm.gc_paused = 1
+            scratch_raw = core.heap_alloc_raw(vm, init_buf_cap)
+            pc_off_raw = core.heap_alloc_raw(vm, pc_off_bytes)
+            fix_raw = core.heap_alloc_raw(vm, init_fix_cap * 12)
+            is_target_raw = core.heap_alloc_raw(vm, code_len_u64)
+            pin_end_raw = core.heap_alloc_raw(vm, code_len_u64 * 4)
+        end
+        if (scratch_raw as u64) == 0 or (pc_off_raw as u64) == 0 or (fix_raw as u64) == 0 or (is_target_raw as u64) == 0 or (pin_end_raw as u64) == 0 then
+            if (scratch_raw as u64) ~= 0 then core.heap_free_raw(vm, scratch_raw) end
+            if (pc_off_raw as u64) ~= 0 then core.heap_free_raw(vm, pc_off_raw) end
+            if (fix_raw as u64) ~= 0 then core.heap_free_raw(vm, fix_raw) end
+            if (is_target_raw as u64) ~= 0 then core.heap_free_raw(vm, is_target_raw) end
+            if (pin_end_raw as u64) ~= 0 then core.heap_free_raw(vm, pin_end_raw) end
+            vm.gc_paused = prev_paused
+            vm.err_kind = saved_err_kind
+            vm.err_val.tag = saved_err_tag
+            vm.err_val.aux = saved_err_aux
+            vm.err_val.data = saved_err_data
+            return nil
+        end
     end
 
+    rt.rt_memset(is_target_raw, 0, code_len_u64)
+    rt.rt_memset(pin_end_raw, 0, code_len_u64 * 4)
+
     local pc_off: *u32 = pc_off_raw as *u32
+    local is_target: *u8 = is_target_raw
+    local pin_loop_end: *u32 = pin_end_raw as *u32
     local jb: JitBuf
+    jb.vm = vm
     jb.buf = scratch_raw
     jb.len = 0
-    jb.cap = (JIT_BUF_CAP - 64) as u32
+    jb.cap = init_buf_cap as u32
     jb.oom = 0
     jb.fix_len = 0
+    jb.fix_cap = init_fix_cap as u32
+    jb.pad = 0
+    jb.max_bytes = max_bytes
     jb.fixups = fix_raw as *JitFixup
 
     local epi_sent: u32 = p.imm.code_len
@@ -1387,15 +1537,13 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
     jit_emit_prologue(&jb, p, &osr_tbl_patch, &self_entry_off)
 
     // ==== PRE-PASS: BASIC-BLOCK TARGETS & INNER-LOOP GPR PINNING DETECTION ====
-    local is_target: [512]u8
-    local pin_loop_end: [512]u32
-    jit_analyze_targets(p, &is_target[0])
-    jit_detect_pinned_loops(p, &is_target[0], &pin_loop_end[0])
+    jit_analyze_targets(p, is_target)
+    jit_detect_pinned_loops(p, is_target, pin_loop_end)
 
     // ==== BYTECODE TRANSLATION LOOP ====
     local known_int: u64 = 0
     local pci: u64 = 0
-    while pci < (p.imm.code_len as u64) do
+    while pci < code_len_u64 and jb.oom == 0 do
         local pc: u32 = pci as u32
         if is_target[pci] ~= 0 then known_int = 0 end
 
@@ -1728,38 +1876,61 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
         end
     end
 
+    core.heap_free_raw(vm, is_target_raw)
+    core.heap_free_raw(vm, pin_end_raw)
+
     // ==== FUEL EXHAUSTED STUB & EPILOGUE ====
-    jit_emit_epilogue(&jb, p, pc_off)
+    if jb.oom == 0 then
+        jit_emit_epilogue(&jb, p, pc_off)
+    end
 
     // Patch all branch fixups
-    for fi in 0 ..< (jb.fix_len as u64) do
-        local fx: *JitFixup = ((jb.fixups as u64) + fi * 12) as *JitFixup
-        local tpc: u32 = fx.target_pc
-        if tpc <= fuel_sent then
-            if fx.kind == FIX_B26 then
-                jb_patch_b26(&jb, fx.pos, pc_off[tpc as u64])
-            else
-                jb_patch_b19(&jb, fx.pos, pc_off[tpc as u64])
+    if jb.oom == 0 then
+        for fi in 0 ..< (jb.fix_len as u64) do
+            local fx: *JitFixup = ((jb.fixups as u64) + fi * 12) as *JitFixup
+            local tpc: u32 = fx.target_pc
+            if tpc <= fuel_sent then
+                if fx.kind == FIX_B26 then
+                    jb_patch_b26(&jb, fx.pos, pc_off[tpc as u64])
+                else
+                    jb_patch_b19(&jb, fx.pos, pc_off[tpc as u64])
+                end
             end
+            if jb.oom ~= 0 then break end
         end
     end
 
     // Append 4-byte-aligned OSR PC offset table
-    jb_patch_adr(&jb, osr_tbl_patch, jb.len)
-    for k in 0 ..< (p.imm.code_len as u64) do
-        jb_u32(&jb, pc_off[k])
+    if jb.oom == 0 then
+        jb_patch_adr(&jb, osr_tbl_patch, jb.len)
+    end
+    if jb.oom == 0 then
+        for k in 0 ..< code_len_u64 do
+            jb_u32(&jb, pc_off[k])
+            if jb.oom ~= 0 then break end
+        end
     end
 
     core.heap_free_raw(vm, pc_off_raw)
-    core.heap_free_raw(vm, fix_raw)
+    core.heap_free_raw(vm, jb.fixups as *u8)
 
     if jb.oom ~= 0 then
-        core.heap_free_raw(vm, scratch_raw)
+        core.heap_free_raw(vm, jb.buf)
+        vm.gc_paused = prev_paused
+        vm.err_kind = saved_err_kind
+        vm.err_val.tag = saved_err_tag
+        vm.err_val.aux = saved_err_aux
+        vm.err_val.data = saved_err_data
         return nil
     end
 
-    local rx_ptr: *u8 = core.jit_install_code(vm, p, scratch_raw, jb.len as u64)
-    core.heap_free_raw(vm, scratch_raw)
+    local rx_ptr: *u8 = core.jit_install_code(vm, p, jb.buf, jb.len as u64)
+    core.heap_free_raw(vm, jb.buf)
+    vm.gc_paused = prev_paused
+    vm.err_kind = saved_err_kind
+    vm.err_val.tag = saved_err_tag
+    vm.err_val.aux = saved_err_aux
+    vm.err_val.data = saved_err_data
     return rx_ptr
 end
 
