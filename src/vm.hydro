@@ -644,7 +644,7 @@ function kbc_verify_code(p: *core.KProto): bool
             if a + 1 >= mstk or b >= mstk or cc >= klen then return false end
             if p.consts[cc as u64].tag ~= KVAL_STR then return false end
         elseif op == OP_CONCAT then
-            if b > cc or cc >= mstk then return false end
+            if b >= mstk or cc >= mstk then return false end
         elseif op == OP_JMP then
             local sj: i64 = ((ins as i32) >> 8) as i64
             local tgt: i64 = (pc as i64) + 1 + sj

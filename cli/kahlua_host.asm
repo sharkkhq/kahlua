@@ -2,7 +2,10 @@
 // Opt-in host CLI completely separate from freestanding kahlua/lib.asm.
 //
 // Usage:
-//   kahlua_host [--jit] [--fuel <N>] [-e <code> | <script.lua>] [--] [args...]
+//   kahlua_host [--jit] [--fuel <N>] [-e <code> | <script.lua|script.kbc>] [--] [args...]
+//   kahlua_host --check|-p [-e <code> | <file1> [<file2> ...]]
+//   kahlua_host --compile|-c [-s|--strip] [-l|--list|-ll] [-o <out.kbc>] [-e <code> | <file>]
+//   kahlua_host -l|--list|-ll [-l] [-s] [-o <out.kbc>] [-e <code> | <file>]
 //
 // Exposes:
 //   - Standard Lua `arg` table (`arg[-1]` = argv[0], `arg[0]` = script/"-e"/"-", `arg[1..k]` = script args)
@@ -226,6 +229,62 @@ contract host_pkg_searcher
 end
 
 contract host_dispatch
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract classify_flag
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract read_input_source
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract format_chunk_name
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract print_tool_err
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract init_cli_vm
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract tool_load_one
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract tool_disasm_kv
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+contract tool_dump_kbc1_kv
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -2136,6 +2195,708 @@ host_dispatch:
         ret
     end
 
+// ---- CLI Tool Helpers (luac replacement: --check, --compile, -l) ----
+
+// classify_flag(a0=arg_cstr) -> r0=flag_id
+// 0=unknown, 1=--, 2=--jit, 3=--fuel, 4=-e, 5=-,
+// 6=--check|-p, 7=--compile|-c, 8=-o, 9=-s|--strip, 10=-l|--list, 11=-ll
+align 16
+classify_flag:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_arg @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_arg := a0
+
+            a0 := s_arg
+            addr @a1, flag_dashdash
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 1
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_jit
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 2
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_fuel
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 3
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_eval
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 4
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_stdin
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 5
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_check
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 6
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_p
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 6
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_compile
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 7
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_c
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 7
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_o
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 8
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_strip
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 9
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_s
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 9
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_list
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 10
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_l
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 10
+                goto .cf_ret
+            end
+
+            a0 := s_arg
+            addr @a1, flag_ll
+            invoke cstr_eq
+            if r0 ~= 0 then
+                r0 = 11
+                goto .cf_ret
+            end
+
+            r0 = 0
+        .cf_ret:
+        end
+        ret
+    end
+
+// read_input_source(a0=path_or_0, a1=eval_str_or_0, a2=out_dyn_cap_ptr) -> (r0=ptr, r1=len)
+// Writes dyn_cap (0 if static/eval, >0 if allocated via osvm.alloc_rw/remap) to mem64[a2].
+// On error: *out_dyn_cap = 0, returns (0, -1).
+align 16
+read_input_source:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_path @ abi.s0, s_eval @ abi.s1, s_out_cap @ abi.s2
+        let s_buf @ abi.s3, s_len @ abi.s4, s_cap @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_path := a0
+            s_eval := a1
+            s_out_cap := a2
+            t0 = 0
+            mem64[s_out_cap] = t0
+
+            if s_eval ~= 0 then
+                a0 := s_eval
+                invoke cstr_len
+                r1 := r0
+                r0 := s_eval
+            elseif s_path ~= 0 then
+                a0 := s_path
+                invoke osfs.file_size
+                if r0 <s 0 then
+                    r0 = 0
+                    r1 = -1
+                else
+                    s_len := r0
+                    movi @t0, SRC_CAP - 1
+                    if s_len <=u t0 then
+                        a0 := s_path
+                        addr @a1, cli_src
+                        movi @a2, SRC_CAP
+                        invoke osfs.read_file_buf
+                        if r0 <s 0 then
+                            r0 = 0
+                            r1 = -1
+                        else
+                            r1 := r0
+                            addr @r0, cli_src
+                        end
+                    else
+                        s_cap := s_len
+                        s_cap += 1
+                        a0 := s_cap
+                        invoke osvm.alloc_rw
+                        if r0 == 0 then
+                            r0 = 0
+                            r1 = -1
+                        else
+                            s_buf := r0
+                            a0 := s_path
+                            a1 := s_buf
+                            a2 := s_cap
+                            invoke osfs.read_file_buf
+                            if r0 <s 0 then
+                                a0 := s_buf
+                                a1 := s_cap
+                                invoke osvm.free
+                                r0 = 0
+                                r1 = -1
+                            else
+                                mem64[s_out_cap] = s_cap
+                                r1 := r0
+                                r0 := s_buf
+                            end
+                        end
+                    end
+                end
+            else
+                // Read stdin into cli_src, growing dynamically via osvm if full
+                addr @s_buf, cli_src
+                s_len = 0
+                movi @s_cap, SRC_CAP
+                while s_len == s_len do
+                    if s_len == s_cap then
+                        t1 := s_cap
+                        t1 <<= 1
+                        if t1 <=u s_cap then
+                            t0 = mem64[s_out_cap]
+                            if t0 ~= 0 then
+                                a0 := s_buf
+                                a1 := s_cap
+                                invoke osvm.free
+                                t0 = 0
+                                mem64[s_out_cap] = t0
+                            end
+                            r0 = 0
+                            r1 = -1
+                            goto .ris_ret
+                        end
+                        t0 = mem64[s_out_cap]
+                        if t0 == 0 then
+                            a0 := t1
+                            invoke osvm.alloc_rw
+                            if r0 == 0 then
+                                r0 = 0
+                                r1 = -1
+                                goto .ris_ret
+                            end
+                            t0 = 0
+                            while t0 <u s_len do
+                                t1 = mem64[s_buf + t0]
+                                mem64[r0 + t0] = t1
+                                t0 += 8
+                            end
+                            s_buf := r0
+                            s_cap <<= 1
+                            mem64[s_out_cap] = s_cap
+                        else
+                            a0 := s_buf
+                            a1 := s_cap
+                            a2 := t1
+                            invoke osvm.remap
+                            if r0 == 0 then
+                                a0 := s_buf
+                                a1 := s_cap
+                                invoke osvm.free
+                                t0 = 0
+                                mem64[s_out_cap] = t0
+                                r0 = 0
+                                r1 = -1
+                                goto .ris_ret
+                            end
+                            s_buf := r0
+                            s_cap <<= 1
+                            mem64[s_out_cap] = s_cap
+                        end
+                    end
+                    a0 = osio.STDIN_FD
+                    a1 := s_buf
+                    a1 += s_len
+                    a2 := s_cap
+                    a2 -= s_len
+                    invoke osio.read
+                    if r0 <=s 0 then
+                        break
+                    end
+                    s_len += r0
+                end
+                r0 := s_buf
+                r1 := s_len
+            end
+        .ris_ret:
+        end
+        ret
+    end
+
+// format_chunk_name(a0=path_or_0, a1=eval_str_or_0) -> (r0=cname_ptr, r1=cname_len)
+// Uses path_buf2 for `@<path>` (clamped to PATH_CAP).
+align 16
+format_chunk_name:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        if a1 ~= 0 then
+            addr @r0, cname_cmdline
+            movi @r1, cname_cmdline_e - cname_cmdline
+        elseif a0 == 0 then
+            addr @r0, cname_stdin
+            movi @r1, cname_stdin_e - cname_stdin
+        else
+            addr @a2, path_buf2
+            t0 = 64        // '@'
+            mem8[a2 + 0] = t0
+            a2 += 1
+            a3 = 0
+            movi @t1, PATH_CAP - 1
+            while a3 <u t1 do
+                t0 = mem8[a0 + a3]
+                if t0 == 0 then
+                    break
+                end
+                mem8[a2 + a3] = t0
+                a3 += 1
+            end
+            addr @r0, path_buf2
+            r1 := a3
+            r1 += 1
+        end
+        ret
+    end
+
+// print_tool_err(a0=path_or_0, a1=eval_str_or_0, a2=err_ptr, a3=err_len)
+// Prints `<label>: <err_str>\n` to STDERR_FD.
+align 16
+print_tool_err:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let s_path @ abi.s0, s_eval @ abi.s1, s_err_ptr @ abi.s2, s_err_len @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_path := a0
+            s_eval := a1
+            s_err_ptr := a2
+            s_err_len := a3
+
+            if s_eval ~= 0 then
+                a0 = osio.STDERR_FD
+                addr @a1, lbl_cmdline
+                movi @a2, lbl_cmdline_e - lbl_cmdline
+                invoke osio.write_all
+            elseif s_path ~= 0 then
+                a0 := s_path
+                invoke cstr_len
+                a2 := r0
+                a0 = osio.STDERR_FD
+                a1 := s_path
+                invoke osio.write_all
+            else
+                a0 = osio.STDERR_FD
+                addr @a1, lbl_stdin
+                movi @a2, lbl_stdin_e - lbl_stdin
+                invoke osio.write_all
+            end
+
+            a0 = osio.STDERR_FD
+            addr @a1, str_colon_sp
+            a2 = 2
+            invoke osio.write_all
+
+            if s_err_ptr ~= 0 then
+                if s_err_len >u 0 then
+                    a0 = osio.STDERR_FD
+                    a1 := s_err_ptr
+                    a2 := s_err_len
+                    invoke osio.write_all
+                else
+                    a0 = osio.STDERR_FD
+                    addr @a1, err_unknown
+                    movi @a2, err_unknown_e - err_unknown
+                    invoke osio.write_all
+                end
+            else
+                a0 = osio.STDERR_FD
+                addr @a1, err_unknown
+                movi @a2, err_unknown_e - err_unknown
+                invoke osio.write_all
+            end
+
+            a0 = osio.STDERR_FD
+            addr @a1, str_nl
+            a2 = 1
+            invoke osio.write_all
+        end
+        ret
+    end
+
+// init_cli_vm() -> r0=0 on ok, non-zero on failure
+align 16
+init_cli_vm:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        frame save abi.lr, locals(hash_seed: u8[16]), align 16
+            addr_stack @a0, frame.hash_seed
+            a1 = 16
+            invoke osrand.fill_bytes
+            if r0 ~= 0 then
+                movi @t0, 0x0706050403020100
+                movi @t1, 0x0F0E0D0C0B0A0908
+                mem64[stack + frame.hash_seed + 0] = t0
+                mem64[stack + frame.hash_seed + 8] = t1
+            end
+            addr @a0, cli_vm
+            addr @a1, cli_heap
+            movi @a2, HEAP_BYTES
+            a3 = mem64[stack + frame.hash_seed + 0]
+            a4 = mem64[stack + frame.hash_seed + 8]
+            invoke kahlua.kahlua_init_seeded
+        end
+        ret
+    end
+
+// tool_load_one(a0=path_or_0, a1=eval_str_or_0, a2=kv_ptr) -> r0=0 on ok, 1 on error
+// Reads input, formats chunk name, loads via kahlua_load_buffer into *kv_ptr, frees dyn buf.
+align 16
+tool_load_one:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_path @ abi.s0, s_eval @ abi.s1, s_kv @ abi.s2
+        let s_src_ptr @ abi.s3, s_src_len @ abi.s4, s_rc @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dyn_cap: u64), align 16
+            s_path := a0
+            s_eval := a1
+            s_kv := a2
+
+            a0 := s_path
+            a1 := s_eval
+            addr_stack @a2, frame.dyn_cap
+            invoke read_input_source
+            s_src_ptr := r0
+            s_src_len := r1
+            if s_src_len <s 0 then
+                a0 := s_path
+                a1 := s_eval
+                addr @a2, err_cannot_read
+                movi @a3, err_cannot_read_e - err_cannot_read
+                invoke print_tool_err
+                r0 = 1
+                goto .tlo_ret
+            end
+
+            a0 := s_path
+            a1 := s_eval
+            invoke format_chunk_name
+            a3 := r0
+            a4 := r1
+            addr @a0, cli_vm
+            a1 := s_src_ptr
+            a2 := s_src_len
+            a5 := s_kv
+            invoke kahlua.kahlua_load_buffer
+            s_rc = 0
+            s_rc:32 = r0:32
+
+            t0 = mem64[stack + frame.dyn_cap]
+            if t0 ~= 0 then
+                a0 := s_src_ptr
+                a1 := t0
+                invoke osvm.free
+            end
+
+            if s_rc ~= 0 then
+                a0 := s_kv
+                invoke kahlua.kahlua_val_as_str
+                a3 := r1
+                a2 := r0
+                a0 := s_path
+                a1 := s_eval
+                invoke print_tool_err
+                r0 = 1
+            else
+                r0 = 0
+            end
+        .tlo_ret:
+        end
+        ret
+    end
+
+// tool_disasm_kv(a0=kv_ptr, a1=opt_list) -> r0=0 on ok, 1 on error
+// Disassembles closure in *kv_ptr to STDOUT_FD (verbose=1 if opt_list >= 2 else 0).
+align 16
+tool_disasm_kv:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_kv @ abi.s0, s_verbose @ abi.s1, s_sz @ abi.s2, s_buf @ abi.s3, s_dyn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_kv := a0
+            if a1 >=u 2 then
+                s_verbose = 1
+            else
+                s_verbose = 0
+            end
+
+            // Pass 1: query exact byte size
+            addr @a0, cli_vm
+            a1 := s_kv
+            a2 := s_verbose
+            a3 = 0
+            a4 = 0
+            invoke kahlua.kahlua_disasm_proto
+            t0 = 0
+            t0:32 = r1:32
+            if t0 ~= 0 then
+                r0 = 1
+                goto .dis_ret
+            end
+            s_sz := r0
+            if s_sz == 0 then
+                r0 = 0
+                goto .dis_ret
+            end
+
+            // Choose cli_out or dynamic buffer
+            s_dyn = 0
+            movi @t0, OUT_CAP
+            if s_sz <=u t0 then
+                addr @s_buf, cli_out
+            else
+                a0 := s_sz
+                invoke osvm.alloc_rw
+                if r0 == 0 then
+                    r0 = 1
+                    goto .dis_ret
+                end
+                s_buf := r0
+                s_dyn := s_sz
+            end
+
+            // Pass 2: render disassembly and write to STDOUT
+            addr @a0, cli_vm
+            a1 := s_kv
+            a2 := s_verbose
+            a3 := s_buf
+            a4 := s_sz
+            invoke kahlua.kahlua_disasm_proto
+            t0 = 0
+            t0:32 = r1:32
+            if t0 ~= 0 then
+                if s_dyn ~= 0 then
+                    a0 := s_buf
+                    a1 := s_dyn
+                    invoke osvm.free
+                end
+                r0 = 1
+                goto .dis_ret
+            end
+            s_sz := r0
+
+            a0 = osio.STDOUT_FD
+            a1 := s_buf
+            a2 := s_sz
+            invoke osio.write_all
+            s_sz := r0
+
+            if s_dyn ~= 0 then
+                a0 := s_buf
+                a1 := s_dyn
+                invoke osvm.free
+            end
+
+            if s_sz <s 0 then
+                r0 = 1
+            else
+                r0 = 0
+            end
+        .dis_ret:
+        end
+        ret
+    end
+
+// tool_dump_kbc1_kv(a0=kv_ptr, a1=opt_strip, a2=opt_out_or_0) -> r0=0 on ok, 1 on error
+// Serializes closure in *kv_ptr via kahlua_dump_kbc1_ex to opt_out (or "kahlua.kbc", or STDOUT if "-").
+align 16
+tool_dump_kbc1_kv:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_kv @ abi.s0, s_strip @ abi.s1, s_out @ abi.s2
+        let s_sz @ abi.s3, s_buf @ abi.s4, s_dyn @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_kv := a0
+            s_strip := a1
+            s_out := a2
+            if s_out == 0 then
+                addr @s_out, default_kbc_out
+            end
+
+            // Pass 1: query exact KBC1 byte size
+            addr @a0, cli_vm
+            a1 := s_kv
+            a2 := s_strip
+            a3 = 0
+            a4 = 0
+            invoke kahlua.kahlua_dump_kbc1_ex
+            t0 = 0
+            t0:32 = r1:32
+            if t0 ~= 0 then
+                a0 := s_out
+                a1 = 0
+                addr @a2, err_dump_fail
+                movi @a3, err_dump_fail_e - err_dump_fail
+                invoke print_tool_err
+                r0 = 1
+                goto .dmp_ret
+            end
+            s_sz := r0
+
+            // Choose fs_buf or dynamic buffer
+            s_dyn = 0
+            movi @t0, FS_BUF_CAP
+            if s_sz <=u t0 then
+                addr @s_buf, fs_buf
+            else
+                a0 := s_sz
+                invoke osvm.alloc_rw
+                if r0 == 0 then
+                    a0 := s_out
+                    a1 = 0
+                    addr @a2, err_oom
+                    movi @a3, err_oom_e - err_oom
+                    invoke print_tool_err
+                    r0 = 1
+                    goto .dmp_ret
+                end
+                s_buf := r0
+                s_dyn := s_sz
+            end
+
+            // Pass 2: serialize KBC1 bytecode
+            addr @a0, cli_vm
+            a1 := s_kv
+            a2 := s_strip
+            a3 := s_buf
+            a4 := s_sz
+            invoke kahlua.kahlua_dump_kbc1_ex
+            t0 = 0
+            t0:32 = r1:32
+            if t0 ~= 0 then
+                if s_dyn ~= 0 then
+                    a0 := s_buf
+                    a1 := s_dyn
+                    invoke osvm.free
+                end
+                a0 := s_out
+                a1 = 0
+                addr @a2, err_dump_fail
+                movi @a3, err_dump_fail_e - err_dump_fail
+                invoke print_tool_err
+                r0 = 1
+                goto .dmp_ret
+            end
+            s_sz := r0
+
+            // Write to STDOUT if "-", else write_file_all
+            a0 := s_out
+            addr @a1, flag_stdin
+            invoke cstr_eq
+            if r0 ~= 0 then
+                a0 = osio.STDOUT_FD
+                a1 := s_buf
+                a2 := s_sz
+                invoke osio.write_all
+            else
+                a0 := s_out
+                a1 := s_buf
+                a2 := s_sz
+                invoke osfs.write_file_all
+            end
+            s_sz := r0
+
+            if s_dyn ~= 0 then
+                a0 := s_buf
+                a1 := s_dyn
+                invoke osvm.free
+            end
+
+            if s_sz <s 0 then
+                a0 := s_out
+                a1 = 0
+                addr @a2, err_write_file
+                movi @a3, err_write_file_e - err_write_file
+                invoke print_tool_err
+                r0 = 1
+            else
+                r0 = 0
+            end
+        .dmp_ret:
+        end
+        ret
+    end
+
 // ---- Main CLI Entry ----
 
 // host_main(a0=argc, a1=argv, a2=envp) -> r0=exit_code
@@ -2146,7 +2907,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, s_i @ abi.s2, s_src_ptr @ abi.s3, s_src_len @ abi.s4, s_tbl @ abi.s5
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(opt_jit: u64, opt_fuel: u64, opt_eval: u64, opt_script: u64, args_start: u64, stop_flags: u64, kv: u8[16], hash_seed: u8[16]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(opt_jit: u64, opt_fuel: u64, opt_eval: u64, opt_script: u64, args_start: u64, stop_flags: u64, opt_check: u64, opt_compile: u64, opt_out: u64, opt_strip: u64, opt_list: u64, tool_mode: u64, n_files: u64, src_dyn_cap: u64, kv: u8[16]), align 16
             s_argc := a0
             s_argv := a1
             addr @t0, saved_envp
@@ -2161,6 +2922,14 @@ host_main:
             mem64[stack + frame.opt_script] = t0
             mem64[stack + frame.args_start] = s_argc
             mem64[stack + frame.stop_flags] = t0
+            mem64[stack + frame.opt_check] = t0
+            mem64[stack + frame.opt_compile] = t0
+            mem64[stack + frame.opt_out] = t0
+            mem64[stack + frame.opt_strip] = t0
+            mem64[stack + frame.opt_list] = t0
+            mem64[stack + frame.tool_mode] = t0
+            mem64[stack + frame.n_files] = t0
+            mem64[stack + frame.src_dyn_cap] = t0
 
             // Walk argv[1..argc-1] directly
             s_i = 1
@@ -2179,29 +2948,21 @@ host_main:
                     if t1 == 45 then
                         // Starts with '-'
                         a0 := s_src_ptr
-                        addr @a1, flag_dashdash
-                        invoke cstr_eq
-                        if r0 ~= 0 then
+                        invoke classify_flag
+                        if r0 == 1 then
+                            // --
                             t0 = 1
                             mem64[stack + frame.stop_flags] = t0
                             s_i += 1
                             continue
-                        end
-
-                        a0 := s_src_ptr
-                        addr @a1, flag_jit
-                        invoke cstr_eq
-                        if r0 ~= 0 then
+                        elseif r0 == 2 then
+                            // --jit
                             t0 = 1
                             mem64[stack + frame.opt_jit] = t0
                             s_i += 1
                             continue
-                        end
-
-                        a0 := s_src_ptr
-                        addr @a1, flag_fuel
-                        invoke cstr_eq
-                        if r0 ~= 0 then
+                        elseif r0 == 3 then
+                            // --fuel <N>
                             s_i += 1
                             if s_i >=u s_argc then
                                 a0 = osio.STDERR_FD
@@ -2226,12 +2987,8 @@ host_main:
                             mem64[stack + frame.opt_fuel] = r0
                             s_i += 1
                             continue
-                        end
-
-                        a0 := s_src_ptr
-                        addr @a1, flag_eval
-                        invoke cstr_eq
-                        if r0 ~= 0 then
+                        elseif r0 == 4 then
+                            // -e <code>
                             s_i += 1
                             if s_i >=u s_argc then
                                 a0 = osio.STDERR_FD
@@ -2246,95 +3003,401 @@ host_main:
                             t1 = mem64[s_argv + t0]
                             mem64[stack + frame.opt_eval] = t1
                             s_i += 1
-                            mem64[stack + frame.args_start] = s_i
-                            break
+                            t0 = mem64[stack + frame.tool_mode]
+                            if t0 == 0 then
+                                mem64[stack + frame.args_start] = s_i
+                                break
+                            end
+                            continue
+                        elseif r0 == 5 then
+                            // - (stdin)
+                            s_i += 1
+                            t0 = mem64[stack + frame.tool_mode]
+                            if t0 == 0 then
+                                mem64[stack + frame.args_start] = s_i
+                                break
+                            end
+                            t1 = mem64[stack + frame.n_files]
+                            t1 += 1
+                            mem64[stack + frame.n_files] = t1
+                            continue
+                        elseif r0 == 6 then
+                            // --check | -p
+                            t0 = 1
+                            mem64[stack + frame.opt_check] = t0
+                            mem64[stack + frame.tool_mode] = t0
+                            s_i += 1
+                            continue
+                        elseif r0 == 7 then
+                            // --compile | -c
+                            t0 = 1
+                            mem64[stack + frame.opt_compile] = t0
+                            mem64[stack + frame.tool_mode] = t0
+                            s_i += 1
+                            continue
+                        elseif r0 == 8 then
+                            // -o <path>
+                            s_i += 1
+                            if s_i >=u s_argc then
+                                a0 = osio.STDERR_FD
+                                addr @a1, err_usage
+                                movi @a2, err_usage_e - err_usage
+                                invoke osio.write_all
+                                r0 = 1
+                                goto .main_ret
+                            end
+                            t0 := s_i
+                            t0 <<= 3
+                            t1 = mem64[s_argv + t0]
+                            mem64[stack + frame.opt_out] = t1
+                            t0 = 1
+                            mem64[stack + frame.tool_mode] = t0
+                            s_i += 1
+                            continue
+                        elseif r0 == 9 then
+                            // -s | --strip
+                            t0 = 1
+                            mem64[stack + frame.opt_strip] = t0
+                            mem64[stack + frame.tool_mode] = t0
+                            s_i += 1
+                            continue
+                        elseif r0 == 10 then
+                            // -l | --list
+                            t0 = mem64[stack + frame.opt_list]
+                            t0 += 1
+                            mem64[stack + frame.opt_list] = t0
+                            t0 = 1
+                            mem64[stack + frame.tool_mode] = t0
+                            s_i += 1
+                            continue
+                        elseif r0 == 11 then
+                            // -ll
+                            t0 = mem64[stack + frame.opt_list]
+                            t0 += 2
+                            mem64[stack + frame.opt_list] = t0
+                            t0 = 1
+                            mem64[stack + frame.tool_mode] = t0
+                            s_i += 1
+                            continue
+                        else
+                            // Unknown flag
+                            a0 = osio.STDERR_FD
+                            addr @a1, err_usage
+                            movi @a2, err_usage_e - err_usage
+                            invoke osio.write_all
+                            r0 = 1
+                            goto .main_ret
                         end
+                    end
+                end
 
-                        a0 := s_src_ptr
+                // Positional <script> / input file
+                t0 = mem64[stack + frame.tool_mode]
+                if t0 == 0 then
+                    // Normal run mode: break at first positional so remaining flags pass to Lua arg[1..]
+                    mem64[stack + frame.opt_script] = s_src_ptr
+                    s_i += 1
+                    mem64[stack + frame.args_start] = s_i
+                    break
+                end
+                t1 = mem64[stack + frame.n_files]
+                if t1 == 0 then
+                    mem64[stack + frame.opt_script] = s_src_ptr
+                end
+                t1 += 1
+                mem64[stack + frame.n_files] = t1
+                s_i += 1
+            end
+
+            // Check if any tool flag (--check, --compile, -o, -l, -s) was given
+            t0 = mem64[stack + frame.tool_mode]
+            if t0 ~= 0 then
+                // Resolve opt_compile implications & suppressions:
+                // - --check suppresses output file even if -o/-c was also given
+                // - -o implies --compile unless --check is set
+                // - -s alone (without --check or -l) implies --compile
+                t0 = mem64[stack + frame.opt_check]
+                if t0 ~= 0 then
+                    t1 = 0
+                    mem64[stack + frame.opt_compile] = t1
+                else
+                    t1 = mem64[stack + frame.opt_out]
+                    if t1 ~= 0 then
+                        t0 = 1
+                        mem64[stack + frame.opt_compile] = t0
+                    else
+                        t1 = mem64[stack + frame.opt_strip]
+                        if t1 ~= 0 then
+                            t0 = mem64[stack + frame.opt_list]
+                            if t0 == 0 then
+                                t0 = 1
+                                mem64[stack + frame.opt_compile] = t0
+                            end
+                        end
+                    end
+                end
+
+                // Conflict check 1: -l/--list combined with -o - (stdout)
+                t0 = mem64[stack + frame.opt_list]
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.opt_out]
+                    if a0 ~= 0 then
                         addr @a1, flag_stdin
                         invoke cstr_eq
                         if r0 ~= 0 then
-                            s_i += 1
-                            mem64[stack + frame.args_start] = s_i
-                            break
+                            a0 = osio.STDERR_FD
+                            addr @a1, err_list_stdout
+                            movi @a2, err_list_stdout_e - err_list_stdout
+                            invoke osio.write_all
+                            r0 = 1
+                            goto .main_ret
                         end
+                    end
+                end
 
-                        // Unknown flag
+                // Conflict check 2: --compile with >1 input files (or -e + file)
+                t0 = mem64[stack + frame.opt_compile]
+                if t0 ~= 0 then
+                    t1 = mem64[stack + frame.n_files]
+                    if t1 >u 1 then
                         a0 = osio.STDERR_FD
-                        addr @a1, err_usage
-                        movi @a2, err_usage_e - err_usage
+                        addr @a1, err_multi_compile
+                        movi @a2, err_multi_compile_e - err_multi_compile
                         invoke osio.write_all
                         r0 = 1
                         goto .main_ret
                     end
+                    t0 = mem64[stack + frame.opt_eval]
+                    if t0 ~= 0 then
+                        if t1 >u 0 then
+                            a0 = osio.STDERR_FD
+                            addr @a1, err_multi_compile
+                            movi @a2, err_multi_compile_e - err_multi_compile
+                            invoke osio.write_all
+                            r0 = 1
+                            goto .main_ret
+                        end
+                    end
                 end
 
-                // Positional <script.lua>
-                mem64[stack + frame.opt_script] = s_src_ptr
-                s_i += 1
-                mem64[stack + frame.args_start] = s_i
-                break
-            end
-
-            // Load Lua source from -e <code>, <script.lua>, or stdin
-            t0 = mem64[stack + frame.opt_eval]
-            t1 = mem64[stack + frame.opt_script]
-            if t0 ~= 0 then
-                s_src_ptr := t0
-                a0 := t0
-                invoke cstr_len
-                s_src_len := r0
-            elseif t1 ~= 0 then
-                a0 := t1
-                addr @a1, cli_src
-                movi @a2, SRC_CAP
-                invoke osfs.read_file_buf
-                if r0 <s 0 then
-                    a0 = osio.STDERR_FD
-                    addr @a1, err_open_file
-                    movi @a2, err_open_file_e - err_open_file
-                    invoke osio.write_all
-                    r0 = 1
+                // Initialize Kahlua VM
+                invoke init_cli_vm
+                if r0 ~= 0 then
+                    r0 = 99
                     goto .main_ret
                 end
-                addr @s_src_ptr, cli_src
-                s_src_len := r0
-            else
-                addr @s_src_ptr, cli_src
-                s_src_len = 0
-                movi @s_tbl, SRC_CAP
-                while s_src_len <u s_tbl do
-                    a0 = osio.STDIN_FD
-                    a1 := s_src_ptr
-                    a1 += s_src_len
-                    a2 := s_tbl
-                    a2 -= s_src_len
-                    invoke osio.read
-                    if r0 <=s 0 then
-                        break
-                    end
-                    s_src_len += r0
+
+                // Dispatch: --check (or multi-file pure -l) vs single-input --compile/-l
+                t0 = mem64[stack + frame.opt_check]
+                t1 = mem64[stack + frame.n_files]
+                s_tbl = 0
+                if t0 ~= 0 then
+                    s_tbl = 1
+                elseif t1 >u 1 then
+                    s_tbl = 1
                 end
+
+                if s_tbl ~= 0 then
+                    // Check / multi-file list mode (uncapped number of files)
+                    s_src_len = 0   // exit_code = 0
+                    if t1 == 0 then
+                        // Single input from -e or stdin
+                        a0 = 0
+                        a1 = mem64[stack + frame.opt_eval]
+                        addr_stack @a2, frame.kv
+                        invoke tool_load_one
+                        if r0 ~= 0 then
+                            s_src_len = 1
+                        else
+                            t0 = mem64[stack + frame.opt_list]
+                            if t0 ~= 0 then
+                                addr_stack @a0, frame.kv
+                                a1 := t0
+                                invoke tool_disasm_kv
+                                if r0 ~= 0 then
+                                    s_src_len = 1
+                                end
+                            end
+                        end
+                    else
+                        // If -e was also passed alongside files in --check, check it first
+                        t0 = mem64[stack + frame.opt_eval]
+                        if t0 ~= 0 then
+                            a0 = 0
+                            a1 := t0
+                            addr_stack @a2, frame.kv
+                            invoke tool_load_one
+                            if r0 ~= 0 then
+                                s_src_len = 1
+                            else
+                                t0 = mem64[stack + frame.opt_list]
+                                if t0 ~= 0 then
+                                    addr_stack @a0, frame.kv
+                                    a1 := t0
+                                    invoke tool_disasm_kv
+                                    if r0 ~= 0 then
+                                        s_src_len = 1
+                                    end
+                                end
+                            end
+                            addr_stack @a0, frame.kv
+                            invoke kahlua.kahlua_val_set_nil
+                            addr @a0, cli_vm
+                            invoke kahlua.kahlua_gc_collect
+                        end
+
+                        // Re-walk argv[1..argc-1], skipping flags, checking every positional file
+                        t0 = 0
+                        mem64[stack + frame.stop_flags] = t0
+                        s_i = 1
+                        while s_i <u s_argc do
+                            t0 := s_i
+                            t0 <<= 3
+                            s_src_ptr = mem64[s_argv + t0]
+                            if s_src_ptr == 0 then
+                                s_i += 1
+                                continue
+                            end
+                            t0 = mem64[stack + frame.stop_flags]
+                            if t0 == 0 then
+                                t1 = mem8[s_src_ptr + 0]
+                                if t1 == 45 then
+                                    a0 := s_src_ptr
+                                    invoke classify_flag
+                                    if r0 == 1 then
+                                        // --
+                                        t0 = 1
+                                        mem64[stack + frame.stop_flags] = t0
+                                        s_i += 1
+                                        continue
+                                    elseif r0 == 3 then
+                                        // --fuel <N>
+                                        s_i += 2
+                                        continue
+                                    elseif r0 == 4 then
+                                        // -e <code>
+                                        s_i += 2
+                                        continue
+                                    elseif r0 == 8 then
+                                        // -o <path>
+                                        s_i += 2
+                                        continue
+                                    elseif r0 == 5 then
+                                        // - (stdin)
+                                        s_src_ptr = 0
+                                    else
+                                        // boolean flag
+                                        s_i += 1
+                                        continue
+                                    end
+                                end
+                            end
+
+                            a0 := s_src_ptr
+                            a1 = 0
+                            addr_stack @a2, frame.kv
+                            invoke tool_load_one
+                            if r0 ~= 0 then
+                                s_src_len = 1
+                            else
+                                t0 = mem64[stack + frame.opt_list]
+                                if t0 ~= 0 then
+                                    addr_stack @a0, frame.kv
+                                    a1 := t0
+                                    invoke tool_disasm_kv
+                                    if r0 ~= 0 then
+                                        s_src_len = 1
+                                    end
+                                end
+                            end
+
+                            // Reclaim heap between files so checking 100+ files never fills 4 MiB heap
+                            addr_stack @a0, frame.kv
+                            invoke kahlua.kahlua_val_set_nil
+                            addr @a0, cli_vm
+                            invoke kahlua.kahlua_gc_collect
+
+                            s_i += 1
+                        end
+                    end
+
+                    addr @a0, cli_vm
+                    invoke kahlua.kahlua_destroy
+                    r0 := s_src_len
+                    goto .main_ret
+                else
+                    // Single-input --compile / -c / -o / -l mode
+                    a0 = mem64[stack + frame.opt_script]
+                    a1 = mem64[stack + frame.opt_eval]
+                    addr_stack @a2, frame.kv
+                    invoke tool_load_one
+                    if r0 ~= 0 then
+                        addr @a0, cli_vm
+                        invoke kahlua.kahlua_destroy
+                        r0 = 1
+                        goto .main_ret
+                    end
+
+                    t0 = mem64[stack + frame.opt_list]
+                    if t0 ~= 0 then
+                        addr_stack @a0, frame.kv
+                        a1 := t0
+                        invoke tool_disasm_kv
+                        if r0 ~= 0 then
+                            addr @a0, cli_vm
+                            invoke kahlua.kahlua_destroy
+                            r0 = 1
+                            goto .main_ret
+                        end
+                    end
+
+                    t0 = mem64[stack + frame.opt_compile]
+                    if t0 ~= 0 then
+                        addr_stack @a0, frame.kv
+                        a1 = mem64[stack + frame.opt_strip]
+                        a2 = mem64[stack + frame.opt_out]
+                        invoke tool_dump_kbc1_kv
+                        if r0 ~= 0 then
+                            addr @a0, cli_vm
+                            invoke kahlua.kahlua_destroy
+                            r0 = 1
+                            goto .main_ret
+                        end
+                    end
+
+                    addr @a0, cli_vm
+                    invoke kahlua.kahlua_destroy
+                    r0 = 0
+                    goto .main_ret
+                end
+            end
+
+            // Normal Execution Mode:
+            // Load Lua / KBC1 source from -e <code>, <script>, or stdin
+            a0 = mem64[stack + frame.opt_script]
+            a1 = mem64[stack + frame.opt_eval]
+            addr_stack @a2, frame.src_dyn_cap
+            invoke read_input_source
+            s_src_ptr := r0
+            s_src_len := r1
+            if s_src_len <s 0 then
+                a0 = osio.STDERR_FD
+                addr @a1, err_open_file
+                movi @a2, err_open_file_e - err_open_file
+                invoke osio.write_all
+                r0 = 1
+                goto .main_ret
             end
 
             // Initialize Kahlua VM with 128-bit OS CSPRNG SipHash-1-3 key
-            addr_stack @a0, frame.hash_seed
-            a1 = 16
-            invoke osrand.fill_bytes
+            invoke init_cli_vm
             if r0 ~= 0 then
-                // Fallback deterministic non-zero seed mixed with monotonic clock if OS CSPRNG fails
-                movi @t0, 0x0706050403020100
-                movi @t1, 0x0F0E0D0C0B0A0908
-                mem64[stack + frame.hash_seed + 0] = t0
-                mem64[stack + frame.hash_seed + 8] = t1
-            end
-            addr @a0, cli_vm
-            addr @a1, cli_heap
-            movi @a2, HEAP_BYTES
-            a3 = mem64[stack + frame.hash_seed + 0]
-            a4 = mem64[stack + frame.hash_seed + 8]
-            invoke kahlua.kahlua_init_seeded
-            if r0 ~= 0 then
+                t0 = mem64[stack + frame.src_dyn_cap]
+                if t0 ~= 0 then
+                    a0 := s_src_ptr
+                    a1 := t0
+                    invoke osvm.free
+                end
                 r0 = 99
                 goto .main_ret
             end
@@ -2456,7 +3519,7 @@ host_main:
             a1 = 1
             invoke kahlua.kahlua_gc_pop_roots
 
-            // Evaluate script
+            // Evaluate script (auto-detects Lua source or KBC1 bytecode)
             addr @a0, cli_vm
             a1 := s_src_ptr
             a2 := s_src_len
@@ -2467,6 +3530,14 @@ host_main:
             s_src_len := r0     // out_len
             s_i = 0
             s_i:32 = r1:32      // err code
+
+            // Free dynamic source buffer if allocated
+            t0 = mem64[stack + frame.src_dyn_cap]
+            if t0 ~= 0 then
+                a0 := s_src_ptr
+                a1 := t0
+                invoke osvm.free
+            end
 
             // Write output: STDOUT on success (err == 0), STDERR on error
             if s_src_len >u 0 then
@@ -2497,7 +3568,31 @@ flag_fuel:     byte "--fuel", 0
 flag_eval:     byte "-e", 0
 flag_dashdash: byte "--", 0
 flag_stdin:    byte "-", 0
+flag_check:    byte "--check", 0
+flag_p:        byte "-p", 0
+flag_compile:  byte "--compile", 0
+flag_c:        byte "-c", 0
+flag_o:        byte "-o", 0
+flag_strip:    byte "--strip", 0
+flag_s:        byte "-s", 0
+flag_list:     byte "--list", 0
+flag_l:        byte "-l", 0
+flag_ll:       byte "-ll", 0
 s_empty:       byte 0
+
+default_kbc_out: byte "kahlua.kbc", 0
+
+cname_cmdline:   byte "=(command line)"
+cname_cmdline_e:
+cname_stdin:     byte "=stdin"
+cname_stdin_e:
+lbl_cmdline:     byte "(command line)"
+lbl_cmdline_e:
+lbl_stdin:       byte "stdin"
+lbl_stdin_e:
+
+str_colon_sp:    byte ": "
+str_nl:          byte 10
 
 k_arg:          byte "arg"
 k_host:         byte "host"
@@ -2533,10 +3628,29 @@ k_path:         byte "path"
 pkg_no_file_pfx: byte 10, 9, "no file '"
 pkg_no_file_sfx: byte 39
 
-err_usage:      byte "usage: kahlua_host [--jit] [--fuel <N>] [-e <code> | <script.lua>] [--] [args...]", 10
+err_usage:
+    byte "usage:", 10
+    byte "  kahlua_host [--jit] [--fuel <N>] [-e <code> | <script.lua|script.kbc>] [--] [args...]", 10
+    byte "  kahlua_host --check|-p [-e <code> | <file1> [<file2> ...]]", 10
+    byte "  kahlua_host --compile|-c [-s|--strip] [-l|--list|-ll] [-o <out.kbc>] [-e <code> | <file>]", 10
+    byte "  kahlua_host -l|--list|-ll [-l] [-s] [-o <out.kbc>] [-e <code> | <file>]", 10
 err_usage_e:
 err_open_file:  byte "kahlua_host: cannot read script file", 10
 err_open_file_e:
+err_cannot_read: byte "cannot read file"
+err_cannot_read_e:
+err_write_file:  byte "cannot write output file"
+err_write_file_e:
+err_dump_fail:   byte "failed to serialize KBC1 bytecode"
+err_dump_fail_e:
+err_oom:         byte "out of memory"
+err_oom_e:
+err_unknown:     byte "unknown error"
+err_unknown_e:
+err_multi_compile: byte "kahlua_host: --compile accepts at most one input file", 10
+err_multi_compile_e:
+err_list_stdout: byte "kahlua_host: cannot combine -l/--list with -o - (stdout)", 10
+err_list_stdout_e:
 err_bad_path:   byte "invalid path"
 err_bad_path_e:
 err_fs_read:    byte "fs.read failed"

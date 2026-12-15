@@ -3799,7 +3799,7 @@ kbc_verify_code:
         // @loc vm.hydro:646
             if r_s0 == 38 then
         // @loc vm.hydro:647
-            if r_s2 >u r_s4 then
+            if r_s2 >=u r_s1 then
                 goto .L73
             end
             if r_s4 <u r_s1 then
@@ -34248,5 +34248,5 @@ end
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=32e89b4fdc0d05c6bd37eb132e7b118543ab141031b12c0c50323c4484d28295
 // @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=b878c103b1a1037c38d5749907a96ba88d323c53e056ac286dcfb7bf2778e54e
-// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=44a5604bd3e7c8e0e20be414d0e7faded70a04a96ea3e82a4a438169968f46c0
+// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=10122d08e25c3ca3bc4ac01dad4e18697c98ae42c6283911d14b2f66a098c27e
 // @hydro-provenance-end
