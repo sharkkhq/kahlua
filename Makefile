@@ -28,7 +28,7 @@ endif
 
 HOST_CLI_BIN := $(BUILD_DIR)/kahlua_host
 
-KAHLUA_COMMON_DEPS := kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_rt.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm
+KAHLUA_COMMON_DEPS := kahlua/lib.asm kahlua/vm_loop.asm kahlua/jit_rt.asm kahlua/disasm.asm kahlua/vm.asm kahlua/comp.asm kahlua/std.asm kahlua/core.asm kahlua/rt.asm
 
 .PHONY: all hydro cli host-cli test test-host test-cases test-jit test-arm64 test-arm64-jit test-host-cli bench bench-compare exe gex check clean
 
@@ -39,7 +39,7 @@ $(BUILD_DIR):
 
 # Recompile Hydro (.hydro) sources to portable dual-arch Sapphire assembly (.asm)
 # Hydro `export struct/function` emits typed `// hydro:` interop headers automatically.
-hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/jit_x64.asm kahlua/jit_a64.asm kahlua/vm.asm
+hydro: kahlua/core.asm kahlua/std.asm kahlua/comp.asm kahlua/jit_x64.asm kahlua/jit_a64.asm kahlua/disasm.asm kahlua/vm.asm
 
 kahlua/core.asm: src/core.hydro kahlua/rt.asm kahlua/jit_rt.asm
 	$(HYDRO) compile -t portable $< -o $@
@@ -54,6 +54,9 @@ kahlua/jit_x64.asm: src/jit_x64.hydro kahlua/core.asm kahlua/jit_rt.asm
 	$(HYDRO) compile -t portable $< -o $@
 
 kahlua/jit_a64.asm: src/jit_a64.hydro kahlua/core.asm kahlua/jit_rt.asm
+	$(HYDRO) compile -t portable $< -o $@
+
+kahlua/disasm.asm: src/disasm.hydro kahlua/core.asm kahlua/rt.asm
 	$(HYDRO) compile -t portable $< -o $@
 
 kahlua/vm.asm: src/vm.hydro kahlua/core.asm kahlua/std.asm kahlua/comp.asm

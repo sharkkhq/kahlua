@@ -89,6 +89,7 @@
 // hydro: function kahlua_dump_kbc1(vm: *u8, fn_val: *const u8, out_buf: *u8, out_cap: u64): (u64, i32)
 // hydro: function kahlua_dump_kbc1_ex(vm: *u8, fn_val: *const u8, strip: u32, out_buf: *u8, out_cap: u64): (u64, i32)
 // hydro: function kahlua_load_kbc1(vm: *u8, buf_ptr: *const u8, buf_len: u64, out_val: *u8): i32
+// hydro: function kahlua_disasm_proto(vm: *u8, fn_val: *const u8, verbose: u32, out_buf: *u8, out_cap: u64): (u64, i32)
 // hydro: function kahlua_yield(vm: *u8, nvals: u32): i64
 // hydro: function kahlua_last_yield_id(vm: *const u8): i64
 // hydro: function kahlua_get_fuel(vm: *const u8): u64
@@ -107,6 +108,7 @@ elseif_arch aarch64
     import "kahlua/jit_a64.asm" as jit_a64
 end
 import "kahlua/vm.asm" as vm
+import "kahlua/disasm.asm" as disasm
 import "kahlua/vm_loop.asm" as vm_loop
 
 KAHLUA_VM_SIZE     = 256
@@ -201,6 +203,7 @@ alias kahlua_load_buffer       = vm.kahlua_vm_load_buffer
 alias kahlua_dump_kbc1         = vm.kahlua_vm_dump_kbc1
 alias kahlua_dump_kbc1_ex      = vm.kahlua_vm_dump_kbc1_ex
 alias kahlua_load_kbc1         = vm.kahlua_vm_load_kbc1
+alias kahlua_disasm_proto      = disasm.kahlua_vm_disasm_proto
 alias kahlua_yield             = core.kahlua_vm_yield
 alias kahlua_last_yield_id     = core.kahlua_vm_last_yield_id
 alias kahlua_get_fuel          = core.kahlua_vm_get_fuel
@@ -215,6 +218,7 @@ end
 region text
     emit vm_loop.text
     emit vm.text
+    emit disasm.text
     if_arch x86
         emit jit_x64.text
     elseif_arch aarch64

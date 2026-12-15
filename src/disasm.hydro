@@ -1,0 +1,798 @@
+// src/disasm.hydro — Freestanding Kahlua Bytecode Disassembler (luac -l / -l -l)
+// Zero external string table dependencies: 100% --prune-friendly in minimal builds.
+
+import "kahlua/rt.asm" as rt
+import "kahlua/core.asm" as core
+
+// ---- KVal Tags ----
+const KVAL_NIL:     u32 = 0
+const KVAL_BOOL:    u32 = 1
+const KVAL_INT:     u32 = 2
+const KVAL_FLOAT:   u32 = 3
+const KVAL_STR:     u32 = 4
+const KVAL_TABLE:   u32 = 5
+const KVAL_CLOSURE: u32 = 6
+const KVAL_NATIVE:  u32 = 7
+const KVAL_HANDLE:  u32 = 8
+const KVAL_THREAD:  u32 = 9
+const KVAL_WRAP:    u32 = 10
+
+// ---- Error Codes ----
+const ERR_OK:      i32 = 0
+const ERR_RUNTIME: i32 = 2
+const ERR_OOM:     i32 = 4
+
+// ---- Proto Flags ----
+const PROTO_VARARG: u32 = 1
+
+// ---- IEEE-754 Constants ----
+const F64_SIGN_MASK: u64 = 0x8000000000000000
+const F64_HALF:      u64 = 0x3FE0000000000000 // 0.5
+const F64_ONE:       u64 = 0x3FF0000000000000 // 1.0
+const F64_TEN:       u64 = 0x4024000000000000 // 10.0
+const F64_TINY:      u64 = 0x3EB0C6F7A0B5ED8D // 1e-6
+
+// ---- Register VM Bytecode Opcodes (0..57, matches src/vm.hydro) ----
+const OP_NOP:          u32 = 0
+const OP_MOVE:         u32 = 1
+const OP_LOAD_NIL:     u32 = 2
+const OP_LOAD_BOOL:    u32 = 3
+const OP_LOAD_I:       u32 = 4
+const OP_LOAD_K:       u32 = 5
+const OP_GET_LOCAL_W:  u32 = 6
+const OP_SET_LOCAL_W:  u32 = 7
+const OP_GET_UPVAL:    u32 = 8
+const OP_SET_UPVAL:    u32 = 9
+const OP_CLOSE:        u32 = 10
+const OP_GET_GLOBAL:   u32 = 11
+const OP_SET_GLOBAL:   u32 = 12
+const OP_INIT_GLOBAL:  u32 = 13
+const OP_NEW_TABLE:    u32 = 14
+const OP_GET_TABLE:    u32 = 15
+const OP_SET_TABLE:    u32 = 16
+const OP_GET_FIELD:    u32 = 17
+const OP_SET_FIELD:    u32 = 18
+const OP_SET_LIST:     u32 = 19
+const OP_SELF:         u32 = 20
+const OP_ADD:          u32 = 21
+const OP_SUB:          u32 = 22
+const OP_MUL:          u32 = 23
+const OP_DIV:          u32 = 24
+const OP_IDIV:         u32 = 25
+const OP_MOD:          u32 = 26
+const OP_POW:          u32 = 27
+const OP_ADDI:         u32 = 28
+const OP_BAND:         u32 = 29
+const OP_BOR:          u32 = 30
+const OP_BXOR:         u32 = 31
+const OP_SHL:          u32 = 32
+const OP_SHR:          u32 = 33
+const OP_UNM:          u32 = 34
+const OP_BNOT:         u32 = 35
+const OP_NOT:          u32 = 36
+const OP_LEN:          u32 = 37
+const OP_CONCAT:       u32 = 38
+const OP_EQ:           u32 = 39
+const OP_NEQ:          u32 = 40
+const OP_LT:           u32 = 41
+const OP_LE:           u32 = 42
+const OP_JMP:          u32 = 43
+const OP_JMP_FALSE:    u32 = 44
+const OP_JMP_TRUE:     u32 = 45
+const OP_TEST_LTI:     u32 = 46
+const OP_CLOSURE:      u32 = 47
+const OP_CALL:         u32 = 48
+const OP_TAILCALL:     u32 = 49
+const OP_RETURN:       u32 = 50
+const OP_VARARG:       u32 = 51
+const OP_FOR_PREP:     u32 = 52
+const OP_FOR_LOOP:     u32 = 53
+const OP_TFOR_CALL:    u32 = 54
+const OP_SET_LIST_W:   u32 = 55
+const OP_ADD_II:       u32 = 56
+const OP_FOR_LOOP_I1:  u32 = 57
+
+struct DisBuf
+    ptr: *u8
+    pos: u64
+    cap: u64
+end
+
+region text
+
+// ---- Single Cursor Buffer Writer ----
+
+function db_ch(b: *DisBuf, ch: u8)
+    if (b.ptr as u64) ~= 0 and b.pos < b.cap then
+        b.ptr[b.pos] = ch
+    end
+    b.pos += 1
+end
+
+function db_c2(b: *DisBuf, c0: u8, c1: u8)
+    db_ch(b, c0)
+    db_ch(b, c1)
+end
+
+function db_c3(b: *DisBuf, c0: u8, c1: u8, c2: u8)
+    db_ch(b, c0)
+    db_ch(b, c1)
+    db_ch(b, c2)
+end
+
+function db_c4(b: *DisBuf, c0: u8, c1: u8, c2: u8, c3: u8)
+    db_ch(b, c0)
+    db_ch(b, c1)
+    db_ch(b, c2)
+    db_ch(b, c3)
+end
+
+function db_bytes(b: *DisBuf, s: *const u8, n: u64)
+    if (s as u64) == 0 then
+        return
+    end
+    for i in 0 ..< n do
+        db_ch(b, s[i])
+    end
+end
+
+function db_u64(b: *DisBuf, v: u64)
+    if v == 0 then
+        db_ch(b, '0')
+        return
+    end
+    local tmp: [24]u8
+    local n: u64 = 0
+    local u: u64 = v
+    while u > 0 do
+        local q: u64 = rt.rt_udiv_u64(u, 10)
+        local r: u64 = u - q * 10
+        tmp[n] = (48 + r) as u8
+        n += 1
+        u = q
+    end
+    while n > 0 do
+        n -= 1
+        db_ch(b, tmp[n])
+    end
+end
+
+function db_i64(b: *DisBuf, v: i64)
+    if v < 0 then
+        db_ch(b, '-')
+        db_u64(b, (0 as u64) - (v as u64))
+    else
+        db_u64(b, v as u64)
+    end
+end
+
+function hex_digit(nib: u8): u8
+    if nib < 10 then
+        return (48 + nib) as u8
+    end
+    return (65 + (nib - 10)) as u8
+end
+
+function db_escaped_str(b: *DisBuf, ptr: *const u8, len: u64)
+    db_ch(b, '"')
+    if (ptr as u64) ~= 0 then
+        for i in 0 ..< len do
+            local ch: u8 = ptr[i]
+            if ch == 34 then // '"'
+                db_c2(b, '\\', '"')
+            elseif ch == 92 then // '\\'
+                db_c2(b, '\\', '\\')
+            elseif ch == 10 then // '\n'
+                db_c2(b, '\\', 'n')
+            elseif ch == 13 then // '\r'
+                db_c2(b, '\\', 'r')
+            elseif ch == 9 then // '\t'
+                db_c2(b, '\\', 't')
+            elseif ch < 32 or ch >= 127 then
+                db_c4(b, '\\', 'x', hex_digit(ch >> 4), hex_digit(ch & 15))
+            else
+                db_ch(b, ch)
+            end
+        end
+    end
+    db_ch(b, '"')
+end
+
+function db_frac6(b: *DisBuf, fdig: u64)
+    local fbuf: [8]u8
+    local rem: u64 = fdig
+    local k: u64 = 6
+    while k > 0 do
+        k -= 1
+        fbuf[k] = (48 + rt.rt_umod_u64(rem, 10)) as u8
+        rem = rt.rt_udiv_u64(rem, 10)
+    end
+    local flen: u64 = 6
+    while flen > 1 and fbuf[flen - 1] == 48 do
+        flen -= 1
+    end
+    for i in 0 ..< flen do
+        db_ch(b, fbuf[i])
+    end
+end
+
+function db_f64(b: *DisBuf, bits: u64)
+    if core.f64_is_nan(bits) then
+        db_c3(b, 'n', 'a', 'n')
+        return
+    end
+    if (bits & F64_SIGN_MASK) ~= 0 then
+        db_ch(b, '-')
+    end
+    local abs_bits: u64 = bits & (~F64_SIGN_MASK)
+    if core.f64_is_inf(abs_bits) then
+        db_c3(b, 'i', 'n', 'f')
+        return
+    end
+    if abs_bits == 0 then
+        db_c3(b, '0', '.', '0')
+        return
+    end
+
+    local exp_bits: u64 = (abs_bits >> 52) & 0x7FF
+    if exp_bits >= 1086 or rt.rt_f64_cmp(abs_bits, F64_TINY) < 0 then
+        local p2: u64 = rt.rt_f64_mul(F64_TEN, F64_TEN)
+        local p4: u64 = rt.rt_f64_mul(p2, p2)
+        local p8: u64 = rt.rt_f64_mul(p4, p4)
+        local p16: u64 = rt.rt_f64_mul(p8, p8)
+        local v: u64 = abs_bits
+        local exp10: i64 = 0
+        if exp_bits >= 1086 then
+            while rt.rt_f64_cmp(v, p16) >= 0 do
+                v = rt.rt_f64_div(v, p16)
+                exp10 += 16
+            end
+            if rt.rt_f64_cmp(v, p8) >= 0 then
+                v = rt.rt_f64_div(v, p8)
+                exp10 += 8
+            end
+            if rt.rt_f64_cmp(v, p4) >= 0 then
+                v = rt.rt_f64_div(v, p4)
+                exp10 += 4
+            end
+            if rt.rt_f64_cmp(v, p2) >= 0 then
+                v = rt.rt_f64_div(v, p2)
+                exp10 += 2
+            end
+            if rt.rt_f64_cmp(v, F64_TEN) >= 0 then
+                v = rt.rt_f64_div(v, F64_TEN)
+                exp10 += 1
+            end
+        else
+            local inv16: u64 = rt.rt_f64_div(F64_ONE, p16)
+            local inv8: u64 = rt.rt_f64_div(F64_ONE, p8)
+            local inv4: u64 = rt.rt_f64_div(F64_ONE, p4)
+            local inv2: u64 = rt.rt_f64_div(F64_ONE, p2)
+            while rt.rt_f64_cmp(v, inv16) < 0 do
+                v = rt.rt_f64_mul(v, p16)
+                exp10 -= 16
+            end
+            if rt.rt_f64_cmp(v, inv8) < 0 then
+                v = rt.rt_f64_mul(v, p8)
+                exp10 -= 8
+            end
+            if rt.rt_f64_cmp(v, inv4) < 0 then
+                v = rt.rt_f64_mul(v, p4)
+                exp10 -= 4
+            end
+            if rt.rt_f64_cmp(v, inv2) < 0 then
+                v = rt.rt_f64_mul(v, p2)
+                exp10 -= 2
+            end
+            while rt.rt_f64_cmp(v, F64_ONE) < 0 do
+                v = rt.rt_f64_mul(v, F64_TEN)
+                exp10 -= 1
+            end
+            if rt.rt_f64_cmp(v, F64_TEN) >= 0 then
+                v = rt.rt_f64_div(v, F64_TEN)
+                exp10 += 1
+            end
+        end
+        local scale_s: u64 = rt.rt_i64_to_f64(1000000)
+        local scaled: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(rt.rt_f64_add(rt.rt_f64_mul(v, scale_s), F64_HALF)))
+        if scaled >= 10000000 then
+            scaled = 1000000
+            exp10 += 1
+        end
+        local lead: u64 = rt.rt_udiv_u64(scaled as u64, 1000000)
+        local fdig_s: u64 = rt.rt_umod_u64(scaled as u64, 1000000)
+        db_ch(b, (48 + lead) as u8)
+        if fdig_s > 0 then
+            db_ch(b, '.')
+            db_frac6(b, fdig_s)
+        end
+        db_ch(b, 'e')
+        if exp10 >= 0 then
+            db_ch(b, '+')
+        end
+        db_i64(b, exp10)
+        return
+    end
+
+    local ipart_f: u64 = rt.rt_f64_floor(abs_bits)
+    local ipart: i64 = rt.rt_f64_to_i64(ipart_f)
+    local frac: u64 = rt.rt_f64_sub(abs_bits, ipart_f)
+    local scale: u64 = rt.rt_i64_to_f64(1000000)
+    local fdig: i64 = rt.rt_f64_to_i64(rt.rt_f64_floor(rt.rt_f64_add(rt.rt_f64_mul(frac, scale), F64_HALF)))
+    if fdig >= 1000000 then
+        ipart += 1
+        fdig = 0
+    end
+    db_i64(b, ipart)
+    db_ch(b, '.')
+    if fdig <= 0 then
+        db_ch(b, '0')
+    else
+        db_frac6(b, fdig as u64)
+    end
+end
+
+function db_kval(b: *DisBuf, kv: *const core.KVal)
+    if (kv as u64) == 0 then
+        db_ch(b, '?')
+        return
+    end
+    match kv.tag
+    when KVAL_NIL then
+        db_c3(b, 'n', 'i', 'l')
+    when KVAL_BOOL then
+        if kv.aux ~= 0 then
+            db_c4(b, 't', 'r', 'u', 'e')
+        else
+            db_c4(b, 'f', 'a', 'l', 's')
+            db_ch(b, 'e')
+        end
+    when KVAL_INT then
+        db_i64(b, kv.data as i64)
+    when KVAL_FLOAT then
+        db_f64(b, kv.data)
+    when KVAL_STR then
+        if kv.data ~= 0 then
+            local ks: *core.KStr = kv.data as *core.KStr
+            db_escaped_str(b, ks.ptr, ks.len as u64)
+        else
+            db_c2(b, '"', '"')
+        end
+    when KVAL_TABLE then
+        db_c4(b, 't', 'a', 'b', 'l')
+        db_ch(b, 'e')
+    when KVAL_CLOSURE, KVAL_NATIVE, KVAL_WRAP then
+        db_c4(b, 'f', 'u', 'n', 'c')
+        db_c4(b, 't', 'i', 'o', 'n')
+    when KVAL_THREAD then
+        db_c4(b, 't', 'h', 'r', 'e')
+        db_c2(b, 'a', 'd')
+    else
+        db_c4(b, 'u', 's', 'e', 'r')
+        db_c4(b, 'd', 'a', 't', 'a')
+    end
+end
+
+// ---- Complete 58-Opcode Name Table (0..57) ----
+
+function emit_op_name(b: *DisBuf, op: u32)
+    match op
+    when OP_NOP then
+        db_c3(b, 'N', 'O', 'P')
+    when OP_MOVE then
+        db_c4(b, 'M', 'O', 'V', 'E')
+    when OP_LOAD_NIL then
+        db_c4(b, 'L', 'O', 'A', 'D'); db_c4(b, '_', 'N', 'I', 'L')
+    when OP_LOAD_BOOL then
+        db_c4(b, 'L', 'O', 'A', 'D'); db_c4(b, '_', 'B', 'O', 'O'); db_ch(b, 'L')
+    when OP_LOAD_I then
+        db_c4(b, 'L', 'O', 'A', 'D'); db_c2(b, '_', 'I')
+    when OP_LOAD_K then
+        db_c4(b, 'L', 'O', 'A', 'D'); db_c2(b, '_', 'K')
+    when OP_GET_LOCAL_W then
+        db_c4(b, 'G', 'E', 'T', '_'); db_c4(b, 'L', 'O', 'C', 'A'); db_c3(b, 'L', '_', 'W')
+    when OP_SET_LOCAL_W then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'L', 'O', 'C', 'A'); db_c3(b, 'L', '_', 'W')
+    when OP_GET_UPVAL then
+        db_c4(b, 'G', 'E', 'T', '_'); db_c4(b, 'U', 'P', 'V', 'A'); db_ch(b, 'L')
+    when OP_SET_UPVAL then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'U', 'P', 'V', 'A'); db_ch(b, 'L')
+    when OP_CLOSE then
+        db_c4(b, 'C', 'L', 'O', 'S'); db_ch(b, 'E')
+    when OP_GET_GLOBAL then
+        db_c4(b, 'G', 'E', 'T', '_'); db_c4(b, 'G', 'L', 'O', 'B'); db_c2(b, 'A', 'L')
+    when OP_SET_GLOBAL then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'G', 'L', 'O', 'B'); db_c2(b, 'A', 'L')
+    when OP_INIT_GLOBAL then
+        db_c4(b, 'I', 'N', 'I', 'T'); db_c4(b, '_', 'G', 'L', 'O'); db_c3(b, 'B', 'A', 'L')
+    when OP_NEW_TABLE then
+        db_c4(b, 'N', 'E', 'W', '_'); db_c4(b, 'T', 'A', 'B', 'L'); db_ch(b, 'E')
+    when OP_GET_TABLE then
+        db_c4(b, 'G', 'E', 'T', '_'); db_c4(b, 'T', 'A', 'B', 'L'); db_ch(b, 'E')
+    when OP_SET_TABLE then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'T', 'A', 'B', 'L'); db_ch(b, 'E')
+    when OP_GET_FIELD then
+        db_c4(b, 'G', 'E', 'T', '_'); db_c4(b, 'F', 'I', 'E', 'L'); db_ch(b, 'D')
+    when OP_SET_FIELD then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'F', 'I', 'E', 'L'); db_ch(b, 'D')
+    when OP_SET_LIST then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'L', 'I', 'S', 'T')
+    when OP_SELF then
+        db_c4(b, 'S', 'E', 'L', 'F')
+    when OP_ADD then
+        db_c3(b, 'A', 'D', 'D')
+    when OP_SUB then
+        db_c3(b, 'S', 'U', 'B')
+    when OP_MUL then
+        db_c3(b, 'M', 'U', 'L')
+    when OP_DIV then
+        db_c3(b, 'D', 'I', 'V')
+    when OP_IDIV then
+        db_c4(b, 'I', 'D', 'I', 'V')
+    when OP_MOD then
+        db_c3(b, 'M', 'O', 'D')
+    when OP_POW then
+        db_c3(b, 'P', 'O', 'W')
+    when OP_ADDI then
+        db_c4(b, 'A', 'D', 'D', 'I')
+    when OP_BAND then
+        db_c4(b, 'B', 'A', 'N', 'D')
+    when OP_BOR then
+        db_c3(b, 'B', 'O', 'R')
+    when OP_BXOR then
+        db_c4(b, 'B', 'X', 'O', 'R')
+    when OP_SHL then
+        db_c3(b, 'S', 'H', 'L')
+    when OP_SHR then
+        db_c3(b, 'S', 'H', 'R')
+    when OP_UNM then
+        db_c3(b, 'U', 'N', 'M')
+    when OP_BNOT then
+        db_c4(b, 'B', 'N', 'O', 'T')
+    when OP_NOT then
+        db_c3(b, 'N', 'O', 'T')
+    when OP_LEN then
+        db_c3(b, 'L', 'E', 'N')
+    when OP_CONCAT then
+        db_c4(b, 'C', 'O', 'N', 'C'); db_c2(b, 'A', 'T')
+    when OP_EQ then
+        db_c2(b, 'E', 'Q')
+    when OP_NEQ then
+        db_c3(b, 'N', 'E', 'Q')
+    when OP_LT then
+        db_c2(b, 'L', 'T')
+    when OP_LE then
+        db_c2(b, 'L', 'E')
+    when OP_JMP then
+        db_c3(b, 'J', 'M', 'P')
+    when OP_JMP_FALSE then
+        db_c4(b, 'J', 'M', 'P', '_'); db_c4(b, 'F', 'A', 'L', 'S'); db_ch(b, 'E')
+    when OP_JMP_TRUE then
+        db_c4(b, 'J', 'M', 'P', '_'); db_c4(b, 'T', 'R', 'U', 'E')
+    when OP_TEST_LTI then
+        db_c4(b, 'T', 'E', 'S', 'T'); db_c4(b, '_', 'L', 'T', 'I')
+    when OP_CLOSURE then
+        db_c4(b, 'C', 'L', 'O', 'S'); db_c3(b, 'U', 'R', 'E')
+    when OP_CALL then
+        db_c4(b, 'C', 'A', 'L', 'L')
+    when OP_TAILCALL then
+        db_c4(b, 'T', 'A', 'I', 'L'); db_c4(b, 'C', 'A', 'L', 'L')
+    when OP_RETURN then
+        db_c4(b, 'R', 'E', 'T', 'U'); db_c2(b, 'R', 'N')
+    when OP_VARARG then
+        db_c4(b, 'V', 'A', 'R', 'A'); db_c2(b, 'R', 'G')
+    when OP_FOR_PREP then
+        db_c4(b, 'F', 'O', 'R', '_'); db_c4(b, 'P', 'R', 'E', 'P')
+    when OP_FOR_LOOP then
+        db_c4(b, 'F', 'O', 'R', '_'); db_c4(b, 'L', 'O', 'O', 'P')
+    when OP_TFOR_CALL then
+        db_c4(b, 'T', 'F', 'O', 'R'); db_c4(b, '_', 'C', 'A', 'L'); db_ch(b, 'L')
+    when OP_SET_LIST_W then
+        db_c4(b, 'S', 'E', 'T', '_'); db_c4(b, 'L', 'I', 'S', 'T'); db_c2(b, '_', 'W')
+    when OP_ADD_II then
+        db_c4(b, 'A', 'D', 'D', '_'); db_c2(b, 'I', 'I')
+    when OP_FOR_LOOP_I1 then
+        db_c4(b, 'F', 'O', 'R', '_'); db_c4(b, 'L', 'O', 'O', 'P'); db_c3(b, '_', 'I', '1')
+    else
+        db_c3(b, 'O', 'P', '_')
+        db_u64(b, op as u64)
+    end
+end
+
+function emit_const_annot(b: *DisBuf, p: *const core.KProto, idx: u32)
+    db_c3(b, '\t', ';', ' ')
+    if (p.consts as u64) ~= 0 and idx < p.imm.const_len then
+        local kv: *const core.KVal = ((p.consts as u64) + ((idx as u64) << 4)) as *const core.KVal
+        db_kval(b, kv)
+    else
+        db_ch(b, '?')
+    end
+end
+
+function emit_jmp_annot(b: *DisBuf, pc: u64, disp: i64)
+    db_c3(b, '\t', ';', ' ')
+    db_c3(b, 't', 'o', ' ')
+    db_i64(b, (pc as i64) + 2 + disp)
+end
+
+function disasm_one_proto(b: *DisBuf, p: *const core.KProto, is_main: bool, verbose: u32)
+    local imm: *const core.KProtoImm = p.imm
+    if (imm as u64) == 0 then
+        return
+    end
+
+    // Function header:
+    // main|function <source> (<code_len> instructions, <num_params> params[, vararg], <max_stack> slots, <upval_len> upvals, <const_len> consts, <proto_len> protos)
+    if is_main then
+        db_c4(b, 'm', 'a', 'i', 'n')
+    else
+        db_c4(b, 'f', 'u', 'n', 'c')
+        db_c4(b, 't', 'i', 'o', 'n')
+    end
+    db_ch(b, ' ')
+    if (p.source as u64) ~= 0 and p.source.len > 0 and (p.source.ptr as u64) ~= 0 then
+        db_bytes(b, p.source.ptr, p.source.len as u64)
+    else
+        db_c2(b, '=', '?')
+    end
+
+    db_c2(b, ' ', '(')
+    db_u64(b, imm.code_len as u64)
+    db_c4(b, ' ', 'i', 'n', 's')
+    db_c4(b, 't', 'r', 'u', 'c')
+    db_c4(b, 't', 'i', 'o', 'n')
+    db_c3(b, 's', ',', ' ')
+
+    db_u64(b, imm.num_params as u64)
+    db_c4(b, ' ', 'p', 'a', 'r')
+    db_c3(b, 'a', 'm', 's')
+    if (imm.flags & PROTO_VARARG) ~= 0 then
+        db_c4(b, ',', ' ', 'v', 'a')
+        db_c4(b, 'r', 'a', 'r', 'g')
+    end
+    db_c2(b, ',', ' ')
+
+    db_u64(b, imm.max_stack as u64)
+    db_c4(b, ' ', 's', 'l', 'o')
+    db_c4(b, 't', 's', ',', ' ')
+
+    db_u64(b, imm.upval_len as u64)
+    db_c4(b, ' ', 'u', 'p', 'v')
+    db_c4(b, 'a', 'l', 's', ',')
+    db_ch(b, ' ')
+
+    db_u64(b, imm.const_len as u64)
+    db_c4(b, ' ', 'c', 'o', 'n')
+    db_c4(b, 's', 't', 's', ',')
+    db_ch(b, ' ')
+
+    db_u64(b, imm.proto_len as u64)
+    db_c4(b, ' ', 'p', 'r', 'o')
+    db_c4(b, 't', 'o', 's', ')')
+    db_ch(b, '\n')
+
+    // Instructions
+    if (imm.code as u64) ~= 0 then
+        for pc in 0 ..< (imm.code_len as u64) do
+            local ins: u32 = imm.code[pc]
+            local op: u32 = ins & 0xFF
+            local a: u32 = (ins >> 8) & 0xFF
+            local rb: u32 = (ins >> 16) & 0xFF
+            local rc: u32 = (ins >> 24) & 0xFF
+            local bx: u32 = (ins >> 16) & 0xFFFF
+            local sbx: i64 = ((ins as i32) >> 16) as i64
+
+            // 1-based PC and lineinfo
+            db_ch(b, '\t')
+            db_u64(b, pc + 1)
+            db_c2(b, '\t', '[')
+            if (imm.lineinfo as u64) ~= 0 then
+                db_u64(b, imm.lineinfo[pc] as u64)
+            else
+                db_ch(b, '-')
+            end
+            db_c2(b, ']', '\t')
+
+            // Opcode name padded to 12 chars
+            local op_start: u64 = b.pos
+            emit_op_name(b, op)
+            while b.pos < op_start + 12 do
+                db_ch(b, ' ')
+            end
+            db_ch(b, '\t')
+
+            // Operand formatting & annotations
+            if op == OP_JMP then
+                local sj: i64 = ((ins as i32) >> 8) as i64
+                db_i64(b, sj)
+                emit_jmp_annot(b, pc, sj)
+            elseif op == OP_JMP_FALSE or op == OP_JMP_TRUE or op == OP_FOR_PREP or op == OP_FOR_LOOP or op == OP_FOR_LOOP_I1 then
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_i64(b, sbx)
+                emit_jmp_annot(b, pc, sbx)
+            elseif op == OP_LOAD_I then
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_i64(b, sbx)
+            elseif op == OP_LOAD_K or op == OP_GET_GLOBAL or op == OP_SET_GLOBAL or op == OP_INIT_GLOBAL then
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_u64(b, bx as u64)
+                emit_const_annot(b, p, bx)
+            elseif op == OP_CLOSE then
+                db_u64(b, bx as u64)
+            elseif op == OP_GET_LOCAL_W or op == OP_SET_LOCAL_W or op == OP_GET_UPVAL or op == OP_SET_UPVAL or op == OP_CLOSURE or op == OP_SET_LIST_W then
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_u64(b, bx as u64)
+            elseif op == OP_ADDI then
+                local sc: i64 = (((rc as i32) << 24) >> 24) as i64
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_u64(b, rb as u64)
+                db_ch(b, ' ')
+                db_i64(b, sc)
+            elseif op == OP_TEST_LTI then
+                local sb: i64 = (((rb as i32) << 24) >> 24) as i64
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_i64(b, sb)
+                db_ch(b, ' ')
+                db_u64(b, rc as u64)
+            elseif op == OP_GET_FIELD or op == OP_SELF then
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_u64(b, rb as u64)
+                db_ch(b, ' ')
+                db_u64(b, rc as u64)
+                emit_const_annot(b, p, rc)
+            elseif op == OP_SET_FIELD then
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_u64(b, rb as u64)
+                db_ch(b, ' ')
+                db_u64(b, rc as u64)
+                emit_const_annot(b, p, rb)
+            else
+                db_u64(b, a as u64)
+                db_ch(b, ' ')
+                db_u64(b, rb as u64)
+                db_ch(b, ' ')
+                db_u64(b, rc as u64)
+            end
+            db_ch(b, '\n')
+        end
+    end
+
+    // Verbose tables (-l -l): constants & upvalues
+    if verbose ~= 0 then
+        db_c4(b, 'c', 'o', 'n', 's')
+        db_c4(b, 't', 'a', 'n', 't')
+        db_c3(b, 's', ' ', '(')
+        db_u64(b, imm.const_len as u64)
+        db_c3(b, ')', ':', '\n')
+        if (p.consts as u64) ~= 0 then
+            for ki in 0 ..< (imm.const_len as u64) do
+                db_ch(b, '\t')
+                db_u64(b, ki)
+                db_ch(b, '\t')
+                local kv: *const core.KVal = ((p.consts as u64) + (ki << 4)) as *const core.KVal
+                db_kval(b, kv)
+                db_ch(b, '\n')
+            end
+        end
+
+        db_c4(b, 'u', 'p', 'v', 'a')
+        db_c4(b, 'l', 'u', 'e', 's')
+        db_c2(b, ' ', '(')
+        db_u64(b, imm.upval_len as u64)
+        db_c3(b, ')', ':', '\n')
+        if (imm.upval_info as u64) ~= 0 then
+            for ui in 0 ..< (imm.upval_len as u64) do
+                local uinfo: u32 = imm.upval_info[ui]
+                local is_loc: u32 = uinfo & 0xFF
+                local uidx: u32 = (uinfo >> 8) & 0xFFFF
+                db_ch(b, '\t')
+                db_u64(b, ui)
+                db_ch(b, '\t')
+                if is_loc ~= 0 then
+                    db_c4(b, 'l', 'o', 'c', 'a')
+                    db_ch(b, 'l')
+                else
+                    db_c4(b, 'u', 'p', 'v', 'a')
+                    db_ch(b, 'l')
+                end
+                db_ch(b, '\t')
+                db_u64(b, uidx as u64)
+                db_ch(b, '\n')
+            end
+        end
+    end
+end
+
+export function kahlua_vm_disasm_proto(vm: *core.VmState, fn_val: *const core.KVal, verbose: u32, out_buf: *u8, out_cap: u64): (u64, i32)
+    if (vm as u64) == 0 or (fn_val as u64) == 0 or fn_val.tag ~= KVAL_CLOSURE or fn_val.data == 0 then
+        return 0, ERR_RUNTIME
+    end
+    local cl: *core.KClosure = fn_val.data as *core.KClosure
+    local root_p: *core.KProto = cl.proto
+    if (root_p as u64) == 0 or (root_p.imm as u64) == 0 then
+        return 0, ERR_RUNTIME
+    end
+
+    local prev_paused: u32 = vm.gc_paused
+    vm.gc_paused = 1
+
+    // Uncapped BFS flattening of proto tree
+    local cap: u64 = 16
+    local list_raw: *u8 = core.heap_alloc_raw(vm, cap * 8)
+    if (list_raw as u64) == 0 then
+        vm.gc_paused = prev_paused
+        return 0, ERR_OOM
+    end
+    local list: *u64 = list_raw as *u64
+    list[0] = root_p as u64
+    local head: u64 = 0
+    local tail: u64 = 1
+
+    while head < tail do
+        local p: *core.KProto = list[head] as *core.KProto
+        if (p as u64) ~= 0 and (p.imm as u64) ~= 0 then
+            local plen: u64 = p.imm.proto_len as u64
+            if plen > 0 and (p.protos as u64) ~= 0 then
+                if tail + plen > cap then
+                    local ncap: u64 = cap * 2
+                    while ncap < tail + plen do
+                        ncap = ncap * 2
+                    end
+                    local nl: *u8 = core.heap_alloc_raw(vm, ncap * 8)
+                    if (nl as u64) == 0 then
+                        core.heap_free_raw(vm, list_raw)
+                        vm.gc_paused = prev_paused
+                        return 0, ERR_OOM
+                    end
+                    rt.rt_memcpy(nl, list_raw as *const u8, tail * 8)
+                    core.heap_free_raw(vm, list_raw)
+                    list_raw = nl
+                    list = nl as *u64
+                    cap = ncap
+                end
+                for ci in 0 ..< plen do
+                    list[tail] = p.protos[ci]
+                    tail += 1
+                end
+            end
+        end
+        head += 1
+    end
+
+    // Single cursor pass: sizes when out_buf == nil, writes prefix safely without overflow otherwise
+    local db: DisBuf = { ptr = out_buf, pos = 0, cap = out_cap }
+    if (out_buf as u64) == 0 then
+        db.cap = 0
+    end
+
+    for pi in 0 ..< tail do
+        local p: *const core.KProto = list[pi] as *const core.KProto
+        if (p as u64) ~= 0 and (p.imm as u64) ~= 0 then
+            if pi > 0 then
+                db_ch(&db, '\n')
+            end
+            disasm_one_proto(&db, p, pi == 0, verbose)
+        end
+    end
+
+    core.heap_free_raw(vm, list_raw)
+    vm.gc_paused = prev_paused
+
+    if (out_buf as u64) == 0 and out_cap == 0 then
+        return db.pos, ERR_OK
+    end
+    if (out_buf as u64) == 0 or out_cap < db.pos then
+        return db.pos, ERR_RUNTIME
+    end
+    return db.pos, ERR_OK
+end
+
+end
