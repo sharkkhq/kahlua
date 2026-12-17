@@ -3553,7 +3553,10 @@ function vm_exec_string_gsub(vm: *core.VmState, call_slot: u32, nargs: u32, is_p
                 end
             elseif out_v.tag == KVAL_STR then
                 local vs: *core.KStr = out_v.data as *core.KStr
-                if not gsub_buf_append(vm, &gb, vs.ptr, vs.len as u64) then
+                core.gc_push_root(vm, vs as *core.GCHdr)
+                local ok_vs: bool = gsub_buf_append(vm, &gb, vs.ptr, vs.len as u64)
+                core.gc_pop_roots(vm, 1)
+                if not ok_vs then
                     gsub_buf_free(vm, &gb)
                     return false
                 end
@@ -3564,7 +3567,10 @@ function vm_exec_string_gsub(vm: *core.VmState, call_slot: u32, nargs: u32, is_p
                     vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
                     return false
                 end
-                if not gsub_buf_append(vm, &gb, ns.ptr, ns.len as u64) then
+                core.gc_push_root(vm, ns as *core.GCHdr)
+                local ok_ns: bool = gsub_buf_append(vm, &gb, ns.ptr, ns.len as u64)
+                core.gc_pop_roots(vm, 1)
+                if not ok_ns then
                     gsub_buf_free(vm, &gb)
                     return false
                 end
@@ -4355,16 +4361,19 @@ export function vm_exec_concat_n_fast(vm: *core.VmState, base: u32, instr: u32):
         return 0
     end
     // Right-associative fallback for __concat metamethods or type errors
+    // Write k==1 directly to base+a so R(base+b) (which may be a live local!) is never mutated,
+    // and abort immediately on rc ~= 0 (both uncaught < 0 AND pcall-caught == 1!).
     local k: u32 = cnt - 1
     while k > 0 do
-        local rc: i32 = vm_exec_concat_tm(vm, base + b + k - 1, slot(vm, base + b + k - 1), slot(vm, base + b + k))
-        if rc < 0 then
+        local dst_k: u32 = base + b + k - 1
+        if k == 1 then
+            dst_k = base + a
+        end
+        local rc: i32 = vm_exec_concat_tm(vm, dst_k, slot(vm, base + b + k - 1), slot(vm, base + b + k))
+        if rc ~= 0 then
             return rc
         end
         k -= 1
-    end
-    if a ~= b then
-        core.kval_copy(slot(vm, base + a), slot(vm, base + b))
     end
     return 2
 end
@@ -4534,7 +4543,10 @@ export function vm_coro_finish_direct(vm: *core.VmState, err_rc: i32): i32
             core.gc_push_root(vm, co as *core.GCHdr)
             local ok_st: bool = vm_ensure_stack(vm, out_slot + 1 + y_nret + 2)
             core.gc_pop_roots(vm, 1)
-            if not ok_st then return -1 end
+            if not ok_st then
+                if vm.err_kind ~= ERR_OOM and vm_handle_error(vm) then return 1 end
+                return -1
+            end
         end
         core.kval_set_bool(slot(vm, out_slot), 1)
         for i in 0 ..< (y_nret as u64) do
@@ -4559,7 +4571,10 @@ export function vm_coro_finish_direct(vm: *core.VmState, err_rc: i32): i32
             core.gc_push_root(vm, co as *core.GCHdr)
             local ok_st: bool = vm_ensure_stack(vm, out_slot + 1 + nret + 2)
             core.gc_pop_roots(vm, 1)
-            if not ok_st then return -1 end
+            if not ok_st then
+                if vm.err_kind ~= ERR_OOM and vm_handle_error(vm) then return 1 end
+                return -1
+            end
         end
         core.kval_set_bool(slot(vm, out_slot), 1)
         for i in 0 ..< (nret as u64) do
@@ -4575,7 +4590,10 @@ export function vm_coro_finish_direct(vm: *core.VmState, err_rc: i32): i32
     end
     vm.err_kind = ERR_OK
     if out_slot + 4 > vm.stack_cap then
-        if not vm_ensure_stack(vm, out_slot + 4) then return -1 end
+        if not vm_ensure_stack(vm, out_slot + 4) then
+            if vm.err_kind ~= ERR_OOM and vm_handle_error(vm) then return 1 end
+            return -1
+        end
     end
     core.kval_set_bool(slot(vm, out_slot), 0)
     core.kval_copy(slot(vm, out_slot + 1), &vm.err_val)

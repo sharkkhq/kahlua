@@ -17,7 +17,7 @@ alias kahlua_set_host_dispatch = impl.kahlua_set_host_dispatch
 alias kahlua_new_ext_str       = impl.kahlua_new_ext_str
 alias kahlua_set_global_str    = impl.kahlua_set_global_str
 
-region rodata
+region rodata, align=16
     emit impl.rodata
 end
 

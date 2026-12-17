@@ -222,4 +222,56 @@ end
 for k = 1, 6 do
     test_self_assign(2, "hello")
 end
+
+-- 9. Adversarial audit regressions: OP_CONCAT_N pcall/local safety, gsub GC rooting,
+--    JIT+GC p.consts canonicalization safety, and long-needle plain find
+do
+    -- (a) OP_CONCAT_N error inside pcall must stop on first caught error (no pcall escape / stack clobber)
+    local ok1 = pcall(function() return nil .. nil .. nil end)
+    assert(not ok1)
+    local ok2 = pcall(function() return "a" .. "b" .. nil end)
+    assert(not ok2)
+
+    -- (b) OP_CONCAT_N __concat fallback must NOT mutate live local variable in base+b
+    local cmt = {}
+    cmt.__concat = function(a, b) return setmetatable({ v = tostring(a) .. "+" .. tostring(b) }, cmt) end
+    local ct = setmetatable({}, cmt)
+    local res
+    local x = "ORIG"
+    res = x .. ct .. "END"
+    assert(x == "ORIG", "OP_CONCAT_N mutated local x!")
+    assert(type(res) == "table")
+
+    -- (c) gsub callback returning fresh >300B string under GC pressure (rooting across gsub_buf_append)
+    local gres, gn = string.gsub("a1 b2 c3 d4 e5", "(%a)(%d)", function(ch, d)
+        return string.rep(ch, 320) .. d
+    end)
+    assert(gn == 5 and #gres == 5 * 321 + 4 and string.sub(gres, 1, 4) == "aaaa")
+
+    -- (d) Soft-deleted table key + GC + JIT OP_SET_FIELD must not UAF p.consts string
+    local function f_canon(t1, t2)
+        local v = t1.foo_canon_key
+        t2.foo_canon_key = 42
+        return v
+    end
+    local kt = {}
+    for i = 1, 6 do f_canon(kt, {}) end -- compile f_canon to JIT
+    local dyn_t = {}
+    dyn_t["foo_canon" .. "_key"] = 99
+    dyn_t["foo_canon" .. "_key"] = nil -- soft-delete dynamic heap key
+    collectgarbage("collect")
+    local dst_t = {}
+    assert(f_canon(dyn_t, dst_t) == nil and dst_t.foo_canon_key == 42)
+    collectgarbage("collect")
+    local seen_k = nil
+    for k, v in pairs(dst_t) do seen_k = k; assert(v == 42) end
+    assert(seen_k == "foo_canon_key")
+
+    -- (e) Long needle (>64B) plain string.find
+    local long_n = string.rep("Q", 80) .. "Z"
+    local long_h = string.rep("Q", 200) .. long_n .. "end"
+    local fa, fb = string.find(long_h, long_n, 1, true)
+    assert(fa == 201 and fb == 281)
+end
+
 print("ok-self-assign")

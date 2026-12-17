@@ -2272,7 +2272,7 @@ function parse_subexpr_to(c: *Compiler, dst: u32, min_prec: u32): bool
                     emit_abc(c, OP_CONCAT_N, dst, base_r, cnt)
                 end
                 cur_fs(c).free_reg = saved_free
-            else
+            elseif cur_fs(c).free_reg + 4 < REG_DIRECT_MAX then
                 local rr, rtmp = parse_subexpr_reg(c, lp + 1)
                 if c.has_err == 0 and c.cur.kind == TOK_CONCAT and cur_fs(c).free_reg + 4 < REG_DIRECT_MAX then
                     local base_r: u32 = cur_fs(c).free_reg
@@ -2295,10 +2295,24 @@ function parse_subexpr_to(c: *Compiler, dst: u32, min_prec: u32): bool
                     end
                     emit_abc(c, OP_CONCAT_N, dst, base_r, cnt)
                     cur_fs(c).free_reg = saved_free
+                elseif c.has_err == 0 and c.cur.kind == TOK_CONCAT then
+                    // Tight on registers after rr: finish RHS right-associatively with binary OP_CONCAT!
+                    local rcomb: u32 = alloc_reg(c)
+                    emit_abc(c, OP_MOVE, rcomb, rr, 0)
+                    advance(c)
+                    local rtail, _ = parse_subexpr_reg(c, rp + 1)
+                    emit_abc(c, OP_CONCAT, rcomb, rcomb, rtail)
+                    emit_abc(c, OP_CONCAT, dst, lhs_reg, rcomb)
+                    cur_fs(c).free_reg = saved_free
                 else
                     emit_abc(c, OP_CONCAT, dst, lhs_reg, rr)
                     if rtmp then cur_fs(c).free_reg = saved_free end
                 end
+            else
+                // Register-tight fallback: preserve strict Lua 5.5 right-associativity (rp + 1 == lp)!
+                local rr, rtmp = parse_subexpr_reg(c, rp + 1)
+                emit_abc(c, OP_CONCAT, dst, lhs_reg, rr)
+                if rtmp then cur_fs(c).free_reg = saved_free end
             end
             lhs_reg = dst
             c.last_expr_ty = TY_STRING
@@ -2327,7 +2341,6 @@ function parse_subexpr_to(c: *Compiler, dst: u32, min_prec: u32): bool
             elseif op == TOK_SLASH then emit_abc(c, OP_DIV, dst, lhs_reg, rr); c.last_expr_ty = TY_FLOAT
             elseif op == TOK_IDIV then emit_abc(c, OP_IDIV, dst, lhs_reg, rr); c.last_expr_ty = TY_NUMBER
             elseif op == TOK_CARET then emit_abc(c, OP_POW, dst, lhs_reg, rr); c.last_expr_ty = TY_FLOAT
-            elseif op == TOK_CONCAT then emit_abc(c, OP_CONCAT, dst, lhs_reg, rr); c.last_expr_ty = TY_STRING
             elseif op == TOK_AMP then emit_abc(c, OP_BAND, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
             elseif op == TOK_PIPE then emit_abc(c, OP_BOR, dst, lhs_reg, rr); c.last_expr_ty = TY_INT
             elseif op == TOK_TILDE then emit_abc(c, OP_BXOR, dst, lhs_reg, rr); c.last_expr_ty = TY_INT

@@ -569,27 +569,37 @@ vm_run_fast:
                         a4 <<= 5
                         t0 = mem64[a3 + 24]
                         a4 += t0
-                        // Canonicalize p.consts[Bx] -> ek (heap-owned immutable KStr) so Probe #0 hits on 1 ptr cmp
-                        t1 = mem64[a4 + 8]
-                        t0 = mem16[t1 + 10]
-                        if t0 == 0 then
-                            a1 := a0
-                            a1 >>= 16
-                            a1 <<= 4
-                            t0 = mem64[stack + frame.consts]
-                            a1 += t0
-                            mem64[a1 + 8] = t1
+                        // Canonicalize p.consts[Bx] -> ek ONLY when entry is live, GC is pause/propagate,
+                        // ek is heap-owned non-external, and proto has no live JIT code baking old KStr*!
+                        t0 = mem32[a4 + 16]
+                        if t0 ~= KVAL_NIL then
                             t0 = mem8[s_vm + 204]
-                            if t0 == 1 then
-                                a1 = mem64[s_fr + 0]
-                                a1 = mem64[a1 + 16]
-                                t0 = mem8[a1 + 9]
-                                if t0 == 3 then
-                                    t0 = 2
-                                    mem8[a1 + 9] = t0
-                                    t1 = mem64[s_vm + 184]
-                                    mem64[a1 + 40] = t1
-                                    mem64[s_vm + 184] = a1
+                            if t0 <=u 1 then
+                                t1 = mem64[a4 + 8]
+                                t0 = mem16[t1 + 10]
+                                if t0 == 0 then
+                                    a1 = mem64[s_fr + 0]
+                                    a1 = mem64[a1 + 16]     // p = cl.proto
+                                    t0 = mem64[a1 + 64]     // p.jit_code
+                                    if t0 == 0 then
+                                        t0 = mem8[s_vm + 204]
+                                        if t0 == 1 then
+                                            t0 = mem8[a1 + 9]
+                                            if t0 == 3 then
+                                                t0 = 2
+                                                mem8[a1 + 9] = t0
+                                                t0 = mem64[s_vm + 184]
+                                                mem64[a1 + 40] = t0
+                                                mem64[s_vm + 184] = a1
+                                            end
+                                        end
+                                        a1 := a0
+                                        a1 >>= 16
+                                        a1 <<= 4
+                                        t0 = mem64[stack + frame.consts]
+                                        a1 += t0
+                                        mem64[a1 + 8] = t1
+                                    end
                                 end
                             end
                         end
@@ -872,27 +882,37 @@ vm_run_fast:
                         a4 <<= 5
                         t0 = mem64[a3 + 24]
                         a4 += t0
-                        // Canonicalize p.consts[C] -> ek (heap-owned immutable KStr) so Probe #0 hits on 1 ptr cmp
-                        t1 = mem64[a4 + 8]
-                        t0 = mem16[t1 + 10]
-                        if t0 == 0 then
-                            a1 := a0
-                            a1 >>= 24
-                            a1 <<= 4
-                            t0 = mem64[stack + frame.consts]
-                            a1 += t0
-                            mem64[a1 + 8] = t1
+                        // Canonicalize p.consts[C] -> ek ONLY when entry is live, GC is pause/propagate,
+                        // ek is heap-owned non-external, and proto has no live JIT code baking old KStr*!
+                        t0 = mem32[a4 + 16]
+                        if t0 ~= KVAL_NIL then
                             t0 = mem8[s_vm + 204]
-                            if t0 == 1 then
-                                a1 = mem64[s_fr + 0]
-                                a1 = mem64[a1 + 16]
-                                t0 = mem8[a1 + 9]
-                                if t0 == 3 then
-                                    t0 = 2
-                                    mem8[a1 + 9] = t0
-                                    t1 = mem64[s_vm + 184]
-                                    mem64[a1 + 40] = t1
-                                    mem64[s_vm + 184] = a1
+                            if t0 <=u 1 then
+                                t1 = mem64[a4 + 8]
+                                t0 = mem16[t1 + 10]
+                                if t0 == 0 then
+                                    a1 = mem64[s_fr + 0]
+                                    a1 = mem64[a1 + 16]     // p = cl.proto
+                                    t0 = mem64[a1 + 64]     // p.jit_code
+                                    if t0 == 0 then
+                                        t0 = mem8[s_vm + 204]
+                                        if t0 == 1 then
+                                            t0 = mem8[a1 + 9]
+                                            if t0 == 3 then
+                                                t0 = 2
+                                                mem8[a1 + 9] = t0
+                                                t0 = mem64[s_vm + 184]
+                                                mem64[a1 + 40] = t0
+                                                mem64[s_vm + 184] = a1
+                                            end
+                                        end
+                                        a1 := a0
+                                        a1 >>= 24
+                                        a1 <<= 4
+                                        t0 = mem64[stack + frame.consts]
+                                        a1 += t0
+                                        mem64[a1 + 8] = t1
+                                    end
                                 end
                             end
                         end

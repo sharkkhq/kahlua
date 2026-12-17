@@ -20366,9 +20366,11 @@ vm_gsub_table_get:
 // @hydro-local vm_exec_string_gsub ks *core.KStr vm.hydro 3533 0 0 1176 8 2
 // @hydro-local vm_exec_string_gsub mp const*u8 vm.hydro 3549 0 0 1184 8 2
 // @hydro-local vm_exec_string_gsub vs *core.KStr vm.hydro 3555 0 0 1192 8 2
-// @hydro-local vm_exec_string_gsub ns *core.KStr vm.hydro 3561 0 0 1200 8 2
-// @hydro-local vm_exec_string_gsub tail const*u8 vm.hydro 3600 0 0 1208 8 2
-// @hydro-local vm_exec_string_gsub out_s *core.KStr vm.hydro 3607 0 0 1216 8 2
+// @hydro-local vm_exec_string_gsub ok_vs bool vm.hydro 3557 0 0 1200 1 2
+// @hydro-local vm_exec_string_gsub ns *core.KStr vm.hydro 3564 0 0 1208 8 2
+// @hydro-local vm_exec_string_gsub ok_ns bool vm.hydro 3571 0 0 1216 1 2
+// @hydro-local vm_exec_string_gsub tail const*u8 vm.hydro 3606 0 0 1224 8 2
+// @hydro-local vm_exec_string_gsub out_s *core.KStr vm.hydro 3613 0 0 1232 8 2
 // @loc vm.hydro:3407
 align 4
 vm_exec_string_gsub:
@@ -20387,7 +20389,7 @@ vm_exec_string_gsub:
             mov @t0, x4
             mov @t1, x5
         end
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u8[16], l20: u64, l21: u64, l22: u8[256], l23: u8[32], l24: u8[568], l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u8[16], l40: u64, l41: u8[16], l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, e0: u64, e1: u64), outargs 48, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u8[16], l20: u64, l21: u64, l22: u8[256], l23: u8[32], l24: u8[568], l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u8[16], l40: u64, l41: u8[16], l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, e0: u64, e1: u64), outargs 48, align 16
             t0:32 := t0:32
             r_s4 := t0
             t0 := t1
@@ -21140,6 +21142,11 @@ vm_exec_string_gsub:
             mem64[stack + frame.l47] = t0
         // @loc vm.hydro:3556
             a0 := r_s0
+            t0 = mem64[stack + frame.l47]
+            a1 := t0
+            invoke core.gc_push_root
+        // @loc vm.hydro:3557
+            a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             t0 = mem64[stack + frame.l47]
@@ -21150,21 +21157,28 @@ vm_exec_string_gsub:
             a3 := t0
             invoke gsub_buf_append
             t0 := r0
+            mem64[stack + frame.l48] = t0
+        // @loc vm.hydro:3558
+            a0 := r_s0
+            a1 = 1
+            invoke core.gc_pop_roots
+        // @loc vm.hydro:3559
+            t0 = mem64[stack + frame.l48]
             if t0 ~= 0 then
                 goto .L565
             end
-        // @loc vm.hydro:3557
+        // @loc vm.hydro:3560
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3558
+        // @loc vm.hydro:3561
             t0 = 0
             r0 := t0
             goto .L549
             .L565:
             else
-        // @loc vm.hydro:3560
+        // @loc vm.hydro:3563
             addr_stack @t0, frame.l39
             t0 = mem32[t0]
             if t0 == 2 then
@@ -21176,64 +21190,76 @@ vm_exec_string_gsub:
                 goto .L566
             end
             .L567:
-        // @loc vm.hydro:3561
+        // @loc vm.hydro:3564
             a0 := r_s0
             addr_stack @t0, frame.l39
             a1 := t0
             invoke core.kval_tostring
             t0 := r0
-            mem64[stack + frame.l48] = t0
-        // @loc vm.hydro:3562
-            t0 = mem64[stack + frame.l48]
+            mem64[stack + frame.l49] = t0
+        // @loc vm.hydro:3565
+            t0 = mem64[stack + frame.l49]
             if t0 == 0 then
-        // @loc vm.hydro:3563
+        // @loc vm.hydro:3566
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3564
+        // @loc vm.hydro:3567
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:3565
+        // @loc vm.hydro:3568
             t0 = 0
             r0 := t0
             goto .L549
             end
-        // @loc vm.hydro:3567
+        // @loc vm.hydro:3570
+            a0 := r_s0
+            t0 = mem64[stack + frame.l49]
+            a1 := t0
+            invoke core.gc_push_root
+        // @loc vm.hydro:3571
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
-            t0 = mem64[stack + frame.l48]
+            t0 = mem64[stack + frame.l49]
             t0 = mem64[t0 + 24]
             a2 := t0
-            t0 = mem64[stack + frame.l48]
+            t0 = mem64[stack + frame.l49]
             t0 = mem32[t0 + 16]
             a3 := t0
             invoke gsub_buf_append
             t0 := r0
+            mem64[stack + frame.l50] = t0
+        // @loc vm.hydro:3572
+            a0 := r_s0
+            a1 = 1
+            invoke core.gc_pop_roots
+        // @loc vm.hydro:3573
+            t0 = mem64[stack + frame.l50]
             if t0 ~= 0 then
                 goto .L568
             end
-        // @loc vm.hydro:3568
+        // @loc vm.hydro:3574
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3569
+        // @loc vm.hydro:3575
             t0 = 0
             r0 := t0
             goto .L549
             .L568:
             goto .L569
             .L566:
-        // @loc vm.hydro:3572
+        // @loc vm.hydro:3578
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3573
+        // @loc vm.hydro:3579
             a0 := r_s0
             a1 = 53
             a2 := r_s2
@@ -21251,34 +21277,34 @@ vm_exec_string_gsub:
             .L569:
             end
             .L564:
-        // @loc vm.hydro:3575
+        // @loc vm.hydro:3581
             r_s1 = mem64[stack + frame.l38]
             goto .L570
             .L558:
-        // @loc vm.hydro:3577
+        // @loc vm.hydro:3583
             addr_stack @t0, frame.l24
             t0 = smem32[t0 + 48]
             if t0 == 2 then
-        // @loc vm.hydro:3578
+        // @loc vm.hydro:3584
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3579
+        // @loc vm.hydro:3585
             t0 = 0
             r0 := t0
             goto .L549
             else
-        // @loc vm.hydro:3580
+        // @loc vm.hydro:3586
             addr_stack @t0, frame.l24
             t0 = smem32[t0 + 48]
             if t0 == 1 then
-        // @loc vm.hydro:3581
+        // @loc vm.hydro:3587
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3582
+        // @loc vm.hydro:3588
             a0 := r_s0
             a1 = 146
             a2 := r_s2
@@ -21295,10 +21321,10 @@ vm_exec_string_gsub:
             goto .L549
             end
             end
-        // @loc vm.hydro:3584
+        // @loc vm.hydro:3590
             t0 = mem64[stack + frame.l11]
             if r_s1 <u t0 then
-        // @loc vm.hydro:3585
+        // @loc vm.hydro:3591
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
@@ -21310,43 +21336,43 @@ vm_exec_string_gsub:
             if t0 ~= 0 then
                 goto .L571
             end
-        // @loc vm.hydro:3586
+        // @loc vm.hydro:3592
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3587
+        // @loc vm.hydro:3593
             t0 = 0
             r0 := t0
             goto .L549
             .L571:
-        // @loc vm.hydro:3589
+        // @loc vm.hydro:3595
             r_s1 += 1
             else
-        // @loc vm.hydro:3591
+        // @loc vm.hydro:3597
             goto .L556
             end
             .L570:
-        // @loc vm.hydro:3594
+        // @loc vm.hydro:3600
             t0 = mem64[stack + frame.l25]
             if t0 ~= 0 then
-        // @loc vm.hydro:3595
+        // @loc vm.hydro:3601
             goto .L556
             end
             goto .L555
             .L556:
-        // @loc vm.hydro:3599
+        // @loc vm.hydro:3605
             t0 = mem64[stack + frame.l11]
             if r_s1 <u t0 then
-        // @loc vm.hydro:3600
+        // @loc vm.hydro:3606
             t0 = mem64[r_s3 + 24]
             t0 += r_s1
-            mem64[stack + frame.l49] = t0
-        // @loc vm.hydro:3601
+            mem64[stack + frame.l51] = t0
+        // @loc vm.hydro:3607
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
-            a2 = mem64[stack + frame.l49]
+            a2 = mem64[stack + frame.l51]
             t0 = mem64[stack + frame.l11]
             t0 -= r_s1
             a3 := t0
@@ -21355,18 +21381,18 @@ vm_exec_string_gsub:
             if t0 ~= 0 then
                 goto .L572
             end
-        // @loc vm.hydro:3602
+        // @loc vm.hydro:3608
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3603
+        // @loc vm.hydro:3609
             t0 = 0
             r0 := t0
             goto .L549
             .L572:
             end
-        // @loc vm.hydro:3607
+        // @loc vm.hydro:3613
             a0 := r_s0
             addr_stack @t0, frame.l23
             t0 = mem64[t0]
@@ -21376,33 +21402,33 @@ vm_exec_string_gsub:
             a2 := t0
             invoke core.kstr_new
             t0 := r0
-            mem64[stack + frame.l50] = t0
-        // @loc vm.hydro:3608
+            mem64[stack + frame.l52] = t0
+        // @loc vm.hydro:3614
             a0 := r_s0
             addr_stack @t0, frame.l23
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3609
-            t0 = mem64[stack + frame.l50]
+        // @loc vm.hydro:3615
+            t0 = mem64[stack + frame.l52]
             if t0 == 0 then
-        // @loc vm.hydro:3610
+        // @loc vm.hydro:3616
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:3611
+        // @loc vm.hydro:3617
             t0 = 0
             r0 := t0
             goto .L549
             end
-        // @loc vm.hydro:3614
+        // @loc vm.hydro:3620
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3615
+        // @loc vm.hydro:3621
             a0 := r_s0
-            t0 = mem64[stack + frame.l50]
+            t0 = mem64[stack + frame.l52]
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:3616
+        // @loc vm.hydro:3622
             a0 := r_s0
             t0 := r_s4
             t0 += 3
@@ -21413,18 +21439,18 @@ vm_exec_string_gsub:
             if t0 ~= 0 then
                 goto .L573
             end
-        // @loc vm.hydro:3617
+        // @loc vm.hydro:3623
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:3618
+        // @loc vm.hydro:3624
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L549
             end
-        // @loc vm.hydro:3619
+        // @loc vm.hydro:3625
             a0 := r_s0
             a1 := r_s2
             a2 := r_s4
@@ -21432,11 +21458,11 @@ vm_exec_string_gsub:
             invoke vm_finish_pcall_err
             goto .L549
             .L573:
-        // @loc vm.hydro:3621
+        // @loc vm.hydro:3627
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:3622
+        // @loc vm.hydro:3628
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s4
@@ -21448,7 +21474,7 @@ vm_exec_string_gsub:
             a1 = 1
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:3623
+        // @loc vm.hydro:3629
             t0 := r_s4
             t0 += 1
             t0:32 := t0:32
@@ -21461,11 +21487,11 @@ vm_exec_string_gsub:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l50]
+            t0 = mem64[stack + frame.l52]
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:3624
+        // @loc vm.hydro:3630
             t0 := r_s4
             t0 += 2
             t0:32 := t0:32
@@ -21482,19 +21508,19 @@ vm_exec_string_gsub:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_int
-        // @loc vm.hydro:3625
+        // @loc vm.hydro:3631
             a0 := r_s0
             a1 := r_s4
             a2 = 3
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
             else
-        // @loc vm.hydro:3627
+        // @loc vm.hydro:3633
             a0 := r_s0
-            t0 = mem64[stack + frame.l50]
+            t0 = mem64[stack + frame.l52]
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:3628
+        // @loc vm.hydro:3634
             a0 := r_s0
             t0 = mem64[stack + frame.l1]
             t0 += 2
@@ -21505,27 +21531,27 @@ vm_exec_string_gsub:
             if t0 ~= 0 then
                 goto .L574
             end
-        // @loc vm.hydro:3629
+        // @loc vm.hydro:3635
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:3630
+        // @loc vm.hydro:3636
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L549
             end
-        // @loc vm.hydro:3631
+        // @loc vm.hydro:3637
             a0 := r_s0
             invoke vm_handle_error
             goto .L549
             .L574:
-        // @loc vm.hydro:3633
+        // @loc vm.hydro:3639
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:3634
+        // @loc vm.hydro:3640
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
@@ -21534,11 +21560,11 @@ vm_exec_string_gsub:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l50]
+            t0 = mem64[stack + frame.l52]
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:3635
+        // @loc vm.hydro:3641
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -21555,14 +21581,14 @@ vm_exec_string_gsub:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_int
-        // @loc vm.hydro:3636
+        // @loc vm.hydro:3642
             a0 := r_s0
             a1 = mem64[stack + frame.l1]
             a2 = 2
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
             end
-        // @loc vm.hydro:3638
+        // @loc vm.hydro:3644
             t0 = 1
             r0 := t0
         .L549:
@@ -21570,52 +21596,52 @@ vm_exec_string_gsub:
         ret
     end
 
-// @hydro-local vm_exec_require vm *core.VmState vm.hydro 3643 1 0 0 8 7
-// @hydro-local vm_exec_require call_slot u32 vm.hydro 3643 0 0 0 4 3
-// @hydro-local vm_exec_require nargs u32 vm.hydro 3643 0 0 8 4 3
-// @hydro-local vm_exec_require is_pcall u32 vm.hydro 3643 1 2 0 4 7
-// @hydro-local vm_exec_require pcall_slot u32 vm.hydro 3643 1 3 0 4 7
-// @hydro-local vm_exec_require ret_want u32 vm.hydro 3643 0 0 16 4 3
-// @hydro-local vm_exec_require arg0 *core.KVal vm.hydro 3664 0 0 24 8 2
-// @hydro-local vm_exec_require mod_s *core.KStr vm.hydro 3665 0 0 32 8 2
-// @hydro-local vm_exec_require pkg_tbl *core.KTable vm.hydro 3687 0 0 40 8 2
-// @hydro-local vm_exec_require loaded_v core.KVal vm.hydro 3696 0 0 48 16 2
-// @hydro-local vm_exec_require loaded_tbl *core.KTable vm.hydro 3704 0 0 64 8 2
-// @hydro-local vm_exec_require mod_v core.KVal vm.hydro 3706 0 0 72 16 2
-// @hydro-local vm_exec_require cached core.KVal vm.hydro 3708 0 0 88 16 2
-// @hydro-local vm_exec_require searchers_v core.KVal vm.hydro 3726 0 0 104 16 2
-// @hydro-local vm_exec_require searchers_tbl *core.KTable vm.hydro 3734 0 0 120 8 2
-// @hydro-local vm_exec_require stack_buf [256]u8 vm.hydro 3736 0 0 128 256 2
-// @hydro-local vm_exec_require eb GsubBuf vm.hydro 3737 0 0 384 32 2
-// @hydro-local vm_exec_require pfx [8]u8 vm.hydro 3743 0 0 416 8 2
-// @hydro-local vm_exec_require sfx [11]u8 vm.hydro 3753 0 0 424 11 2
-// @hydro-local vm_exec_require saved_fc u32 vm.hydro 3779 1 4 0 4 6
-// @hydro-local vm_exec_require tm_slot u32 vm.hydro 3780 1 1 0 4 6
-// @hydro-local vm_exec_require tfr *core.CallFrame vm.hydro 3782 0 0 440 8 2
-// @hydro-local vm_exec_require te u32 vm.hydro 3783 0 0 448 4 2
-// @hydro-local vm_exec_require found_loader bool vm.hydro 3806 0 0 456 1 2
-// @hydro-local vm_exec_require si i64 vm.hydro 3807 0 0 464 8 2
-// @hydro-local vm_exec_require sfn core.KVal vm.hydro 3809 0 0 472 16 2
-// @hydro-local vm_exec_require ok_sc bool vm.hydro 3829 0 0 488 1 2
-// @hydro-local vm_exec_require rrc i32 vm.hydro 3841 0 0 496 4 2
-// @hydro-local vm_exec_require ok_sc bool vm.hydro 3866 0 0 504 1 2
-// @hydro-local vm_exec_require sc_ok *core.KVal vm.hydro 3878 0 0 512 8 2
-// @hydro-local vm_exec_require ldr *core.KVal vm.hydro 3892 0 0 520 8 2
-// @hydro-local vm_exec_require is_callable bool vm.hydro 3893 0 0 528 1 2
-// @hydro-local vm_exec_require mt_l *core.KTable vm.hydro 3897 0 0 536 8 2
-// @hydro-local vm_exec_require mm_c core.KVal vm.hydro 3899 0 0 544 16 2
-// @hydro-local vm_exec_require es *core.KStr vm.hydro 3910 0 0 560 8 2
-// @hydro-local vm_exec_require err_s *core.KStr vm.hydro 3920 0 0 568 8 2
-// @hydro-local vm_exec_require ok_ld bool vm.hydro 3944 0 0 576 1 2
-// @hydro-local vm_exec_require rrc i32 vm.hydro 3954 0 0 584 4 2
-// @hydro-local vm_exec_require ok_ld bool vm.hydro 3970 0 0 592 1 2
-// @hydro-local vm_exec_require ld_ok *core.KVal vm.hydro 3981 0 0 600 8 2
-// @hydro-local vm_exec_require mod_res core.KVal vm.hydro 4004 0 0 608 16 2
-// @hydro-local vm_exec_require existing core.KVal vm.hydro 4014 0 0 624 16 2
-// @hydro-local vm_exec_require tv core.KVal vm.hydro 4017 0 0 640 16 2
-// @hydro-local vm_exec_require final_val core.KVal vm.hydro 4026 0 0 656 16 2
-// @hydro-local vm_exec_require ld_val core.KVal vm.hydro 4028 0 0 672 16 2
-// @loc vm.hydro:3643
+// @hydro-local vm_exec_require vm *core.VmState vm.hydro 3649 1 0 0 8 7
+// @hydro-local vm_exec_require call_slot u32 vm.hydro 3649 0 0 0 4 3
+// @hydro-local vm_exec_require nargs u32 vm.hydro 3649 0 0 8 4 3
+// @hydro-local vm_exec_require is_pcall u32 vm.hydro 3649 1 2 0 4 7
+// @hydro-local vm_exec_require pcall_slot u32 vm.hydro 3649 1 3 0 4 7
+// @hydro-local vm_exec_require ret_want u32 vm.hydro 3649 0 0 16 4 3
+// @hydro-local vm_exec_require arg0 *core.KVal vm.hydro 3670 0 0 24 8 2
+// @hydro-local vm_exec_require mod_s *core.KStr vm.hydro 3671 0 0 32 8 2
+// @hydro-local vm_exec_require pkg_tbl *core.KTable vm.hydro 3693 0 0 40 8 2
+// @hydro-local vm_exec_require loaded_v core.KVal vm.hydro 3702 0 0 48 16 2
+// @hydro-local vm_exec_require loaded_tbl *core.KTable vm.hydro 3710 0 0 64 8 2
+// @hydro-local vm_exec_require mod_v core.KVal vm.hydro 3712 0 0 72 16 2
+// @hydro-local vm_exec_require cached core.KVal vm.hydro 3714 0 0 88 16 2
+// @hydro-local vm_exec_require searchers_v core.KVal vm.hydro 3732 0 0 104 16 2
+// @hydro-local vm_exec_require searchers_tbl *core.KTable vm.hydro 3740 0 0 120 8 2
+// @hydro-local vm_exec_require stack_buf [256]u8 vm.hydro 3742 0 0 128 256 2
+// @hydro-local vm_exec_require eb GsubBuf vm.hydro 3743 0 0 384 32 2
+// @hydro-local vm_exec_require pfx [8]u8 vm.hydro 3749 0 0 416 8 2
+// @hydro-local vm_exec_require sfx [11]u8 vm.hydro 3759 0 0 424 11 2
+// @hydro-local vm_exec_require saved_fc u32 vm.hydro 3785 1 4 0 4 6
+// @hydro-local vm_exec_require tm_slot u32 vm.hydro 3786 1 1 0 4 6
+// @hydro-local vm_exec_require tfr *core.CallFrame vm.hydro 3788 0 0 440 8 2
+// @hydro-local vm_exec_require te u32 vm.hydro 3789 0 0 448 4 2
+// @hydro-local vm_exec_require found_loader bool vm.hydro 3812 0 0 456 1 2
+// @hydro-local vm_exec_require si i64 vm.hydro 3813 0 0 464 8 2
+// @hydro-local vm_exec_require sfn core.KVal vm.hydro 3815 0 0 472 16 2
+// @hydro-local vm_exec_require ok_sc bool vm.hydro 3835 0 0 488 1 2
+// @hydro-local vm_exec_require rrc i32 vm.hydro 3847 0 0 496 4 2
+// @hydro-local vm_exec_require ok_sc bool vm.hydro 3872 0 0 504 1 2
+// @hydro-local vm_exec_require sc_ok *core.KVal vm.hydro 3884 0 0 512 8 2
+// @hydro-local vm_exec_require ldr *core.KVal vm.hydro 3898 0 0 520 8 2
+// @hydro-local vm_exec_require is_callable bool vm.hydro 3899 0 0 528 1 2
+// @hydro-local vm_exec_require mt_l *core.KTable vm.hydro 3903 0 0 536 8 2
+// @hydro-local vm_exec_require mm_c core.KVal vm.hydro 3905 0 0 544 16 2
+// @hydro-local vm_exec_require es *core.KStr vm.hydro 3916 0 0 560 8 2
+// @hydro-local vm_exec_require err_s *core.KStr vm.hydro 3926 0 0 568 8 2
+// @hydro-local vm_exec_require ok_ld bool vm.hydro 3950 0 0 576 1 2
+// @hydro-local vm_exec_require rrc i32 vm.hydro 3960 0 0 584 4 2
+// @hydro-local vm_exec_require ok_ld bool vm.hydro 3976 0 0 592 1 2
+// @hydro-local vm_exec_require ld_ok *core.KVal vm.hydro 3987 0 0 600 8 2
+// @hydro-local vm_exec_require mod_res core.KVal vm.hydro 4010 0 0 608 16 2
+// @hydro-local vm_exec_require existing core.KVal vm.hydro 4020 0 0 624 16 2
+// @hydro-local vm_exec_require tv core.KVal vm.hydro 4023 0 0 640 16 2
+// @hydro-local vm_exec_require final_val core.KVal vm.hydro 4032 0 0 656 16 2
+// @hydro-local vm_exec_require ld_val core.KVal vm.hydro 4034 0 0 672 16 2
+// @loc vm.hydro:3649
 align 4
 vm_exec_require:
     do
@@ -21648,34 +21674,34 @@ vm_exec_require:
             mem64[stack + frame.l2] = t0
             r_s2 := a3
             r_s2:32 := r_s2:32
-        // @loc vm.hydro:3644
+        // @loc vm.hydro:3650
             t0 = mem64[r_s0 + 120]
             if t0 == 0 then
-        // @loc vm.hydro:3645
+        // @loc vm.hydro:3651
             a0 := r_s0
             a1 = 3
             a2 = 49
             invoke vm_set_err_rt
-        // @loc vm.hydro:3646
+        // @loc vm.hydro:3652
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3648
+        // @loc vm.hydro:3654
             t0 = mem64[r_s0 + 120]
             t0 -= 1
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:3649
+        // @loc vm.hydro:3655
             t0 = mem16[r_s0 + 244]
             if t0 >=u 64 then
-        // @loc vm.hydro:3650
+        // @loc vm.hydro:3656
             a0 := r_s0
             a1 = 2
             a2 = 51
             invoke vm_set_err_rt
-        // @loc vm.hydro:3651
+        // @loc vm.hydro:3657
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3652
+        // @loc vm.hydro:3658
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -21683,22 +21709,22 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3654
+        // @loc vm.hydro:3660
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             end
-        // @loc vm.hydro:3656
+        // @loc vm.hydro:3662
             t0 = mem64[stack + frame.l2]
             if t0 <u 1 then
-        // @loc vm.hydro:3657
+        // @loc vm.hydro:3663
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:3658
+        // @loc vm.hydro:3664
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3659
+        // @loc vm.hydro:3665
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -21706,12 +21732,12 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3661
+        // @loc vm.hydro:3667
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             end
-        // @loc vm.hydro:3664
+        // @loc vm.hydro:3670
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -21724,19 +21750,19 @@ vm_exec_require:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:3665
+        // @loc vm.hydro:3671
             t0 = 0
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:3666
+        // @loc vm.hydro:3672
             t0 = mem64[stack + frame.l6]
             t0 = mem32[t0]
             if t0 == 4 then
-        // @loc vm.hydro:3667
+        // @loc vm.hydro:3673
             t0 = mem64[stack + frame.l6]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l7] = t0
             else
-        // @loc vm.hydro:3668
+        // @loc vm.hydro:3674
             t0 = mem64[stack + frame.l6]
             t0 = mem32[t0]
             if t0 == 2 then
@@ -21748,26 +21774,26 @@ vm_exec_require:
                 goto .L576
             end
             .L577:
-        // @loc vm.hydro:3669
+        // @loc vm.hydro:3675
             a0 := r_s0
             a1 = mem64[stack + frame.l6]
             invoke core.kval_tostring
             t0 := r0
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:3670
+        // @loc vm.hydro:3676
             t0 = mem64[stack + frame.l7]
             if t0 == 0 then
-        // @loc vm.hydro:3671
+        // @loc vm.hydro:3677
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:3672
+        // @loc vm.hydro:3678
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3674
+        // @loc vm.hydro:3680
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -21786,14 +21812,14 @@ vm_exec_require:
             invoke core.kval_set_str
             goto .L578
             .L576:
-        // @loc vm.hydro:3676
+        // @loc vm.hydro:3682
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:3677
+        // @loc vm.hydro:3683
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3678
+        // @loc vm.hydro:3684
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -21801,13 +21827,13 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3680
+        // @loc vm.hydro:3686
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L578:
             end
-        // @loc vm.hydro:3683
+        // @loc vm.hydro:3689
             t0 = mem64[stack + frame.l1]
             t0 += 2
             t0:32 := t0:32
@@ -21816,28 +21842,28 @@ vm_exec_require:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:3684
+        // @loc vm.hydro:3690
             t0 = mem64[stack + frame.l1]
             t0 += 2
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
             end
-        // @loc vm.hydro:3687
+        // @loc vm.hydro:3693
             a0 := r_s0
             invoke core.vm_get_pkg_tbl
             t0 := r0
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:3688
+        // @loc vm.hydro:3694
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:3689
+        // @loc vm.hydro:3695
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:3690
+        // @loc vm.hydro:3696
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3691
+        // @loc vm.hydro:3697
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -21845,13 +21871,13 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3693
+        // @loc vm.hydro:3699
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             end
-        // @loc vm.hydro:3696
-        // @loc vm.hydro:3697
+        // @loc vm.hydro:3702
+        // @loc vm.hydro:3703
             a0 = mem64[stack + frame.l8]
             a1 = 173
             addr_stack @t0, frame.l9
@@ -21867,14 +21893,14 @@ vm_exec_require:
                 goto .L579
             end
             .L580:
-        // @loc vm.hydro:3698
+        // @loc vm.hydro:3704
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:3699
+        // @loc vm.hydro:3705
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3700
+        // @loc vm.hydro:3706
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -21882,38 +21908,38 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3702
+        // @loc vm.hydro:3708
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L579:
-        // @loc vm.hydro:3704
+        // @loc vm.hydro:3710
             addr_stack @t0, frame.l9
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:3706
-        // @loc vm.hydro:3707
+        // @loc vm.hydro:3712
+        // @loc vm.hydro:3713
             addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l7]
             invoke core.kval_set_str
-        // @loc vm.hydro:3708
-        // @loc vm.hydro:3709
+        // @loc vm.hydro:3714
+        // @loc vm.hydro:3715
             a0 = mem64[stack + frame.l10]
             addr_stack @t0, frame.l11
             a1 := t0
             addr_stack @t0, frame.l12
             a2 := t0
             invoke core.ktable_get
-        // @loc vm.hydro:3710
+        // @loc vm.hydro:3716
             addr_stack @t0, frame.l12
             a0 := t0
             invoke core.kval_truthy
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:3711
+        // @loc vm.hydro:3717
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3712
+        // @loc vm.hydro:3718
             a0 := r_s0
             t0 := r_s3
             t0 += 3
@@ -21924,14 +21950,14 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L581
             end
-        // @loc vm.hydro:3713
+        // @loc vm.hydro:3719
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3714
+        // @loc vm.hydro:3720
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -21939,7 +21965,7 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             .L581:
-        // @loc vm.hydro:3716
+        // @loc vm.hydro:3722
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -21951,7 +21977,7 @@ vm_exec_require:
             a1 = 1
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:3717
+        // @loc vm.hydro:3723
             t0 := r_s3
             t0 += 1
             t0:32 := t0:32
@@ -21968,14 +21994,14 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3718
+        // @loc vm.hydro:3724
             a0 := r_s0
             a1 := r_s3
             a2 = 2
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
             else
-        // @loc vm.hydro:3720
+        // @loc vm.hydro:3726
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
@@ -21988,20 +22014,20 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3721
+        // @loc vm.hydro:3727
             a0 := r_s0
             a1 = mem64[stack + frame.l1]
             a2 = 1
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
             end
-        // @loc vm.hydro:3723
+        // @loc vm.hydro:3729
             t0 = 1
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3726
-        // @loc vm.hydro:3727
+        // @loc vm.hydro:3732
+        // @loc vm.hydro:3733
             a0 = mem64[stack + frame.l8]
             a1 = 175
             addr_stack @t0, frame.l13
@@ -22017,14 +22043,14 @@ vm_exec_require:
                 goto .L582
             end
             .L583:
-        // @loc vm.hydro:3728
+        // @loc vm.hydro:3734
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:3729
+        // @loc vm.hydro:3735
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3730
+        // @loc vm.hydro:3736
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -22032,18 +22058,18 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3732
+        // @loc vm.hydro:3738
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L582:
-        // @loc vm.hydro:3734
+        // @loc vm.hydro:3740
             addr_stack @t0, frame.l13
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:3736
-        // @loc vm.hydro:3737
-        // @loc vm.hydro:3738
+        // @loc vm.hydro:3742
+        // @loc vm.hydro:3743
+        // @loc vm.hydro:3744
             addr_stack @t0, frame.l16
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l15
@@ -22053,29 +22079,29 @@ vm_exec_require:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:3739
+        // @loc vm.hydro:3745
             addr_stack @t0, frame.l16
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:3740
+        // @loc vm.hydro:3746
             addr_stack @t0, frame.l16
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 256
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:3741
+        // @loc vm.hydro:3747
             addr_stack @t0, frame.l16
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-        // @loc vm.hydro:3743
-        // @loc vm.hydro:3744
+        // @loc vm.hydro:3749
+        // @loc vm.hydro:3750
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -22085,7 +22111,7 @@ vm_exec_require:
             t0 = 109
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3745
+        // @loc vm.hydro:3751
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -22095,7 +22121,7 @@ vm_exec_require:
             t0 = 111
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3746
+        // @loc vm.hydro:3752
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -22105,7 +22131,7 @@ vm_exec_require:
             t0 = 100
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3747
+        // @loc vm.hydro:3753
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 3
@@ -22115,7 +22141,7 @@ vm_exec_require:
             t0 = 117
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3748
+        // @loc vm.hydro:3754
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 4
@@ -22125,7 +22151,7 @@ vm_exec_require:
             t0 = 108
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3749
+        // @loc vm.hydro:3755
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 5
@@ -22135,7 +22161,7 @@ vm_exec_require:
             t0 = 101
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3750
+        // @loc vm.hydro:3756
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 6
@@ -22145,7 +22171,7 @@ vm_exec_require:
             t0 = 32
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3751
+        // @loc vm.hydro:3757
             addr_stack @t0, frame.l17
             mem64[stack + frame.e0] = t0
             t0 = 7
@@ -22155,8 +22181,8 @@ vm_exec_require:
             t0 = 39
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3753
-        // @loc vm.hydro:3754
+        // @loc vm.hydro:3759
+        // @loc vm.hydro:3760
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -22166,7 +22192,7 @@ vm_exec_require:
             t0 = 39
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3755
+        // @loc vm.hydro:3761
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -22176,7 +22202,7 @@ vm_exec_require:
             t0 = 32
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3756
+        // @loc vm.hydro:3762
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -22186,7 +22212,7 @@ vm_exec_require:
             t0 = 110
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3757
+        // @loc vm.hydro:3763
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 3
@@ -22196,7 +22222,7 @@ vm_exec_require:
             t0 = 111
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3758
+        // @loc vm.hydro:3764
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 4
@@ -22206,7 +22232,7 @@ vm_exec_require:
             t0 = 116
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3759
+        // @loc vm.hydro:3765
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 5
@@ -22216,7 +22242,7 @@ vm_exec_require:
             t0 = 32
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3760
+        // @loc vm.hydro:3766
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 6
@@ -22226,7 +22252,7 @@ vm_exec_require:
             t0 = 102
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3761
+        // @loc vm.hydro:3767
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 7
@@ -22236,7 +22262,7 @@ vm_exec_require:
             t0 = 111
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3762
+        // @loc vm.hydro:3768
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 8
@@ -22246,7 +22272,7 @@ vm_exec_require:
             t0 = 117
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3763
+        // @loc vm.hydro:3769
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 9
@@ -22256,7 +22282,7 @@ vm_exec_require:
             t0 = 110
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3764
+        // @loc vm.hydro:3770
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = 10
@@ -22266,7 +22292,7 @@ vm_exec_require:
             t0 = 100
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:3766
+        // @loc vm.hydro:3772
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
@@ -22282,17 +22308,17 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L584
             end
-        // @loc vm.hydro:3767
+        // @loc vm.hydro:3773
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3768
+        // @loc vm.hydro:3774
             t0 = 0
             r0 := t0
             goto .L575
             .L584:
-        // @loc vm.hydro:3770
+        // @loc vm.hydro:3776
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
@@ -22307,17 +22333,17 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L585
             end
-        // @loc vm.hydro:3771
+        // @loc vm.hydro:3777
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3772
+        // @loc vm.hydro:3778
             t0 = 0
             r0 := t0
             goto .L575
             .L585:
-        // @loc vm.hydro:3774
+        // @loc vm.hydro:3780
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
@@ -22333,25 +22359,25 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L586
             end
-        // @loc vm.hydro:3775
+        // @loc vm.hydro:3781
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3776
+        // @loc vm.hydro:3782
             t0 = 0
             r0 := t0
             goto .L575
             .L586:
-        // @loc vm.hydro:3779
+        // @loc vm.hydro:3785
             t0 = mem32[r_s0 + 140]
             r_s4 := t0
-        // @loc vm.hydro:3780
+        // @loc vm.hydro:3786
             t0 = mem32[r_s0 + 136]
             r_s1 := t0
-        // @loc vm.hydro:3781
+        // @loc vm.hydro:3787
             if r_s4 >u 0 then
-        // @loc vm.hydro:3782
+        // @loc vm.hydro:3788
             t0 := r_s4
             t0 -= 1
             t0:32 := t0:32
@@ -22365,7 +22391,7 @@ vm_exec_require:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l21] = t0
-        // @loc vm.hydro:3783
+        // @loc vm.hydro:3789
             t0 = mem64[stack + frame.l21]
             t0 = mem32[t0 + 20]
             mem64[stack + frame.e0] = t0
@@ -22376,13 +22402,13 @@ vm_exec_require:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l22] = t0
-        // @loc vm.hydro:3784
+        // @loc vm.hydro:3790
             t0 = mem64[stack + frame.l22]
             if t0 >u r_s1 then
             r_s1 = mem64[stack + frame.l22]
             end
             end
-        // @loc vm.hydro:3786
+        // @loc vm.hydro:3792
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -22390,7 +22416,7 @@ vm_exec_require:
             t0 += t1
             t0:32 := t0:32
             if t0 >u r_s1 then
-        // @loc vm.hydro:3787
+        // @loc vm.hydro:3793
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -22399,7 +22425,7 @@ vm_exec_require:
             t0:32 := t0:32
             r_s1 := t0
             end
-        // @loc vm.hydro:3796
+        // @loc vm.hydro:3802
             a0 := r_s0
             t0 := r_s1
             t0 += 16
@@ -22410,21 +22436,21 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L587
             end
-        // @loc vm.hydro:3797
+        // @loc vm.hydro:3803
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3798
+        // @loc vm.hydro:3804
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3799
+        // @loc vm.hydro:3805
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3800
+        // @loc vm.hydro:3806
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -22432,12 +22458,12 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3802
+        // @loc vm.hydro:3808
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L587:
-        // @loc vm.hydro:3804
+        // @loc vm.hydro:3810
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -22450,33 +22476,33 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3806
+        // @loc vm.hydro:3812
             t0 = 0
             mem64[stack + frame.l23] = t0
-        // @loc vm.hydro:3807
+        // @loc vm.hydro:3813
             t0 = 1
             mem64[stack + frame.l24] = t0
-        // @loc vm.hydro:3808
+        // @loc vm.hydro:3814
             .L588:
             t0 = mem64[stack + frame.l24]
             if t0 >s 1000 then
                 goto .L589
             end
-        // @loc vm.hydro:3809
-        // @loc vm.hydro:3810
+        // @loc vm.hydro:3815
+        // @loc vm.hydro:3816
             a0 = mem64[stack + frame.l14]
             a1 = mem64[stack + frame.l24]
             addr_stack @t0, frame.l25
             a2 := t0
             invoke core.ktable_get_int
-        // @loc vm.hydro:3811
+        // @loc vm.hydro:3817
             addr_stack @t0, frame.l25
             t0 = mem32[t0]
             if t0 == 0 then
-        // @loc vm.hydro:3812
+        // @loc vm.hydro:3818
             goto .L589
             end
-        // @loc vm.hydro:3815
+        // @loc vm.hydro:3821
             a0 := r_s0
             t0 := r_s1
             t0 += 16
@@ -22487,21 +22513,21 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L590
             end
-        // @loc vm.hydro:3816
+        // @loc vm.hydro:3822
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3817
+        // @loc vm.hydro:3823
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3818
+        // @loc vm.hydro:3824
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3819
+        // @loc vm.hydro:3825
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -22509,14 +22535,14 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3821
+        // @loc vm.hydro:3827
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L590:
-        // @loc vm.hydro:3823
+        // @loc vm.hydro:3829
             if r_s2 == 0 then
-        // @loc vm.hydro:3824
+        // @loc vm.hydro:3830
             t0 := r_s1
             t0 += 2
             t0:32 := t0:32
@@ -22533,7 +22559,7 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3825
+        // @loc vm.hydro:3831
             t0 := r_s1
             t0 += 3
             t0:32 := t0:32
@@ -22550,17 +22576,17 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:3826
+        // @loc vm.hydro:3832
             t0 := r_s1
             t0 += 4
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:3828
+        // @loc vm.hydro:3834
             t0 = mem16[r_s0 + 244]
             t0 += 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3829
+        // @loc vm.hydro:3835
             a0 := r_s0
             t0 := r_s1
             t0 += 2
@@ -22587,97 +22613,97 @@ vm_exec_require:
             invoke vm_do_call
             t0 := r0
             mem64[stack + frame.l26] = t0
-        // @loc vm.hydro:3830
+        // @loc vm.hydro:3836
             t0 = mem64[stack + frame.l26]
             if t0 ~= 0 then
                 goto .L591
             end
-        // @loc vm.hydro:3831
+        // @loc vm.hydro:3837
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3832
+        // @loc vm.hydro:3838
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3833
+        // @loc vm.hydro:3839
             t0 = 0
             r0 := t0
             goto .L575
             .L591:
-        // @loc vm.hydro:3835
+        // @loc vm.hydro:3841
             t0 = mem32[r_s0 + 140]
             if t0 <u r_s4 then
-        // @loc vm.hydro:3836
+        // @loc vm.hydro:3842
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3837
+        // @loc vm.hydro:3843
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3838
+        // @loc vm.hydro:3844
             t0 = 1
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3840
+        // @loc vm.hydro:3846
             t0 = mem32[r_s0 + 140]
             if t0 >u r_s4 then
-        // @loc vm.hydro:3841
+        // @loc vm.hydro:3847
             a0 := r_s0
             a1 := r_s4
             invoke vm_run
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l27] = t0
-        // @loc vm.hydro:3842
+        // @loc vm.hydro:3848
             t0 = mem64[stack + frame.l27]
             if t0 ~= 0 then
-        // @loc vm.hydro:3843
+        // @loc vm.hydro:3849
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3844
+        // @loc vm.hydro:3850
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3845
+        // @loc vm.hydro:3851
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3847
+        // @loc vm.hydro:3853
             t0 = mem32[r_s0 + 140]
             if t0 <u r_s4 then
-        // @loc vm.hydro:3848
+        // @loc vm.hydro:3854
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3849
+        // @loc vm.hydro:3855
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3850
+        // @loc vm.hydro:3856
             t0 = 1
             r0 := t0
             goto .L575
             end
             end
-        // @loc vm.hydro:3853
+        // @loc vm.hydro:3859
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3854
+        // @loc vm.hydro:3860
             t0 = mem32[r_s0 + 136]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -22686,16 +22712,16 @@ vm_exec_require:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 <u t1 then
-        // @loc vm.hydro:3855
+        // @loc vm.hydro:3861
             t0 := r_s1
             t0 += 4
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
             end
             else
-        // @loc vm.hydro:3858
+        // @loc vm.hydro:3864
             if r_s2 == 2 then
-        // @loc vm.hydro:3859
+        // @loc vm.hydro:3865
             t0 := r_s1
             t0 += 1
             t0:32 := t0:32
@@ -22719,7 +22745,7 @@ vm_exec_require:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
             end
-        // @loc vm.hydro:3861
+        // @loc vm.hydro:3867
             t0 := r_s1
             t0 += 2
             t0:32 := t0:32
@@ -22736,7 +22762,7 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3862
+        // @loc vm.hydro:3868
             t0 := r_s1
             t0 += 3
             t0:32 := t0:32
@@ -22753,17 +22779,17 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:3863
+        // @loc vm.hydro:3869
             t0 := r_s1
             t0 += 4
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:3865
+        // @loc vm.hydro:3871
             t0 = mem16[r_s0 + 244]
             t0 += 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3866
+        // @loc vm.hydro:3872
             a0 := r_s0
             t0 := r_s1
             t0 += 2
@@ -22792,7 +22818,7 @@ vm_exec_require:
             invoke vm_do_call
             t0 := r0
             mem64[stack + frame.l28] = t0
-        // @loc vm.hydro:3867
+        // @loc vm.hydro:3873
             t0 = mem64[stack + frame.l28]
             if t0 == 0 then
                 goto .L592
@@ -22801,39 +22827,39 @@ vm_exec_require:
             if t0 <=u r_s4 then
                 goto .L592
             end
-        // @loc vm.hydro:3868
+        // @loc vm.hydro:3874
             a0 := r_s0
             a1 := r_s4
             invoke vm_run
             t0 := r0
             t0 = sext32(t0)
             if t0 ~= 0 then
-        // @loc vm.hydro:3869
+        // @loc vm.hydro:3875
             t0 = 0
             mem64[stack + frame.l28] = t0
             end
             .L592:
-        // @loc vm.hydro:3872
+        // @loc vm.hydro:3878
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3873
+        // @loc vm.hydro:3879
             t0 = mem64[stack + frame.l28]
             if t0 ~= 0 then
                 goto .L593
             end
-        // @loc vm.hydro:3874
+        // @loc vm.hydro:3880
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3875
+        // @loc vm.hydro:3881
             t0 = 0
             r0 := t0
             goto .L575
             .L593:
-        // @loc vm.hydro:3878
+        // @loc vm.hydro:3884
             t0 := r_s1
             t0 += 1
             t0:32 := t0:32
@@ -22846,7 +22872,7 @@ vm_exec_require:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l29] = t0
-        // @loc vm.hydro:3879
+        // @loc vm.hydro:3885
             t0 = mem64[stack + frame.l29]
             t0 = mem32[t0]
             if t0 ~= 1 then
@@ -22857,12 +22883,12 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L594
             end
-        // @loc vm.hydro:3880
+        // @loc vm.hydro:3886
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3881
+        // @loc vm.hydro:3887
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -22874,7 +22900,7 @@ vm_exec_require:
             a1 = 0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:3882
+        // @loc vm.hydro:3888
             t0 := r_s3
             t0 += 1
             t0:32 := t0:32
@@ -22901,21 +22927,21 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3883
+        // @loc vm.hydro:3889
             a0 := r_s0
             a1 := r_s3
             a2 = 2
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
-        // @loc vm.hydro:3884
+        // @loc vm.hydro:3890
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:3885
+        // @loc vm.hydro:3891
             t0 = 1
             r0 := t0
             goto .L575
             .L594:
-        // @loc vm.hydro:3887
+        // @loc vm.hydro:3893
             t0 = mem32[r_s0 + 136]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -22924,14 +22950,14 @@ vm_exec_require:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 <u t1 then
-        // @loc vm.hydro:3888
+        // @loc vm.hydro:3894
             t0 := r_s1
             t0 += 4
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
             end
             end
-        // @loc vm.hydro:3892
+        // @loc vm.hydro:3898
             t0 := r_s1
             t0 += 2
             t0:32 := t0:32
@@ -22944,10 +22970,10 @@ vm_exec_require:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l30] = t0
-        // @loc vm.hydro:3893
+        // @loc vm.hydro:3899
             t0 = 0
             mem64[stack + frame.l31] = t0
-        // @loc vm.hydro:3894
+        // @loc vm.hydro:3900
             t0 = mem64[stack + frame.l30]
             t0 = mem32[t0]
             if t0 == 6 then
@@ -22964,22 +22990,22 @@ vm_exec_require:
                 goto .L595
             end
             .L596:
-        // @loc vm.hydro:3895
+        // @loc vm.hydro:3901
             t0 = 1
             mem64[stack + frame.l31] = t0
             goto .L597
             .L595:
-        // @loc vm.hydro:3897
+        // @loc vm.hydro:3903
             a0 := r_s0
             a1 = mem64[stack + frame.l30]
             invoke core.vm_get_val_mt
             t0 := r0
             mem64[stack + frame.l32] = t0
-        // @loc vm.hydro:3898
+        // @loc vm.hydro:3904
             t0 = mem64[stack + frame.l32]
             if t0 ~= 0 then
-        // @loc vm.hydro:3899
-        // @loc vm.hydro:3900
+        // @loc vm.hydro:3905
+        // @loc vm.hydro:3906
             a0 = mem64[stack + frame.l32]
             a1 = 93
             addr_stack @t0, frame.l33
@@ -22987,30 +23013,30 @@ vm_exec_require:
             invoke core.ktable_get_rt
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:3901
+        // @loc vm.hydro:3907
             t0 = 1
             mem64[stack + frame.l31] = t0
             end
             end
             .L597:
-        // @loc vm.hydro:3906
+        // @loc vm.hydro:3912
             t0 = mem64[stack + frame.l31]
             if t0 ~= 0 then
-        // @loc vm.hydro:3907
+        // @loc vm.hydro:3913
             t0 = 1
             mem64[stack + frame.l23] = t0
-        // @loc vm.hydro:3908
+        // @loc vm.hydro:3914
             goto .L589
             else
-        // @loc vm.hydro:3909
+        // @loc vm.hydro:3915
             t0 = mem64[stack + frame.l30]
             t0 = mem32[t0]
             if t0 == 4 then
-        // @loc vm.hydro:3910
+        // @loc vm.hydro:3916
             t0 = mem64[stack + frame.l30]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l34] = t0
-        // @loc vm.hydro:3911
+        // @loc vm.hydro:3917
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
@@ -23025,30 +23051,30 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L598
             end
-        // @loc vm.hydro:3912
+        // @loc vm.hydro:3918
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3913
+        // @loc vm.hydro:3919
             t0 = 0
             r0 := t0
             goto .L575
             .L598:
             end
             end
-        // @loc vm.hydro:3916
+        // @loc vm.hydro:3922
             t0 = mem64[stack + frame.l24]
             t0 += 1
             mem64[stack + frame.l24] = t0
             goto .L588
             .L589:
-        // @loc vm.hydro:3919
+        // @loc vm.hydro:3925
             t0 = mem64[stack + frame.l23]
             if t0 ~= 0 then
                 goto .L599
             end
-        // @loc vm.hydro:3920
+        // @loc vm.hydro:3926
             a0 := r_s0
             addr_stack @t0, frame.l16
             t0 = mem64[t0]
@@ -23059,36 +23085,36 @@ vm_exec_require:
             invoke core.kstr_new
             t0 := r0
             mem64[stack + frame.l35] = t0
-        // @loc vm.hydro:3921
+        // @loc vm.hydro:3927
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3922
+        // @loc vm.hydro:3928
             t0 = mem64[stack + frame.l35]
             if t0 == 0 then
-        // @loc vm.hydro:3923
+        // @loc vm.hydro:3929
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:3924
+        // @loc vm.hydro:3930
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:3926
+        // @loc vm.hydro:3932
             t0 = 2
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:3927
+        // @loc vm.hydro:3933
             t0 := r_s0
             t0 += 152
             a0 := t0
             a1 = mem64[stack + frame.l35]
             invoke core.kval_set_str
-        // @loc vm.hydro:3928
+        // @loc vm.hydro:3934
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3929
+        // @loc vm.hydro:3935
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -23096,17 +23122,17 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:3931
+        // @loc vm.hydro:3937
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L599:
-        // @loc vm.hydro:3934
+        // @loc vm.hydro:3940
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
             invoke gsub_buf_free
-        // @loc vm.hydro:3937
+        // @loc vm.hydro:3943
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -23129,7 +23155,7 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3938
+        // @loc vm.hydro:3944
             t0 := r_s1
             t0 += 3
             t0:32 := t0:32
@@ -23146,7 +23172,7 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:3939
+        // @loc vm.hydro:3945
             t0 := r_s1
             t0 += 4
             t0:32 := t0:32
@@ -23169,19 +23195,19 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3940
+        // @loc vm.hydro:3946
             t0 := r_s1
             t0 += 5
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:3942
+        // @loc vm.hydro:3948
             if r_s2 == 0 then
-        // @loc vm.hydro:3943
+        // @loc vm.hydro:3949
             t0 = mem16[r_s0 + 244]
             t0 += 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3944
+        // @loc vm.hydro:3950
             a0 := r_s0
             t0 := r_s1
             t0 += 2
@@ -23208,80 +23234,80 @@ vm_exec_require:
             invoke vm_do_call
             t0 := r0
             mem64[stack + frame.l36] = t0
-        // @loc vm.hydro:3945
+        // @loc vm.hydro:3951
             t0 = mem64[stack + frame.l36]
             if t0 ~= 0 then
                 goto .L600
             end
-        // @loc vm.hydro:3946
+        // @loc vm.hydro:3952
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3947
+        // @loc vm.hydro:3953
             t0 = 0
             r0 := t0
             goto .L575
             .L600:
-        // @loc vm.hydro:3949
+        // @loc vm.hydro:3955
             t0 = mem32[r_s0 + 140]
             if t0 <u r_s4 then
-        // @loc vm.hydro:3950
-            t0 = mem16[r_s0 + 244]
-            t0 -= 1
-            t0 = zext16(t0)
-            mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3951
-            t0 = 1
-            r0 := t0
-            goto .L575
-            end
-        // @loc vm.hydro:3953
-            t0 = mem32[r_s0 + 140]
-            if t0 >u r_s4 then
-        // @loc vm.hydro:3954
-            a0 := r_s0
-            a1 := r_s4
-            invoke vm_run
-            t0 := r0
-            t0 = sext32(t0)
-            mem64[stack + frame.l37] = t0
-        // @loc vm.hydro:3955
-            t0 = mem64[stack + frame.l37]
-            if t0 ~= 0 then
         // @loc vm.hydro:3956
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
         // @loc vm.hydro:3957
-            t0 = 0
+            t0 = 1
             r0 := t0
             goto .L575
             end
         // @loc vm.hydro:3959
             t0 = mem32[r_s0 + 140]
-            if t0 <u r_s4 then
+            if t0 >u r_s4 then
         // @loc vm.hydro:3960
+            a0 := r_s0
+            a1 := r_s4
+            invoke vm_run
+            t0 := r0
+            t0 = sext32(t0)
+            mem64[stack + frame.l37] = t0
+        // @loc vm.hydro:3961
+            t0 = mem64[stack + frame.l37]
+            if t0 ~= 0 then
+        // @loc vm.hydro:3962
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3961
+        // @loc vm.hydro:3963
+            t0 = 0
+            r0 := t0
+            goto .L575
+            end
+        // @loc vm.hydro:3965
+            t0 = mem32[r_s0 + 140]
+            if t0 <u r_s4 then
+        // @loc vm.hydro:3966
+            t0 = mem16[r_s0 + 244]
+            t0 -= 1
+            t0 = zext16(t0)
+            mem16[r_s0 + 244] = t0
+        // @loc vm.hydro:3967
             t0 = 1
             r0 := t0
             goto .L575
             end
             end
-        // @loc vm.hydro:3964
+        // @loc vm.hydro:3970
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
             else
-        // @loc vm.hydro:3966
+        // @loc vm.hydro:3972
             if r_s2 == 2 then
-        // @loc vm.hydro:3967
+        // @loc vm.hydro:3973
             t0 := r_s1
             t0 += 1
             t0:32 := t0:32
@@ -23305,12 +23331,12 @@ vm_exec_require:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
             end
-        // @loc vm.hydro:3969
+        // @loc vm.hydro:3975
             t0 = mem16[r_s0 + 244]
             t0 += 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3970
+        // @loc vm.hydro:3976
             a0 := r_s0
             t0 := r_s1
             t0 += 2
@@ -23339,7 +23365,7 @@ vm_exec_require:
             invoke vm_do_call
             t0 := r0
             mem64[stack + frame.l38] = t0
-        // @loc vm.hydro:3971
+        // @loc vm.hydro:3977
             t0 = mem64[stack + frame.l38]
             if t0 == 0 then
                 goto .L601
@@ -23348,34 +23374,34 @@ vm_exec_require:
             if t0 <=u r_s4 then
                 goto .L601
             end
-        // @loc vm.hydro:3972
+        // @loc vm.hydro:3978
             a0 := r_s0
             a1 := r_s4
             invoke vm_run
             t0 := r0
             t0 = sext32(t0)
             if t0 ~= 0 then
-        // @loc vm.hydro:3973
+        // @loc vm.hydro:3979
             t0 = 0
             mem64[stack + frame.l38] = t0
             end
             .L601:
-        // @loc vm.hydro:3976
+        // @loc vm.hydro:3982
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:3977
+        // @loc vm.hydro:3983
             t0 = mem64[stack + frame.l38]
             if t0 ~= 0 then
                 goto .L602
             end
-        // @loc vm.hydro:3978
+        // @loc vm.hydro:3984
             t0 = 0
             r0 := t0
             goto .L575
             .L602:
-        // @loc vm.hydro:3981
+        // @loc vm.hydro:3987
             t0 := r_s1
             t0 += 1
             t0:32 := t0:32
@@ -23388,7 +23414,7 @@ vm_exec_require:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l39] = t0
-        // @loc vm.hydro:3982
+        // @loc vm.hydro:3988
             t0 = mem64[stack + frame.l39]
             t0 = mem32[t0]
             if t0 ~= 1 then
@@ -23399,7 +23425,7 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L603
             end
-        // @loc vm.hydro:3983
+        // @loc vm.hydro:3989
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -23411,7 +23437,7 @@ vm_exec_require:
             a1 = 0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:3984
+        // @loc vm.hydro:3990
             t0 := r_s3
             t0 += 1
             t0:32 := t0:32
@@ -23438,32 +23464,32 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:3985
+        // @loc vm.hydro:3991
             a0 := r_s0
             a1 := r_s3
             a2 = 2
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
-        // @loc vm.hydro:3986
+        // @loc vm.hydro:3992
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:3987
+        // @loc vm.hydro:3993
             t0 = 1
             r0 := t0
             goto .L575
             .L603:
             end
-        // @loc vm.hydro:3992
+        // @loc vm.hydro:3998
             t0 := r_s1
             t0 += 3
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:3994
+        // @loc vm.hydro:4000
             a0 := r_s0
             invoke core.vm_get_pkg_tbl
             t0 := r0
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:3995
+        // @loc vm.hydro:4001
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
                 goto .L605
@@ -23483,14 +23509,14 @@ vm_exec_require:
                 goto .L604
             end
             .L605:
-        // @loc vm.hydro:3996
+        // @loc vm.hydro:4002
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:3997
+        // @loc vm.hydro:4003
             if r_s2 ~= 0 then
-        // @loc vm.hydro:3998
+        // @loc vm.hydro:4004
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -23498,17 +23524,17 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             end
-        // @loc vm.hydro:4000
+        // @loc vm.hydro:4006
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L604:
-        // @loc vm.hydro:4002
+        // @loc vm.hydro:4008
             addr_stack @t0, frame.l9
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:4004
-        // @loc vm.hydro:4005
+        // @loc vm.hydro:4010
+        // @loc vm.hydro:4011
             addr_stack @t0, frame.l40
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -23525,16 +23551,16 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4006
+        // @loc vm.hydro:4012
             addr_stack @t0, frame.l11
             a0 := t0
             a1 = mem64[stack + frame.l7]
             invoke core.kval_set_str
-        // @loc vm.hydro:4008
+        // @loc vm.hydro:4014
             addr_stack @t0, frame.l40
             t0 = mem32[t0]
             if t0 ~= 0 then
-        // @loc vm.hydro:4009
+        // @loc vm.hydro:4015
             a0 := r_s0
             a1 = mem64[stack + frame.l10]
             addr_stack @t0, frame.l11
@@ -23545,36 +23571,36 @@ vm_exec_require:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4010
+        // @loc vm.hydro:4016
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4011
+        // @loc vm.hydro:4017
             t0 = 0
             r0 := t0
             goto .L575
             end
             else
-        // @loc vm.hydro:4014
-        // @loc vm.hydro:4015
+        // @loc vm.hydro:4020
+        // @loc vm.hydro:4021
             a0 = mem64[stack + frame.l10]
             addr_stack @t0, frame.l11
             a1 := t0
             addr_stack @t0, frame.l41
             a2 := t0
             invoke core.ktable_get
-        // @loc vm.hydro:4016
+        // @loc vm.hydro:4022
             addr_stack @t0, frame.l41
             t0 = mem32[t0]
             if t0 == 0 then
-        // @loc vm.hydro:4017
-        // @loc vm.hydro:4018
+        // @loc vm.hydro:4023
+        // @loc vm.hydro:4024
             addr_stack @t0, frame.l42
             a0 := t0
             a1 = 1
             invoke core.kval_set_bool
-        // @loc vm.hydro:4019
+        // @loc vm.hydro:4025
             a0 := r_s0
             a1 = mem64[stack + frame.l10]
             addr_stack @t0, frame.l11
@@ -23585,28 +23611,28 @@ vm_exec_require:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4020
+        // @loc vm.hydro:4026
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4021
+        // @loc vm.hydro:4027
             t0 = 0
             r0 := t0
             goto .L575
             end
             end
             end
-        // @loc vm.hydro:4026
-        // @loc vm.hydro:4027
+        // @loc vm.hydro:4032
+        // @loc vm.hydro:4033
             a0 = mem64[stack + frame.l10]
             addr_stack @t0, frame.l11
             a1 := t0
             addr_stack @t0, frame.l43
             a2 := t0
             invoke core.ktable_get
-        // @loc vm.hydro:4028
-        // @loc vm.hydro:4029
+        // @loc vm.hydro:4034
+        // @loc vm.hydro:4035
             addr_stack @t0, frame.l44
             mem64[stack + frame.e0] = t0
             t0 = mem64[r_s0 + 56]
@@ -23619,9 +23645,9 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4031
+        // @loc vm.hydro:4037
             if r_s2 ~= 0 then
-        // @loc vm.hydro:4032
+        // @loc vm.hydro:4038
             a0 := r_s0
             t0 := r_s3
             t0 += 4
@@ -23632,14 +23658,14 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L606
             end
-        // @loc vm.hydro:4033
+        // @loc vm.hydro:4039
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:4034
+        // @loc vm.hydro:4040
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -23647,7 +23673,7 @@ vm_exec_require:
             invoke vm_finish_pcall_err
             goto .L575
             .L606:
-        // @loc vm.hydro:4036
+        // @loc vm.hydro:4042
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -23659,7 +23685,7 @@ vm_exec_require:
             a1 = 1
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:4037
+        // @loc vm.hydro:4043
             t0 := r_s3
             t0 += 1
             t0:32 := t0:32
@@ -23676,7 +23702,7 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4038
+        // @loc vm.hydro:4044
             t0 := r_s3
             t0 += 2
             t0:32 := t0:32
@@ -23693,14 +23719,14 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4039
+        // @loc vm.hydro:4045
             a0 := r_s0
             a1 := r_s3
             a2 = 3
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
             else
-        // @loc vm.hydro:4041
+        // @loc vm.hydro:4047
             a0 := r_s0
             t0 = mem64[stack + frame.l1]
             t0 += 3
@@ -23711,19 +23737,19 @@ vm_exec_require:
             if t0 ~= 0 then
                 goto .L607
             end
-        // @loc vm.hydro:4042
+        // @loc vm.hydro:4048
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
             t0 = 0
             r0 := t0
             goto .L575
             end
-        // @loc vm.hydro:4043
+        // @loc vm.hydro:4049
             a0 := r_s0
             invoke vm_handle_error
             goto .L575
             .L607:
-        // @loc vm.hydro:4045
+        // @loc vm.hydro:4051
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
@@ -23736,7 +23762,7 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4046
+        // @loc vm.hydro:4052
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -23753,14 +23779,14 @@ vm_exec_require:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4047
+        // @loc vm.hydro:4053
             a0 := r_s0
             a1 = mem64[stack + frame.l1]
             a2 = 2
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
             end
-        // @loc vm.hydro:4049
+        // @loc vm.hydro:4055
             t0 = 1
             r0 := t0
         .L575:
@@ -23768,18 +23794,18 @@ vm_exec_require:
         ret
     end
 
-// @hydro-local vm_exec_arith_tm vm *core.VmState vm.hydro 4052 1 0 0 8 7
-// @hydro-local vm_exec_arith_tm op u32 vm.hydro 4052 1 1 0 4 7
-// @hydro-local vm_exec_arith_tm dst_slot u32 vm.hydro 4052 1 3 0 4 7
-// @hydro-local vm_exec_arith_tm lhs_v *core.KVal vm.hydro 4052 0 0 0 8 3
-// @hydro-local vm_exec_arith_tm rhs_v *core.KVal vm.hydro 4052 0 0 8 8 3
-// @hydro-local vm_exec_arith_tm l core.KVal vm.hydro 4053 0 0 16 16 2
-// @hydro-local vm_exec_arith_tm r core.KVal vm.hydro 4054 0 0 32 16 2
-// @hydro-local vm_exec_arith_tm mm_id u32 vm.hydro 4064 1 2 0 4 6
-// @hydro-local vm_exec_arith_tm mm core.KVal vm.hydro 4072 0 0 48 16 2
-// @hydro-local vm_exec_arith_tm res core.KVal vm.hydro 4074 0 0 64 16 2
-// @hydro-local vm_exec_arith_tm rc i32 vm.hydro 4075 1 4 0 4 6
-// @loc vm.hydro:4052
+// @hydro-local vm_exec_arith_tm vm *core.VmState vm.hydro 4058 1 0 0 8 7
+// @hydro-local vm_exec_arith_tm op u32 vm.hydro 4058 1 1 0 4 7
+// @hydro-local vm_exec_arith_tm dst_slot u32 vm.hydro 4058 1 3 0 4 7
+// @hydro-local vm_exec_arith_tm lhs_v *core.KVal vm.hydro 4058 0 0 0 8 3
+// @hydro-local vm_exec_arith_tm rhs_v *core.KVal vm.hydro 4058 0 0 8 8 3
+// @hydro-local vm_exec_arith_tm l core.KVal vm.hydro 4059 0 0 16 16 2
+// @hydro-local vm_exec_arith_tm r core.KVal vm.hydro 4060 0 0 32 16 2
+// @hydro-local vm_exec_arith_tm mm_id u32 vm.hydro 4070 1 2 0 4 6
+// @hydro-local vm_exec_arith_tm mm core.KVal vm.hydro 4078 0 0 48 16 2
+// @hydro-local vm_exec_arith_tm res core.KVal vm.hydro 4080 0 0 64 16 2
+// @hydro-local vm_exec_arith_tm rc i32 vm.hydro 4081 1 4 0 4 6
+// @loc vm.hydro:4058
 align 4
 vm_exec_arith_tm:
     do
@@ -23802,19 +23828,19 @@ vm_exec_arith_tm:
             r_s3 := a2
             r_s3:32 := r_s3:32
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:4053
-        // @loc vm.hydro:4054
-        // @loc vm.hydro:4055
+        // @loc vm.hydro:4059
+        // @loc vm.hydro:4060
+        // @loc vm.hydro:4061
             addr_stack @t0, frame.l5
             a0 := t0
             a1 = mem64[stack + frame.l3]
             invoke core.kval_copy
-        // @loc vm.hydro:4056
+        // @loc vm.hydro:4062
             addr_stack @t0, frame.l6
             a0 := t0
             a1 = mem64[stack + frame.l4]
             invoke core.kval_copy
-        // @loc vm.hydro:4057
+        // @loc vm.hydro:4063
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             if t0 == 2 then
@@ -23837,7 +23863,7 @@ vm_exec_arith_tm:
                 goto .L609
             end
             .L611:
-        // @loc vm.hydro:4058
+        // @loc vm.hydro:4064
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -23869,7 +23895,7 @@ vm_exec_arith_tm:
             if t0 ~= 0 then
                 goto .L612
             end
-        // @loc vm.hydro:4059
+        // @loc vm.hydro:4065
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -23882,39 +23908,39 @@ vm_exec_arith_tm:
             r0 := t0
             goto .L608
             .L613:
-        // @loc vm.hydro:4060
+        // @loc vm.hydro:4066
             t0 = 1
             r0 := t0
             goto .L608
             .L612:
-        // @loc vm.hydro:4062
+        // @loc vm.hydro:4068
             t0 = 0
             r0 := t0
             goto .L608
             .L609:
-        // @loc vm.hydro:4064
+        // @loc vm.hydro:4070
             r_s2 = 97
-        // @loc vm.hydro:4065
+        // @loc vm.hydro:4071
             if r_s1 == 22 then
             r_s2 = 98
             else
-        // @loc vm.hydro:4066
+        // @loc vm.hydro:4072
             if r_s1 == 23 then
             r_s2 = 99
             else
-        // @loc vm.hydro:4067
+        // @loc vm.hydro:4073
             if r_s1 == 24 then
             r_s2 = 100
             else
-        // @loc vm.hydro:4068
+        // @loc vm.hydro:4074
             if r_s1 == 25 then
             r_s2 = 101
             else
-        // @loc vm.hydro:4069
+        // @loc vm.hydro:4075
             if r_s1 == 26 then
             r_s2 = 102
             else
-        // @loc vm.hydro:4070
+        // @loc vm.hydro:4076
             if r_s1 == 27 then
             r_s2 = 103
             end
@@ -23923,8 +23949,8 @@ vm_exec_arith_tm:
             end
             end
             end
-        // @loc vm.hydro:4072
-        // @loc vm.hydro:4073
+        // @loc vm.hydro:4078
+        // @loc vm.hydro:4079
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -23942,8 +23968,8 @@ vm_exec_arith_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4074
-        // @loc vm.hydro:4075
+        // @loc vm.hydro:4080
+        // @loc vm.hydro:4081
             a0 := r_s0
             addr_stack @t0, frame.l8
             a1 := t0
@@ -23971,13 +23997,13 @@ vm_exec_arith_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s4 := t0
-        // @loc vm.hydro:4076
+        // @loc vm.hydro:4082
             if r_s4 ~= 0 then
             t0 := r_s4
             r0 := t0
             goto .L608
             end
-        // @loc vm.hydro:4077
+        // @loc vm.hydro:4083
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -23990,17 +24016,17 @@ vm_exec_arith_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4078
+        // @loc vm.hydro:4084
             t0 = 0
             r0 := t0
             goto .L608
             end
-        // @loc vm.hydro:4080
+        // @loc vm.hydro:4086
             a0 := r_s0
             a1 = 2
             a2 = 42
             invoke vm_set_err_rt
-        // @loc vm.hydro:4081
+        // @loc vm.hydro:4087
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -24013,7 +24039,7 @@ vm_exec_arith_tm:
             r0 := t0
             goto .L608
             .L614:
-        // @loc vm.hydro:4082
+        // @loc vm.hydro:4088
             t0 = 1
             r0 := t0
         .L608:
@@ -24021,22 +24047,22 @@ vm_exec_arith_tm:
         ret
     end
 
-// @hydro-local vm_exec_bitwise_tm vm *core.VmState vm.hydro 4085 1 0 0 8 7
-// @hydro-local vm_exec_bitwise_tm op u32 vm.hydro 4085 1 1 0 4 7
-// @hydro-local vm_exec_bitwise_tm dst_slot u32 vm.hydro 4085 1 3 0 4 7
-// @hydro-local vm_exec_bitwise_tm lhs_v *core.KVal vm.hydro 4085 0 0 0 8 3
-// @hydro-local vm_exec_bitwise_tm rhs_v *core.KVal vm.hydro 4085 0 0 8 8 3
-// @hydro-local vm_exec_bitwise_tm l core.KVal vm.hydro 4086 0 0 16 16 2
-// @hydro-local vm_exec_bitwise_tm r core.KVal vm.hydro 4087 0 0 32 16 2
-// @hydro-local vm_exec_bitwise_tm _a i64 vm.hydro 4090 0 0 48 8 2
-// @hydro-local vm_exec_bitwise_tm ok1 bool vm.hydro 4090 0 0 56 1 2
-// @hydro-local vm_exec_bitwise_tm _b i64 vm.hydro 4091 0 0 64 8 2
-// @hydro-local vm_exec_bitwise_tm ok2 bool vm.hydro 4091 0 0 72 1 2
-// @hydro-local vm_exec_bitwise_tm mm_id u32 vm.hydro 4099 1 2 0 4 6
-// @hydro-local vm_exec_bitwise_tm mm core.KVal vm.hydro 4105 0 0 80 16 2
-// @hydro-local vm_exec_bitwise_tm res core.KVal vm.hydro 4107 0 0 96 16 2
-// @hydro-local vm_exec_bitwise_tm rc i32 vm.hydro 4108 1 4 0 4 6
-// @loc vm.hydro:4085
+// @hydro-local vm_exec_bitwise_tm vm *core.VmState vm.hydro 4091 1 0 0 8 7
+// @hydro-local vm_exec_bitwise_tm op u32 vm.hydro 4091 1 1 0 4 7
+// @hydro-local vm_exec_bitwise_tm dst_slot u32 vm.hydro 4091 1 3 0 4 7
+// @hydro-local vm_exec_bitwise_tm lhs_v *core.KVal vm.hydro 4091 0 0 0 8 3
+// @hydro-local vm_exec_bitwise_tm rhs_v *core.KVal vm.hydro 4091 0 0 8 8 3
+// @hydro-local vm_exec_bitwise_tm l core.KVal vm.hydro 4092 0 0 16 16 2
+// @hydro-local vm_exec_bitwise_tm r core.KVal vm.hydro 4093 0 0 32 16 2
+// @hydro-local vm_exec_bitwise_tm _a i64 vm.hydro 4096 0 0 48 8 2
+// @hydro-local vm_exec_bitwise_tm ok1 bool vm.hydro 4096 0 0 56 1 2
+// @hydro-local vm_exec_bitwise_tm _b i64 vm.hydro 4097 0 0 64 8 2
+// @hydro-local vm_exec_bitwise_tm ok2 bool vm.hydro 4097 0 0 72 1 2
+// @hydro-local vm_exec_bitwise_tm mm_id u32 vm.hydro 4105 1 2 0 4 6
+// @hydro-local vm_exec_bitwise_tm mm core.KVal vm.hydro 4111 0 0 80 16 2
+// @hydro-local vm_exec_bitwise_tm res core.KVal vm.hydro 4113 0 0 96 16 2
+// @hydro-local vm_exec_bitwise_tm rc i32 vm.hydro 4114 1 4 0 4 6
+// @loc vm.hydro:4091
 align 4
 vm_exec_bitwise_tm:
     do
@@ -24059,31 +24085,31 @@ vm_exec_bitwise_tm:
             r_s3 := a2
             r_s3:32 := r_s3:32
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:4086
-        // @loc vm.hydro:4087
-        // @loc vm.hydro:4088
+        // @loc vm.hydro:4092
+        // @loc vm.hydro:4093
+        // @loc vm.hydro:4094
             addr_stack @t0, frame.l5
             a0 := t0
             a1 = mem64[stack + frame.l3]
             invoke core.kval_copy
-        // @loc vm.hydro:4089
+        // @loc vm.hydro:4095
             addr_stack @t0, frame.l6
             a0 := t0
             a1 = mem64[stack + frame.l4]
             invoke core.kval_copy
-        // @loc vm.hydro:4090
+        // @loc vm.hydro:4096
             addr_stack @t0, frame.l5
             a0 := t0
             invoke core.kval_to_i64
             mem64[stack + frame.l7] = r0
             mem64[stack + frame.l8] = r1
-        // @loc vm.hydro:4091
+        // @loc vm.hydro:4097
             addr_stack @t0, frame.l6
             a0 := t0
             invoke core.kval_to_i64
             mem64[stack + frame.l9] = r0
             mem64[stack + frame.l10] = r1
-        // @loc vm.hydro:4092
+        // @loc vm.hydro:4098
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
                 goto .L616
@@ -24092,7 +24118,7 @@ vm_exec_bitwise_tm:
             if t0 == 0 then
                 goto .L616
             end
-        // @loc vm.hydro:4093
+        // @loc vm.hydro:4099
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24124,7 +24150,7 @@ vm_exec_bitwise_tm:
             if t0 ~= 0 then
                 goto .L617
             end
-        // @loc vm.hydro:4094
+        // @loc vm.hydro:4100
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -24137,39 +24163,39 @@ vm_exec_bitwise_tm:
             r0 := t0
             goto .L615
             .L618:
-        // @loc vm.hydro:4095
+        // @loc vm.hydro:4101
             t0 = 1
             r0 := t0
             goto .L615
             .L617:
-        // @loc vm.hydro:4097
+        // @loc vm.hydro:4103
             t0 = 0
             r0 := t0
             goto .L615
             .L616:
-        // @loc vm.hydro:4099
+        // @loc vm.hydro:4105
             r_s2 = 105
-        // @loc vm.hydro:4100
+        // @loc vm.hydro:4106
             if r_s1 == 30 then
             r_s2 = 106
             else
-        // @loc vm.hydro:4101
+        // @loc vm.hydro:4107
             if r_s1 == 31 then
             r_s2 = 107
             else
-        // @loc vm.hydro:4102
+        // @loc vm.hydro:4108
             if r_s1 == 32 then
             r_s2 = 109
             else
-        // @loc vm.hydro:4103
+        // @loc vm.hydro:4109
             if r_s1 == 33 then
             r_s2 = 110
             end
             end
             end
             end
-        // @loc vm.hydro:4105
-        // @loc vm.hydro:4106
+        // @loc vm.hydro:4111
+        // @loc vm.hydro:4112
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -24187,8 +24213,8 @@ vm_exec_bitwise_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4107
-        // @loc vm.hydro:4108
+        // @loc vm.hydro:4113
+        // @loc vm.hydro:4114
             a0 := r_s0
             addr_stack @t0, frame.l12
             a1 := t0
@@ -24216,13 +24242,13 @@ vm_exec_bitwise_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s4 := t0
-        // @loc vm.hydro:4109
+        // @loc vm.hydro:4115
             if r_s4 ~= 0 then
             t0 := r_s4
             r0 := t0
             goto .L615
             end
-        // @loc vm.hydro:4110
+        // @loc vm.hydro:4116
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -24235,17 +24261,17 @@ vm_exec_bitwise_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4111
+        // @loc vm.hydro:4117
             t0 = 0
             r0 := t0
             goto .L615
             end
-        // @loc vm.hydro:4113
+        // @loc vm.hydro:4119
             a0 := r_s0
             a1 = 2
             a2 = 42
             invoke vm_set_err_rt
-        // @loc vm.hydro:4114
+        // @loc vm.hydro:4120
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -24258,7 +24284,7 @@ vm_exec_bitwise_tm:
             r0 := t0
             goto .L615
             .L619:
-        // @loc vm.hydro:4115
+        // @loc vm.hydro:4121
             t0 = 1
             r0 := t0
         .L615:
@@ -24266,20 +24292,20 @@ vm_exec_bitwise_tm:
         ret
     end
 
-// @hydro-local vm_exec_unm_bnot_tm vm *core.VmState vm.hydro 4118 1 0 0 8 7
-// @hydro-local vm_exec_unm_bnot_tm op u32 vm.hydro 4118 1 4 0 4 7
-// @hydro-local vm_exec_unm_bnot_tm dst_slot u32 vm.hydro 4118 1 1 0 4 7
-// @hydro-local vm_exec_unm_bnot_tm val_v *core.KVal vm.hydro 4118 0 0 0 8 3
-// @hydro-local vm_exec_unm_bnot_tm v core.KVal vm.hydro 4119 0 0 8 16 2
-// @hydro-local vm_exec_unm_bnot_tm mm core.KVal vm.hydro 4129 0 0 24 16 2
-// @hydro-local vm_exec_unm_bnot_tm res core.KVal vm.hydro 4131 0 0 40 16 2
-// @hydro-local vm_exec_unm_bnot_tm rc i32 vm.hydro 4132 1 2 0 4 6
-// @hydro-local vm_exec_unm_bnot_tm iv i64 vm.hydro 4141 0 0 56 8 2
-// @hydro-local vm_exec_unm_bnot_tm ok bool vm.hydro 4141 0 0 64 1 2
-// @hydro-local vm_exec_unm_bnot_tm mm core.KVal vm.hydro 4146 0 0 72 16 2
-// @hydro-local vm_exec_unm_bnot_tm res core.KVal vm.hydro 4148 0 0 88 16 2
-// @hydro-local vm_exec_unm_bnot_tm rc i32 vm.hydro 4149 1 3 0 4 6
-// @loc vm.hydro:4118
+// @hydro-local vm_exec_unm_bnot_tm vm *core.VmState vm.hydro 4124 1 0 0 8 7
+// @hydro-local vm_exec_unm_bnot_tm op u32 vm.hydro 4124 1 4 0 4 7
+// @hydro-local vm_exec_unm_bnot_tm dst_slot u32 vm.hydro 4124 1 1 0 4 7
+// @hydro-local vm_exec_unm_bnot_tm val_v *core.KVal vm.hydro 4124 0 0 0 8 3
+// @hydro-local vm_exec_unm_bnot_tm v core.KVal vm.hydro 4125 0 0 8 16 2
+// @hydro-local vm_exec_unm_bnot_tm mm core.KVal vm.hydro 4135 0 0 24 16 2
+// @hydro-local vm_exec_unm_bnot_tm res core.KVal vm.hydro 4137 0 0 40 16 2
+// @hydro-local vm_exec_unm_bnot_tm rc i32 vm.hydro 4138 1 2 0 4 6
+// @hydro-local vm_exec_unm_bnot_tm iv i64 vm.hydro 4147 0 0 56 8 2
+// @hydro-local vm_exec_unm_bnot_tm ok bool vm.hydro 4147 0 0 64 1 2
+// @hydro-local vm_exec_unm_bnot_tm mm core.KVal vm.hydro 4152 0 0 72 16 2
+// @hydro-local vm_exec_unm_bnot_tm res core.KVal vm.hydro 4154 0 0 88 16 2
+// @hydro-local vm_exec_unm_bnot_tm rc i32 vm.hydro 4155 1 3 0 4 6
+// @loc vm.hydro:4124
 align 4
 vm_exec_unm_bnot_tm:
     do
@@ -24294,19 +24320,19 @@ vm_exec_unm_bnot_tm:
             r_s1 := a2
             r_s1:32 := r_s1:32
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:4119
-        // @loc vm.hydro:4120
+        // @loc vm.hydro:4125
+        // @loc vm.hydro:4126
             addr_stack @t0, frame.l4
             a0 := t0
             a1 = mem64[stack + frame.l3]
             invoke core.kval_copy
-        // @loc vm.hydro:4121
+        // @loc vm.hydro:4127
             if r_s4 == 34 then
-        // @loc vm.hydro:4122
+        // @loc vm.hydro:4128
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
             if t0 == 2 then
-        // @loc vm.hydro:4123
+        // @loc vm.hydro:4129
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24325,16 +24351,16 @@ vm_exec_unm_bnot_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_int
-        // @loc vm.hydro:4124
+        // @loc vm.hydro:4130
             t0 = 0
             r0 := t0
             goto .L620
             else
-        // @loc vm.hydro:4125
+        // @loc vm.hydro:4131
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
             if t0 == 3 then
-        // @loc vm.hydro:4126
+        // @loc vm.hydro:4132
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24350,14 +24376,14 @@ vm_exec_unm_bnot_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_float
-        // @loc vm.hydro:4127
+        // @loc vm.hydro:4133
             t0 = 0
             r0 := t0
             goto .L620
             end
             end
-        // @loc vm.hydro:4129
-        // @loc vm.hydro:4130
+        // @loc vm.hydro:4135
+        // @loc vm.hydro:4136
             a0 := r_s0
             addr_stack @t0, frame.l4
             a1 := t0
@@ -24374,8 +24400,8 @@ vm_exec_unm_bnot_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4131
-        // @loc vm.hydro:4132
+        // @loc vm.hydro:4137
+        // @loc vm.hydro:4138
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -24403,13 +24429,13 @@ vm_exec_unm_bnot_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s2 := t0
-        // @loc vm.hydro:4133
+        // @loc vm.hydro:4139
             if r_s2 ~= 0 then
             t0 := r_s2
             r0 := t0
             goto .L620
             end
-        // @loc vm.hydro:4134
+        // @loc vm.hydro:4140
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24422,17 +24448,17 @@ vm_exec_unm_bnot_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4135
+        // @loc vm.hydro:4141
             t0 = 0
             r0 := t0
             goto .L620
             end
-        // @loc vm.hydro:4137
+        // @loc vm.hydro:4143
             a0 := r_s0
             a1 = 2
             a2 = 42
             invoke vm_set_err_rt
-        // @loc vm.hydro:4138
+        // @loc vm.hydro:4144
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -24445,21 +24471,21 @@ vm_exec_unm_bnot_tm:
             r0 := t0
             goto .L620
             .L621:
-        // @loc vm.hydro:4139
+        // @loc vm.hydro:4145
             t0 = 1
             r0 := t0
             goto .L620
             end
-        // @loc vm.hydro:4141
+        // @loc vm.hydro:4147
             addr_stack @t0, frame.l4
             a0 := t0
             invoke core.kval_to_i64
             mem64[stack + frame.l8] = r0
             mem64[stack + frame.l9] = r1
-        // @loc vm.hydro:4142
+        // @loc vm.hydro:4148
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
-        // @loc vm.hydro:4143
+        // @loc vm.hydro:4149
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24473,13 +24499,13 @@ vm_exec_unm_bnot_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_int
-        // @loc vm.hydro:4144
+        // @loc vm.hydro:4150
             t0 = 0
             r0 := t0
             goto .L620
             end
-        // @loc vm.hydro:4146
-        // @loc vm.hydro:4147
+        // @loc vm.hydro:4152
+        // @loc vm.hydro:4153
             a0 := r_s0
             addr_stack @t0, frame.l4
             a1 := t0
@@ -24496,8 +24522,8 @@ vm_exec_unm_bnot_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4148
-        // @loc vm.hydro:4149
+        // @loc vm.hydro:4154
+        // @loc vm.hydro:4155
             a0 := r_s0
             addr_stack @t0, frame.l10
             a1 := t0
@@ -24525,13 +24551,13 @@ vm_exec_unm_bnot_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s3 := t0
-        // @loc vm.hydro:4150
+        // @loc vm.hydro:4156
             if r_s3 ~= 0 then
             t0 := r_s3
             r0 := t0
             goto .L620
             end
-        // @loc vm.hydro:4151
+        // @loc vm.hydro:4157
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24544,17 +24570,17 @@ vm_exec_unm_bnot_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4152
+        // @loc vm.hydro:4158
             t0 = 0
             r0 := t0
             goto .L620
             end
-        // @loc vm.hydro:4154
+        // @loc vm.hydro:4160
             a0 := r_s0
             a1 = 2
             a2 = 42
             invoke vm_set_err_rt
-        // @loc vm.hydro:4155
+        // @loc vm.hydro:4161
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -24567,7 +24593,7 @@ vm_exec_unm_bnot_tm:
             r0 := t0
             goto .L620
             .L622:
-        // @loc vm.hydro:4156
+        // @loc vm.hydro:4162
             t0 = 1
             r0 := t0
         .L620:
@@ -24575,20 +24601,20 @@ vm_exec_unm_bnot_tm:
         ret
     end
 
-// @hydro-local vm_exec_len_tm vm *core.VmState vm.hydro 4159 1 0 0 8 7
-// @hydro-local vm_exec_len_tm dst_slot u32 vm.hydro 4159 1 1 0 4 7
-// @hydro-local vm_exec_len_tm val_v *core.KVal vm.hydro 4159 0 0 0 8 3
-// @hydro-local vm_exec_len_tm v core.KVal vm.hydro 4160 0 0 8 16 2
-// @hydro-local vm_exec_len_tm s *core.KStr vm.hydro 4163 0 0 24 8 2
-// @hydro-local vm_exec_len_tm t *core.KTable vm.hydro 4168 1 2 0 8 6
-// @hydro-local vm_exec_len_tm mm core.KVal vm.hydro 4170 0 0 32 16 2
-// @hydro-local vm_exec_len_tm res core.KVal vm.hydro 4172 0 0 48 16 2
-// @hydro-local vm_exec_len_tm rc i32 vm.hydro 4173 1 3 0 4 6
-// @hydro-local vm_exec_len_tm mt *core.KTable vm.hydro 4182 1 4 0 8 6
-// @hydro-local vm_exec_len_tm mm core.KVal vm.hydro 4184 0 0 64 16 2
-// @hydro-local vm_exec_len_tm res core.KVal vm.hydro 4186 0 0 80 16 2
-// @hydro-local vm_exec_len_tm rc i32 vm.hydro 4187 0 0 96 4 2
-// @loc vm.hydro:4159
+// @hydro-local vm_exec_len_tm vm *core.VmState vm.hydro 4165 1 0 0 8 7
+// @hydro-local vm_exec_len_tm dst_slot u32 vm.hydro 4165 1 1 0 4 7
+// @hydro-local vm_exec_len_tm val_v *core.KVal vm.hydro 4165 0 0 0 8 3
+// @hydro-local vm_exec_len_tm v core.KVal vm.hydro 4166 0 0 8 16 2
+// @hydro-local vm_exec_len_tm s *core.KStr vm.hydro 4169 0 0 24 8 2
+// @hydro-local vm_exec_len_tm t *core.KTable vm.hydro 4174 1 2 0 8 6
+// @hydro-local vm_exec_len_tm mm core.KVal vm.hydro 4176 0 0 32 16 2
+// @hydro-local vm_exec_len_tm res core.KVal vm.hydro 4178 0 0 48 16 2
+// @hydro-local vm_exec_len_tm rc i32 vm.hydro 4179 1 3 0 4 6
+// @hydro-local vm_exec_len_tm mt *core.KTable vm.hydro 4188 1 4 0 8 6
+// @hydro-local vm_exec_len_tm mm core.KVal vm.hydro 4190 0 0 64 16 2
+// @hydro-local vm_exec_len_tm res core.KVal vm.hydro 4192 0 0 80 16 2
+// @hydro-local vm_exec_len_tm rc i32 vm.hydro 4193 0 0 96 4 2
+// @loc vm.hydro:4165
 align 4
 vm_exec_len_tm:
     do
@@ -24601,21 +24627,21 @@ vm_exec_len_tm:
             r_s1 := a1
             r_s1:32 := r_s1:32
             mem64[stack + frame.l2] = a2
-        // @loc vm.hydro:4160
-        // @loc vm.hydro:4161
+        // @loc vm.hydro:4166
+        // @loc vm.hydro:4167
             addr_stack @t0, frame.l3
             a0 := t0
             a1 = mem64[stack + frame.l2]
             invoke core.kval_copy
-        // @loc vm.hydro:4162
+        // @loc vm.hydro:4168
             addr_stack @t0, frame.l3
             t0 = mem32[t0]
             if t0 == 4 then
-        // @loc vm.hydro:4163
+        // @loc vm.hydro:4169
             addr_stack @t0, frame.l3
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:4164
+        // @loc vm.hydro:4170
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24629,24 +24655,24 @@ vm_exec_len_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_int
-        // @loc vm.hydro:4165
+        // @loc vm.hydro:4171
             t0 = 0
             r0 := t0
             goto .L623
             end
-        // @loc vm.hydro:4167
+        // @loc vm.hydro:4173
             addr_stack @t0, frame.l3
             t0 = mem32[t0]
             if t0 == 5 then
-        // @loc vm.hydro:4168
+        // @loc vm.hydro:4174
             addr_stack @t0, frame.l3
             t0 = mem64[t0 + 8]
             r_s2 := t0
-        // @loc vm.hydro:4169
+        // @loc vm.hydro:4175
             t0 = mem64[r_s2 + 56]
             if t0 ~= 0 then
-        // @loc vm.hydro:4170
-        // @loc vm.hydro:4171
+        // @loc vm.hydro:4176
+        // @loc vm.hydro:4177
             t0 = mem64[r_s2 + 56]
             a0 := t0
             a1 = 95
@@ -24655,8 +24681,8 @@ vm_exec_len_tm:
             invoke core.ktable_get_rt
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4172
-        // @loc vm.hydro:4173
+        // @loc vm.hydro:4178
+        // @loc vm.hydro:4179
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -24684,13 +24710,13 @@ vm_exec_len_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s3 := t0
-        // @loc vm.hydro:4174
+        // @loc vm.hydro:4180
             if r_s3 ~= 0 then
             t0 := r_s3
             r0 := t0
             goto .L623
             end
-        // @loc vm.hydro:4175
+        // @loc vm.hydro:4181
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24703,13 +24729,13 @@ vm_exec_len_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4176
+        // @loc vm.hydro:4182
             t0 = 0
             r0 := t0
             goto .L623
             end
             end
-        // @loc vm.hydro:4179
+        // @loc vm.hydro:4185
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24724,27 +24750,27 @@ vm_exec_len_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_int
-        // @loc vm.hydro:4180
+        // @loc vm.hydro:4186
             t0 = 0
             r0 := t0
             goto .L623
             else
-        // @loc vm.hydro:4181
+        // @loc vm.hydro:4187
             addr_stack @t0, frame.l3
             t0 = mem32[t0]
             if t0 == 8 then
-        // @loc vm.hydro:4182
+        // @loc vm.hydro:4188
             a0 := r_s0
             addr_stack @t0, frame.l3
             a1 := t0
             invoke core.vm_get_val_mt
             t0 := r0
             r_s4 := t0
-        // @loc vm.hydro:4183
+        // @loc vm.hydro:4189
             t0 := r_s4
             if t0 ~= 0 then
-        // @loc vm.hydro:4184
-        // @loc vm.hydro:4185
+        // @loc vm.hydro:4190
+        // @loc vm.hydro:4191
             a0 := r_s4
             a1 = 95
             addr_stack @t0, frame.l10
@@ -24752,8 +24778,8 @@ vm_exec_len_tm:
             invoke core.ktable_get_rt
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4186
-        // @loc vm.hydro:4187
+        // @loc vm.hydro:4192
+        // @loc vm.hydro:4193
             a0 := r_s0
             addr_stack @t0, frame.l10
             a1 := t0
@@ -24781,14 +24807,14 @@ vm_exec_len_tm:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4188
+        // @loc vm.hydro:4194
             t0 = mem64[stack + frame.l12]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l12]
             r0 := t0
             goto .L623
             end
-        // @loc vm.hydro:4189
+        // @loc vm.hydro:4195
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -24801,7 +24827,7 @@ vm_exec_len_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4190
+        // @loc vm.hydro:4196
             t0 = 0
             r0 := t0
             goto .L623
@@ -24809,12 +24835,12 @@ vm_exec_len_tm:
             end
             end
             end
-        // @loc vm.hydro:4194
+        // @loc vm.hydro:4200
             a0 := r_s0
             a1 = 2
             a2 = 47
             invoke vm_set_err_rt
-        // @loc vm.hydro:4195
+        // @loc vm.hydro:4201
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -24827,7 +24853,7 @@ vm_exec_len_tm:
             r0 := t0
             goto .L623
             .L624:
-        // @loc vm.hydro:4196
+        // @loc vm.hydro:4202
             t0 = 1
             r0 := t0
         .L623:
@@ -24835,28 +24861,28 @@ vm_exec_len_tm:
         ret
     end
 
-// @hydro-local vm_exec_concat_fast vm *core.VmState vm.hydro 4200 1 0 0 8 7
-// @hydro-local vm_exec_concat_fast base u32 vm.hydro 4200 0 0 0 4 3
-// @hydro-local vm_exec_concat_fast instr u32 vm.hydro 4200 0 0 8 4 3
-// @hydro-local vm_exec_concat_fast a u32 vm.hydro 4201 0 0 16 4 2
-// @hydro-local vm_exec_concat_fast b u32 vm.hydro 4202 0 0 24 4 2
-// @hydro-local vm_exec_concat_fast cc u32 vm.hydro 4203 0 0 32 4 2
-// @hydro-local vm_exec_concat_fast lv *core.KVal vm.hydro 4204 1 4 0 8 6
-// @hydro-local vm_exec_concat_fast rv *core.KVal vm.hydro 4205 0 0 40 8 2
-// @hydro-local vm_exec_concat_fast lt u32 vm.hydro 4206 0 0 48 4 2
-// @hydro-local vm_exec_concat_fast rt_tag u32 vm.hydro 4207 0 0 56 4 2
-// @hydro-local vm_exec_concat_fast lbuf [64]u8 vm.hydro 4209 0 0 64 64 2
-// @hydro-local vm_exec_concat_fast rbuf [64]u8 vm.hydro 4210 0 0 128 64 2
-// @hydro-local vm_exec_concat_fast lptr const*u8 vm.hydro 4211 0 0 192 8 2
-// @hydro-local vm_exec_concat_fast llen u64 vm.hydro 4212 1 1 0 8 6
-// @hydro-local vm_exec_concat_fast rptr const*u8 vm.hydro 4213 0 0 200 8 2
-// @hydro-local vm_exec_concat_fast rlen u64 vm.hydro 4214 1 2 0 8 6
-// @hydro-local vm_exec_concat_fast sl *core.KStr vm.hydro 4216 0 0 208 8 2
-// @hydro-local vm_exec_concat_fast sr *core.KStr vm.hydro 4227 0 0 216 8 2
-// @hydro-local vm_exec_concat_fast cat *core.KStr vm.hydro 4237 1 3 0 8 6
-// @hydro-local vm_exec_concat_fast dst *u8 vm.hydro 4242 0 0 224 8 2
-// @hydro-local vm_exec_concat_fast rc i32 vm.hydro 4253 0 0 232 4 2
-// @loc vm.hydro:4200
+// @hydro-local vm_exec_concat_fast vm *core.VmState vm.hydro 4206 1 0 0 8 7
+// @hydro-local vm_exec_concat_fast base u32 vm.hydro 4206 0 0 0 4 3
+// @hydro-local vm_exec_concat_fast instr u32 vm.hydro 4206 0 0 8 4 3
+// @hydro-local vm_exec_concat_fast a u32 vm.hydro 4207 0 0 16 4 2
+// @hydro-local vm_exec_concat_fast b u32 vm.hydro 4208 0 0 24 4 2
+// @hydro-local vm_exec_concat_fast cc u32 vm.hydro 4209 0 0 32 4 2
+// @hydro-local vm_exec_concat_fast lv *core.KVal vm.hydro 4210 1 4 0 8 6
+// @hydro-local vm_exec_concat_fast rv *core.KVal vm.hydro 4211 0 0 40 8 2
+// @hydro-local vm_exec_concat_fast lt u32 vm.hydro 4212 0 0 48 4 2
+// @hydro-local vm_exec_concat_fast rt_tag u32 vm.hydro 4213 0 0 56 4 2
+// @hydro-local vm_exec_concat_fast lbuf [64]u8 vm.hydro 4215 0 0 64 64 2
+// @hydro-local vm_exec_concat_fast rbuf [64]u8 vm.hydro 4216 0 0 128 64 2
+// @hydro-local vm_exec_concat_fast lptr const*u8 vm.hydro 4217 0 0 192 8 2
+// @hydro-local vm_exec_concat_fast llen u64 vm.hydro 4218 1 1 0 8 6
+// @hydro-local vm_exec_concat_fast rptr const*u8 vm.hydro 4219 0 0 200 8 2
+// @hydro-local vm_exec_concat_fast rlen u64 vm.hydro 4220 1 2 0 8 6
+// @hydro-local vm_exec_concat_fast sl *core.KStr vm.hydro 4222 0 0 208 8 2
+// @hydro-local vm_exec_concat_fast sr *core.KStr vm.hydro 4233 0 0 216 8 2
+// @hydro-local vm_exec_concat_fast cat *core.KStr vm.hydro 4243 1 3 0 8 6
+// @hydro-local vm_exec_concat_fast dst *u8 vm.hydro 4248 0 0 224 8 2
+// @hydro-local vm_exec_concat_fast rc i32 vm.hydro 4259 0 0 232 4 2
+// @loc vm.hydro:4206
 align 4
 vm_exec_concat_fast:
     do
@@ -24872,25 +24898,25 @@ vm_exec_concat_fast:
             t0 := a2
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
-        // @loc vm.hydro:4201
+        // @loc vm.hydro:4207
             t0 = mem64[stack + frame.l2]
             t0 >>= 8
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:4202
+        // @loc vm.hydro:4208
             t0 = mem64[stack + frame.l2]
             t0 >>= 16
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:4203
+        // @loc vm.hydro:4209
             t0 = mem64[stack + frame.l2]
             t0 >>= 24
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:4204
+        // @loc vm.hydro:4210
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l4]
             t0 += t1
@@ -24904,7 +24930,7 @@ vm_exec_concat_fast:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s4 := t0
-        // @loc vm.hydro:4205
+        // @loc vm.hydro:4211
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l5]
             t0 += t1
@@ -24918,14 +24944,14 @@ vm_exec_concat_fast:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:4206
+        // @loc vm.hydro:4212
             t0 = mem32[r_s4]
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:4207
+        // @loc vm.hydro:4213
             t0 = mem64[stack + frame.l7]
             t0 = mem32[t0]
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:4208
+        // @loc vm.hydro:4214
             t0 = mem64[stack + frame.l8]
             if t0 == 4 then
                 goto .L627
@@ -24952,37 +24978,37 @@ vm_exec_concat_fast:
                 goto .L626
             end
             .L628:
-        // @loc vm.hydro:4209
-        // @loc vm.hydro:4210
-        // @loc vm.hydro:4211
+        // @loc vm.hydro:4215
+        // @loc vm.hydro:4216
+        // @loc vm.hydro:4217
             t0 = 0
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4212
+        // @loc vm.hydro:4218
             r_s1 = 0
-        // @loc vm.hydro:4213
+        // @loc vm.hydro:4219
             t0 = 0
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4214
+        // @loc vm.hydro:4220
             r_s2 = 0
-        // @loc vm.hydro:4215
+        // @loc vm.hydro:4221
             t0 = mem64[stack + frame.l8]
             if t0 == 4 then
-        // @loc vm.hydro:4216
+        // @loc vm.hydro:4222
             t0 = mem64[r_s4 + 8]
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:4217
+        // @loc vm.hydro:4223
             t0 = mem64[stack + frame.l16]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4218
+        // @loc vm.hydro:4224
             t0 = mem64[stack + frame.l16]
             t0 = mem32[t0 + 16]
             r_s1 := t0
             else
-        // @loc vm.hydro:4219
+        // @loc vm.hydro:4225
             t0 = mem64[stack + frame.l8]
             if t0 == 2 then
-        // @loc vm.hydro:4220
+        // @loc vm.hydro:4226
             t0 = mem64[r_s4 + 8]
             a0 := t0
             addr_stack @t0, frame.l10
@@ -24994,7 +25020,7 @@ vm_exec_concat_fast:
             invoke core.fmt_i64
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:4221
+        // @loc vm.hydro:4227
             addr_stack @t0, frame.l10
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -25002,7 +25028,7 @@ vm_exec_concat_fast:
             t0 += t1
             mem64[stack + frame.l12] = t0
             else
-        // @loc vm.hydro:4223
+        // @loc vm.hydro:4229
             t0 = mem64[r_s4 + 8]
             a0 := t0
             addr_stack @t0, frame.l10
@@ -25014,7 +25040,7 @@ vm_exec_concat_fast:
             invoke core.fmt_f64
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:4224
+        // @loc vm.hydro:4230
             addr_stack @t0, frame.l10
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -25023,26 +25049,26 @@ vm_exec_concat_fast:
             mem64[stack + frame.l12] = t0
             end
             end
-        // @loc vm.hydro:4226
+        // @loc vm.hydro:4232
             t0 = mem64[stack + frame.l9]
             if t0 == 4 then
-        // @loc vm.hydro:4227
+        // @loc vm.hydro:4233
             t0 = mem64[stack + frame.l7]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l17] = t0
-        // @loc vm.hydro:4228
+        // @loc vm.hydro:4234
             t0 = mem64[stack + frame.l17]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4229
+        // @loc vm.hydro:4235
             t0 = mem64[stack + frame.l17]
             t0 = mem32[t0 + 16]
             r_s2 := t0
             else
-        // @loc vm.hydro:4230
+        // @loc vm.hydro:4236
             t0 = mem64[stack + frame.l9]
             if t0 == 2 then
-        // @loc vm.hydro:4231
+        // @loc vm.hydro:4237
             t0 = mem64[stack + frame.l7]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25055,7 +25081,7 @@ vm_exec_concat_fast:
             invoke core.fmt_i64
             t0 := r0
             r_s2 := t0
-        // @loc vm.hydro:4232
+        // @loc vm.hydro:4238
             addr_stack @t0, frame.l11
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -25063,7 +25089,7 @@ vm_exec_concat_fast:
             t0 += t1
             mem64[stack + frame.l14] = t0
             else
-        // @loc vm.hydro:4234
+        // @loc vm.hydro:4240
             t0 = mem64[stack + frame.l7]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25076,7 +25102,7 @@ vm_exec_concat_fast:
             invoke core.fmt_f64
             t0 := r0
             r_s2 := t0
-        // @loc vm.hydro:4235
+        // @loc vm.hydro:4241
             addr_stack @t0, frame.l11
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -25085,7 +25111,7 @@ vm_exec_concat_fast:
             mem64[stack + frame.l14] = t0
             end
             end
-        // @loc vm.hydro:4237
+        // @loc vm.hydro:4243
             a0 := r_s0
             t0 := r_s1
             t0 += r_s2
@@ -25093,37 +25119,37 @@ vm_exec_concat_fast:
             invoke core.kstr_alloc_uninit
             t0 := r0
             r_s3 := t0
-        // @loc vm.hydro:4238
+        // @loc vm.hydro:4244
             t0 := r_s3
             if t0 == 0 then
-        // @loc vm.hydro:4239
+        // @loc vm.hydro:4245
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4240
+        // @loc vm.hydro:4246
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
             goto .L625
             end
-        // @loc vm.hydro:4242
+        // @loc vm.hydro:4248
             t0 := r_s3
             t0 += 32
             mem64[stack + frame.l19] = t0
-        // @loc vm.hydro:4243
+        // @loc vm.hydro:4249
             if r_s1 >u 0 then
-        // @loc vm.hydro:4244
+        // @loc vm.hydro:4250
             a0 = mem64[stack + frame.l19]
             a1 = mem64[stack + frame.l12]
             a2 := r_s1
             invoke rt.rt_memcpy
             t0 := r0
             end
-        // @loc vm.hydro:4246
+        // @loc vm.hydro:4252
             if r_s2 >u 0 then
-        // @loc vm.hydro:4247
+        // @loc vm.hydro:4253
             t0 = mem64[stack + frame.l19]
             t0 += r_s1
             a0 := t0
@@ -25132,7 +25158,7 @@ vm_exec_concat_fast:
             invoke rt.rt_memcpy
             t0 := r0
             end
-        // @loc vm.hydro:4249
+        // @loc vm.hydro:4255
             a0 := r_s0
             t0 = mem64[r_s3 + 24]
             a1 := t0
@@ -25142,7 +25168,7 @@ vm_exec_concat_fast:
             t0 := r0
             t0:32 := t0:32
             mem32[r_s3 + 20] = t0
-        // @loc vm.hydro:4250
+        // @loc vm.hydro:4256
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l3]
             t0 += t1
@@ -25160,12 +25186,12 @@ vm_exec_concat_fast:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:4251
+        // @loc vm.hydro:4257
             t0 = 0
             r0 := t0
             goto .L625
             .L626:
-        // @loc vm.hydro:4253
+        // @loc vm.hydro:4259
             a0 := r_s0
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l3]
@@ -25178,14 +25204,14 @@ vm_exec_concat_fast:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l20] = t0
-        // @loc vm.hydro:4254
+        // @loc vm.hydro:4260
             t0 = mem64[stack + frame.l20]
             if t0 == 0 then
             t0 = 2
             r0 := t0
             goto .L625
             end
-        // @loc vm.hydro:4255
+        // @loc vm.hydro:4261
             t0 = mem64[stack + frame.l20]
             r0 := t0
         .L625:
@@ -25193,43 +25219,44 @@ vm_exec_concat_fast:
         ret
     end
 
-// @hydro-local vm_exec_concat_n_fast vm *core.VmState vm.hydro 4259 0 0 0 8 3
-// @hydro-local vm_exec_concat_n_fast base u32 vm.hydro 4259 0 0 8 4 3
-// @hydro-local vm_exec_concat_n_fast instr u32 vm.hydro 4259 0 0 16 4 3
-// @hydro-local vm_exec_concat_n_fast a u32 vm.hydro 4260 0 0 24 4 2
-// @hydro-local vm_exec_concat_n_fast b u32 vm.hydro 4261 0 0 32 4 2
-// @hydro-local vm_exec_concat_n_fast cnt u32 vm.hydro 4262 0 0 40 4 2
-// @hydro-local vm_exec_concat_n_fast nbuf [512]u8 vm.hydro 4263 0 0 48 512 2
-// @hydro-local vm_exec_concat_n_fast npos u64 vm.hydro 4264 1 3 0 8 6
-// @hydro-local vm_exec_concat_n_fast num_off [16]u16 vm.hydro 4265 0 0 560 32 2
-// @hydro-local vm_exec_concat_n_fast num_len [16]u8 vm.hydro 4266 0 0 592 16 2
-// @hydro-local vm_exec_concat_n_fast num_idx u32 vm.hydro 4267 1 1 0 4 6
-// @hydro-local vm_exec_concat_n_fast num_full bool vm.hydro 4268 0 0 608 1 2
-// @hydro-local vm_exec_concat_n_fast total u64 vm.hydro 4269 1 2 0 8 6
-// @hydro-local vm_exec_concat_n_fast all_prim bool vm.hydro 4270 0 0 616 1 2
-// @hydro-local vm_exec_concat_n_fast j u32 vm.hydro 4271 0 0 624 4 2
-// @hydro-local vm_exec_concat_n_fast v *core.KVal vm.hydro 4273 0 0 632 8 2
-// @hydro-local vm_exec_concat_n_fast t u32 vm.hydro 4274 0 0 640 4 2
-// @hydro-local vm_exec_concat_n_fast ks *core.KStr vm.hydro 4276 0 0 648 8 2
-// @hydro-local vm_exec_concat_n_fast fl u64 vm.hydro 4280 0 0 656 8 2
-// @hydro-local vm_exec_concat_n_fast tmp [32]u8 vm.hydro 4288 0 0 664 32 2
-// @hydro-local vm_exec_concat_n_fast fl u64 vm.hydro 4293 0 0 696 8 2
-// @hydro-local vm_exec_concat_n_fast tmp [64]u8 vm.hydro 4301 0 0 704 64 2
-// @hydro-local vm_exec_concat_n_fast cat *core.KStr vm.hydro 4311 0 0 768 8 2
-// @hydro-local vm_exec_concat_n_fast dst u64 vm.hydro 4316 0 0 776 8 2
-// @hydro-local vm_exec_concat_n_fast woff u64 vm.hydro 4317 1 0 0 8 6
-// @hydro-local vm_exec_concat_n_fast ni u32 vm.hydro 4318 1 4 0 4 6
-// @hydro-local vm_exec_concat_n_fast v *core.KVal vm.hydro 4321 0 0 784 8 2
-// @hydro-local vm_exec_concat_n_fast t u32 vm.hydro 4322 0 0 792 4 2
-// @hydro-local vm_exec_concat_n_fast ks *core.KStr vm.hydro 4324 0 0 800 8 2
-// @hydro-local vm_exec_concat_n_fast sl u64 vm.hydro 4325 0 0 808 8 2
-// @hydro-local vm_exec_concat_n_fast nl u64 vm.hydro 4332 0 0 816 8 2
-// @hydro-local vm_exec_concat_n_fast np const*u8 vm.hydro 4333 0 0 824 8 2
-// @hydro-local vm_exec_concat_n_fast nl u64 vm.hydro 4342 0 0 832 8 2
-// @hydro-local vm_exec_concat_n_fast np const*u8 vm.hydro 4343 0 0 840 8 2
-// @hydro-local vm_exec_concat_n_fast k u32 vm.hydro 4358 0 0 848 4 2
-// @hydro-local vm_exec_concat_n_fast rc i32 vm.hydro 4360 0 0 856 4 2
-// @loc vm.hydro:4259
+// @hydro-local vm_exec_concat_n_fast vm *core.VmState vm.hydro 4265 0 0 0 8 3
+// @hydro-local vm_exec_concat_n_fast base u32 vm.hydro 4265 0 0 8 4 3
+// @hydro-local vm_exec_concat_n_fast instr u32 vm.hydro 4265 0 0 16 4 3
+// @hydro-local vm_exec_concat_n_fast a u32 vm.hydro 4266 0 0 24 4 2
+// @hydro-local vm_exec_concat_n_fast b u32 vm.hydro 4267 0 0 32 4 2
+// @hydro-local vm_exec_concat_n_fast cnt u32 vm.hydro 4268 0 0 40 4 2
+// @hydro-local vm_exec_concat_n_fast nbuf [512]u8 vm.hydro 4269 0 0 48 512 2
+// @hydro-local vm_exec_concat_n_fast npos u64 vm.hydro 4270 1 3 0 8 6
+// @hydro-local vm_exec_concat_n_fast num_off [16]u16 vm.hydro 4271 0 0 560 32 2
+// @hydro-local vm_exec_concat_n_fast num_len [16]u8 vm.hydro 4272 0 0 592 16 2
+// @hydro-local vm_exec_concat_n_fast num_idx u32 vm.hydro 4273 1 1 0 4 6
+// @hydro-local vm_exec_concat_n_fast num_full bool vm.hydro 4274 0 0 608 1 2
+// @hydro-local vm_exec_concat_n_fast total u64 vm.hydro 4275 1 2 0 8 6
+// @hydro-local vm_exec_concat_n_fast all_prim bool vm.hydro 4276 0 0 616 1 2
+// @hydro-local vm_exec_concat_n_fast j u32 vm.hydro 4277 0 0 624 4 2
+// @hydro-local vm_exec_concat_n_fast v *core.KVal vm.hydro 4279 0 0 632 8 2
+// @hydro-local vm_exec_concat_n_fast t u32 vm.hydro 4280 0 0 640 4 2
+// @hydro-local vm_exec_concat_n_fast ks *core.KStr vm.hydro 4282 0 0 648 8 2
+// @hydro-local vm_exec_concat_n_fast fl u64 vm.hydro 4286 0 0 656 8 2
+// @hydro-local vm_exec_concat_n_fast tmp [32]u8 vm.hydro 4294 0 0 664 32 2
+// @hydro-local vm_exec_concat_n_fast fl u64 vm.hydro 4299 0 0 696 8 2
+// @hydro-local vm_exec_concat_n_fast tmp [64]u8 vm.hydro 4307 0 0 704 64 2
+// @hydro-local vm_exec_concat_n_fast cat *core.KStr vm.hydro 4317 0 0 768 8 2
+// @hydro-local vm_exec_concat_n_fast dst u64 vm.hydro 4322 0 0 776 8 2
+// @hydro-local vm_exec_concat_n_fast woff u64 vm.hydro 4323 1 0 0 8 6
+// @hydro-local vm_exec_concat_n_fast ni u32 vm.hydro 4324 1 4 0 4 6
+// @hydro-local vm_exec_concat_n_fast v *core.KVal vm.hydro 4327 0 0 784 8 2
+// @hydro-local vm_exec_concat_n_fast t u32 vm.hydro 4328 0 0 792 4 2
+// @hydro-local vm_exec_concat_n_fast ks *core.KStr vm.hydro 4330 0 0 800 8 2
+// @hydro-local vm_exec_concat_n_fast sl u64 vm.hydro 4331 0 0 808 8 2
+// @hydro-local vm_exec_concat_n_fast nl u64 vm.hydro 4338 0 0 816 8 2
+// @hydro-local vm_exec_concat_n_fast np const*u8 vm.hydro 4339 0 0 824 8 2
+// @hydro-local vm_exec_concat_n_fast nl u64 vm.hydro 4348 0 0 832 8 2
+// @hydro-local vm_exec_concat_n_fast np const*u8 vm.hydro 4349 0 0 840 8 2
+// @hydro-local vm_exec_concat_n_fast k u32 vm.hydro 4366 0 0 848 4 2
+// @hydro-local vm_exec_concat_n_fast dst_k u32 vm.hydro 4368 0 0 856 4 2
+// @hydro-local vm_exec_concat_n_fast rc i32 vm.hydro 4372 0 0 864 4 2
+// @loc vm.hydro:4265
 align 4
 vm_exec_concat_n_fast:
     do
@@ -25237,7 +25264,7 @@ vm_exec_concat_n_fast:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u8[512], l8: u8[32], l9: u8[16], l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u8[32], l20: u64, l21: u8[64], l22: u64, l23: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u8[512], l8: u8[32], l9: u8[16], l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u8[32], l20: u64, l21: u8[64], l22: u64, l23: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
             mem64[stack + frame.l0] = a0
             t0 := a1
             t0:32 := t0:32
@@ -25245,50 +25272,50 @@ vm_exec_concat_n_fast:
             t0 := a2
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
-        // @loc vm.hydro:4260
+        // @loc vm.hydro:4266
             t0 = mem64[stack + frame.l2]
             t0 >>= 8
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:4261
+        // @loc vm.hydro:4267
             t0 = mem64[stack + frame.l2]
             t0 >>= 16
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:4262
+        // @loc vm.hydro:4268
             t0 = mem64[stack + frame.l2]
             t0 >>= 24
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:4263
-        // @loc vm.hydro:4264
+        // @loc vm.hydro:4269
+        // @loc vm.hydro:4270
             r_s3 = 0
-        // @loc vm.hydro:4265
-        // @loc vm.hydro:4266
-        // @loc vm.hydro:4267
+        // @loc vm.hydro:4271
+        // @loc vm.hydro:4272
+        // @loc vm.hydro:4273
             r_s1 = 0
-        // @loc vm.hydro:4268
+        // @loc vm.hydro:4274
             t0 = 0
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4269
+        // @loc vm.hydro:4275
             r_s2 = 0
-        // @loc vm.hydro:4270
+        // @loc vm.hydro:4276
             t0 = 1
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:4271
+        // @loc vm.hydro:4277
             t0 = 0
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4272
+        // @loc vm.hydro:4278
             .L630:
             t0 = mem64[stack + frame.l14]
             t1 = mem64[stack + frame.l5]
             if t0 >=u t1 then
                 goto .L631
             end
-        // @loc vm.hydro:4273
+        // @loc vm.hydro:4279
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l4]
             t0 += t1
@@ -25306,26 +25333,26 @@ vm_exec_concat_n_fast:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l15] = t0
-        // @loc vm.hydro:4274
+        // @loc vm.hydro:4280
             t0 = mem64[stack + frame.l15]
             t0 = mem32[t0]
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:4275
+        // @loc vm.hydro:4281
             t0 = mem64[stack + frame.l16]
             if t0 == 4 then
-        // @loc vm.hydro:4276
+        // @loc vm.hydro:4282
             t0 = mem64[stack + frame.l15]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l17] = t0
-        // @loc vm.hydro:4277
+        // @loc vm.hydro:4283
             t0 = mem64[stack + frame.l17]
             t0 = mem32[t0 + 16]
             r_s2 += t0
             else
-        // @loc vm.hydro:4278
+        // @loc vm.hydro:4284
             t0 = mem64[stack + frame.l16]
             if t0 == 2 then
-        // @loc vm.hydro:4279
+        // @loc vm.hydro:4285
             t0 = mem64[stack + frame.l11]
             if t0 ~= 0 then
                 goto .L632
@@ -25338,7 +25365,7 @@ vm_exec_concat_n_fast:
             if t0 >u 512 then
                 goto .L632
             end
-        // @loc vm.hydro:4280
+        // @loc vm.hydro:4286
             t0 = mem64[stack + frame.l15]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25352,7 +25379,7 @@ vm_exec_concat_n_fast:
             invoke core.fmt_i64
             t0 := r0
             mem64[stack + frame.l18] = t0
-        // @loc vm.hydro:4281
+        // @loc vm.hydro:4287
             addr_stack @t0, frame.l8
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -25364,7 +25391,7 @@ vm_exec_concat_n_fast:
             t0 = zext16(t0)
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
-        // @loc vm.hydro:4282
+        // @loc vm.hydro:4288
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -25375,22 +25402,22 @@ vm_exec_concat_n_fast:
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:4283
+        // @loc vm.hydro:4289
             t0 = mem64[stack + frame.l18]
             r_s3 += t0
-        // @loc vm.hydro:4284
+        // @loc vm.hydro:4290
             t0 = mem64[stack + frame.l18]
             r_s2 += t0
-        // @loc vm.hydro:4285
+        // @loc vm.hydro:4291
             r_s1 += 1
             r_s1:32 := r_s1:32
             goto .L633
             .L632:
-        // @loc vm.hydro:4287
+        // @loc vm.hydro:4293
             t0 = 1
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4288
-        // @loc vm.hydro:4289
+        // @loc vm.hydro:4294
+        // @loc vm.hydro:4295
             t0 = mem64[stack + frame.l15]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25405,10 +25432,10 @@ vm_exec_concat_n_fast:
             r_s2 += t0
             .L633:
             else
-        // @loc vm.hydro:4291
+        // @loc vm.hydro:4297
             t0 = mem64[stack + frame.l16]
             if t0 == 3 then
-        // @loc vm.hydro:4292
+        // @loc vm.hydro:4298
             t0 = mem64[stack + frame.l11]
             if t0 ~= 0 then
                 goto .L634
@@ -25421,7 +25448,7 @@ vm_exec_concat_n_fast:
             if t0 >u 512 then
                 goto .L634
             end
-        // @loc vm.hydro:4293
+        // @loc vm.hydro:4299
             t0 = mem64[stack + frame.l15]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25435,7 +25462,7 @@ vm_exec_concat_n_fast:
             invoke core.fmt_f64
             t0 := r0
             mem64[stack + frame.l20] = t0
-        // @loc vm.hydro:4294
+        // @loc vm.hydro:4300
             addr_stack @t0, frame.l8
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -25447,7 +25474,7 @@ vm_exec_concat_n_fast:
             t0 = zext16(t0)
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
-        // @loc vm.hydro:4295
+        // @loc vm.hydro:4301
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -25458,22 +25485,22 @@ vm_exec_concat_n_fast:
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:4296
+        // @loc vm.hydro:4302
             t0 = mem64[stack + frame.l20]
             r_s3 += t0
-        // @loc vm.hydro:4297
+        // @loc vm.hydro:4303
             t0 = mem64[stack + frame.l20]
             r_s2 += t0
-        // @loc vm.hydro:4298
+        // @loc vm.hydro:4304
             r_s1 += 1
             r_s1:32 := r_s1:32
             goto .L635
             .L634:
-        // @loc vm.hydro:4300
+        // @loc vm.hydro:4306
             t0 = 1
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4301
-        // @loc vm.hydro:4302
+        // @loc vm.hydro:4307
+        // @loc vm.hydro:4308
             t0 = mem64[stack + frame.l15]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25488,64 +25515,64 @@ vm_exec_concat_n_fast:
             r_s2 += t0
             .L635:
             else
-        // @loc vm.hydro:4305
+        // @loc vm.hydro:4311
             t0 = 0
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:4306
+        // @loc vm.hydro:4312
             goto .L631
             end
             end
             end
-        // @loc vm.hydro:4308
+        // @loc vm.hydro:4314
             t0 = mem64[stack + frame.l14]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l14] = t0
             goto .L630
             .L631:
-        // @loc vm.hydro:4310
+        // @loc vm.hydro:4316
             t0 = mem64[stack + frame.l13]
             if t0 ~= 0 then
-        // @loc vm.hydro:4311
+        // @loc vm.hydro:4317
             a0 = mem64[stack + frame.l0]
             a1 := r_s2
             invoke core.kstr_alloc_uninit
             t0 := r0
             mem64[stack + frame.l22] = t0
-        // @loc vm.hydro:4312
+        // @loc vm.hydro:4318
             t0 = mem64[stack + frame.l22]
             if t0 == 0 then
-        // @loc vm.hydro:4313
+        // @loc vm.hydro:4319
             a0 = mem64[stack + frame.l0]
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4314
+        // @loc vm.hydro:4320
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
             goto .L629
             end
-        // @loc vm.hydro:4316
+        // @loc vm.hydro:4322
             t0 = mem64[stack + frame.l22]
             t0 += 32
             mem64[stack + frame.l23] = t0
-        // @loc vm.hydro:4317
+        // @loc vm.hydro:4323
             r_s0 = 0
-        // @loc vm.hydro:4318
+        // @loc vm.hydro:4324
             r_s4 = 0
-        // @loc vm.hydro:4319
+        // @loc vm.hydro:4325
             t0 = 0
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4320
+        // @loc vm.hydro:4326
             .L636:
             t0 = mem64[stack + frame.l14]
             t1 = mem64[stack + frame.l5]
             if t0 >=u t1 then
                 goto .L637
             end
-        // @loc vm.hydro:4321
+        // @loc vm.hydro:4327
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l4]
             t0 += t1
@@ -25563,25 +25590,25 @@ vm_exec_concat_n_fast:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l26] = t0
-        // @loc vm.hydro:4322
+        // @loc vm.hydro:4328
             t0 = mem64[stack + frame.l26]
             t0 = mem32[t0]
             mem64[stack + frame.l27] = t0
-        // @loc vm.hydro:4323
+        // @loc vm.hydro:4329
             t0 = mem64[stack + frame.l27]
             if t0 == 4 then
-        // @loc vm.hydro:4324
+        // @loc vm.hydro:4330
             t0 = mem64[stack + frame.l26]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l28] = t0
-        // @loc vm.hydro:4325
+        // @loc vm.hydro:4331
             t0 = mem64[stack + frame.l28]
             t0 = mem32[t0 + 16]
             mem64[stack + frame.l29] = t0
-        // @loc vm.hydro:4326
+        // @loc vm.hydro:4332
             t0 = mem64[stack + frame.l29]
             if t0 >u 0 then
-        // @loc vm.hydro:4327
+        // @loc vm.hydro:4333
             t0 = mem64[stack + frame.l23]
             t0 += r_s0
             a0 := t0
@@ -25591,22 +25618,22 @@ vm_exec_concat_n_fast:
             a2 = mem64[stack + frame.l29]
             invoke rt.rt_memcpy
             t0 := r0
-        // @loc vm.hydro:4328
+        // @loc vm.hydro:4334
             t0 = mem64[stack + frame.l29]
             r_s0 += t0
             end
             else
-        // @loc vm.hydro:4330
+        // @loc vm.hydro:4336
             t0 = mem64[stack + frame.l27]
             if t0 == 2 then
-        // @loc vm.hydro:4331
+        // @loc vm.hydro:4337
             if r_s4 <u r_s1 then
-        // @loc vm.hydro:4332
+        // @loc vm.hydro:4338
             t0 := r_s4
             addr_stack @t1, frame.l9
             t0 = mem8[t1 + t0]
             mem64[stack + frame.l30] = t0
-        // @loc vm.hydro:4333
+        // @loc vm.hydro:4339
             addr_stack @t0, frame.l6
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -25620,7 +25647,7 @@ vm_exec_concat_n_fast:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l31] = t0
-        // @loc vm.hydro:4334
+        // @loc vm.hydro:4340
             t0 = mem64[stack + frame.l23]
             t0 += r_s0
             a0 := t0
@@ -25628,14 +25655,14 @@ vm_exec_concat_n_fast:
             a2 = mem64[stack + frame.l30]
             invoke rt.rt_memcpy
             t0 := r0
-        // @loc vm.hydro:4335
+        // @loc vm.hydro:4341
             t0 = mem64[stack + frame.l30]
             r_s0 += t0
-        // @loc vm.hydro:4336
+        // @loc vm.hydro:4342
             r_s4 += 1
             r_s4:32 := r_s4:32
             else
-        // @loc vm.hydro:4338
+        // @loc vm.hydro:4344
             t0 = mem64[stack + frame.l26]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25647,14 +25674,14 @@ vm_exec_concat_n_fast:
             r_s0 += t0
             end
             else
-        // @loc vm.hydro:4341
+        // @loc vm.hydro:4347
             if r_s4 <u r_s1 then
-        // @loc vm.hydro:4342
+        // @loc vm.hydro:4348
             t0 := r_s4
             addr_stack @t1, frame.l9
             t0 = mem8[t1 + t0]
             mem64[stack + frame.l32] = t0
-        // @loc vm.hydro:4343
+        // @loc vm.hydro:4349
             addr_stack @t0, frame.l6
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -25668,7 +25695,7 @@ vm_exec_concat_n_fast:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l33] = t0
-        // @loc vm.hydro:4344
+        // @loc vm.hydro:4350
             t0 = mem64[stack + frame.l23]
             t0 += r_s0
             a0 := t0
@@ -25676,14 +25703,14 @@ vm_exec_concat_n_fast:
             a2 = mem64[stack + frame.l32]
             invoke rt.rt_memcpy
             t0 := r0
-        // @loc vm.hydro:4345
+        // @loc vm.hydro:4351
             t0 = mem64[stack + frame.l32]
             r_s0 += t0
-        // @loc vm.hydro:4346
+        // @loc vm.hydro:4352
             r_s4 += 1
             r_s4:32 := r_s4:32
             else
-        // @loc vm.hydro:4348
+        // @loc vm.hydro:4354
             t0 = mem64[stack + frame.l26]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -25696,14 +25723,14 @@ vm_exec_concat_n_fast:
             end
             end
             end
-        // @loc vm.hydro:4351
+        // @loc vm.hydro:4357
             t0 = mem64[stack + frame.l14]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l14] = t0
             goto .L636
             .L637:
-        // @loc vm.hydro:4353
+        // @loc vm.hydro:4359
             t0 = mem64[stack + frame.l22]
             t0 += 20
             mem64[stack + frame.e0] = t0
@@ -25719,7 +25746,7 @@ vm_exec_concat_n_fast:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-        // @loc vm.hydro:4354
+        // @loc vm.hydro:4360
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l3]
             t0 += t1
@@ -25738,25 +25765,23 @@ vm_exec_concat_n_fast:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:4355
+        // @loc vm.hydro:4361
             t0 = 0
             r0 := t0
             goto .L629
             end
-        // @loc vm.hydro:4358
+        // @loc vm.hydro:4366
             t0 = mem64[stack + frame.l5]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l34] = t0
-        // @loc vm.hydro:4359
+        // @loc vm.hydro:4367
             .L638:
             t0 = mem64[stack + frame.l34]
             if t0 <=u 0 then
                 goto .L639
             end
-        // @loc vm.hydro:4360
-            t0 = mem64[stack + frame.l0]
-            mem64[stack + frame.e0] = t0
+        // @loc vm.hydro:4368
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l4]
             t0 += t1
@@ -25766,6 +25791,21 @@ vm_exec_concat_n_fast:
             t0:32 := t0:32
             t0 -= 1
             t0:32 := t0:32
+            mem64[stack + frame.l35] = t0
+        // @loc vm.hydro:4369
+            t0 = mem64[stack + frame.l34]
+            if t0 == 1 then
+        // @loc vm.hydro:4370
+            t0 = mem64[stack + frame.l1]
+            t1 = mem64[stack + frame.l3]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.l35] = t0
+            end
+        // @loc vm.hydro:4372
+            t0 = mem64[stack + frame.l0]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l35]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l1]
             t1 = mem64[stack + frame.l4]
@@ -25809,59 +25849,23 @@ vm_exec_concat_n_fast:
             invoke vm_exec_concat_tm
             t0 := r0
             t0 = sext32(t0)
-            mem64[stack + frame.l35] = t0
-        // @loc vm.hydro:4361
-            t0 = mem64[stack + frame.l35]
-            if t0 <s 0 then
-        // @loc vm.hydro:4362
-            t0 = mem64[stack + frame.l35]
+            mem64[stack + frame.l36] = t0
+        // @loc vm.hydro:4373
+            t0 = mem64[stack + frame.l36]
+            if t0 ~= 0 then
+        // @loc vm.hydro:4374
+            t0 = mem64[stack + frame.l36]
             r0 := t0
             goto .L629
             end
-        // @loc vm.hydro:4364
+        // @loc vm.hydro:4376
             t0 = mem64[stack + frame.l34]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l34] = t0
             goto .L638
             .L639:
-        // @loc vm.hydro:4366
-            t0 = mem64[stack + frame.l3]
-            t1 = mem64[stack + frame.l4]
-            if t0 ~= t1 then
-        // @loc vm.hydro:4367
-            t0 = mem64[stack + frame.l1]
-            t1 = mem64[stack + frame.l3]
-            t0 += t1
-            t0:32 := t0:32
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 56]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.e0]
-            t0 <<= 4
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
-            t0 += t1
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[stack + frame.l1]
-            t1 = mem64[stack + frame.l4]
-            t0 += t1
-            t0:32 := t0:32
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[stack + frame.l0]
-            t0 = mem64[t0 + 56]
-            mem64[stack + frame.e2] = t0
-            t0 = mem64[stack + frame.e1]
-            t0 <<= 4
-            t1 := t0
-            t0 = mem64[stack + frame.e2]
-            t0 += t1
-            a1 := t0
-            a0 = mem64[stack + frame.e0]
-            invoke core.kval_copy
-            end
-        // @loc vm.hydro:4369
+        // @loc vm.hydro:4378
             t0 = 2
             r0 := t0
         .L629:
@@ -25869,22 +25873,22 @@ vm_exec_concat_n_fast:
         ret
     end
 
-// @hydro-local vm_coro_resume_swap vm *core.VmState vm.hydro 4374 1 0 0 8 7
-// @hydro-local vm_coro_resume_swap call_slot u32 vm.hydro 4374 0 0 0 4 3
-// @hydro-local vm_coro_resume_swap nargs u32 vm.hydro 4374 0 0 8 4 3
-// @hydro-local vm_coro_resume_swap ret_want u32 vm.hydro 4374 0 0 16 4 3
-// @hydro-local vm_coro_resume_swap co_v *core.KVal vm.hydro 4376 0 0 24 8 2
-// @hydro-local vm_coro_resume_swap co *core.KCoro vm.hydro 4378 1 1 0 8 6
-// @hydro-local vm_coro_resume_swap caller *core.KCoro vm.hydro 4381 1 2 0 8 6
-// @hydro-local vm_coro_resume_swap r_nargs u32 vm.hydro 4383 0 0 32 4 2
-// @hydro-local vm_coro_resume_swap y_dst u32 vm.hydro 4384 0 0 40 4 2
-// @hydro-local vm_coro_resume_swap c_stk u64 vm.hydro 4395 0 0 48 8 2
-// @hydro-local vm_coro_resume_swap co_stk u64 vm.hydro 4396 0 0 56 8 2
-// @hydro-local vm_coro_resume_swap i u64 vm.hydro 4397 1 3 0 8 4
-// @hydro-local vm_coro_resume_swap src *core.KVal vm.hydro 4398 1 4 0 8 6
-// @hydro-local vm_coro_resume_swap dst *core.KVal vm.hydro 4399 0 0 64 8 2
-// @hydro-local vm_coro_resume_swap rwant u32 vm.hydro 4435 0 0 72 4 2
-// @loc vm.hydro:4374
+// @hydro-local vm_coro_resume_swap vm *core.VmState vm.hydro 4383 1 0 0 8 7
+// @hydro-local vm_coro_resume_swap call_slot u32 vm.hydro 4383 0 0 0 4 3
+// @hydro-local vm_coro_resume_swap nargs u32 vm.hydro 4383 0 0 8 4 3
+// @hydro-local vm_coro_resume_swap ret_want u32 vm.hydro 4383 0 0 16 4 3
+// @hydro-local vm_coro_resume_swap co_v *core.KVal vm.hydro 4385 0 0 24 8 2
+// @hydro-local vm_coro_resume_swap co *core.KCoro vm.hydro 4387 1 1 0 8 6
+// @hydro-local vm_coro_resume_swap caller *core.KCoro vm.hydro 4390 1 2 0 8 6
+// @hydro-local vm_coro_resume_swap r_nargs u32 vm.hydro 4392 0 0 32 4 2
+// @hydro-local vm_coro_resume_swap y_dst u32 vm.hydro 4393 0 0 40 4 2
+// @hydro-local vm_coro_resume_swap c_stk u64 vm.hydro 4404 0 0 48 8 2
+// @hydro-local vm_coro_resume_swap co_stk u64 vm.hydro 4405 0 0 56 8 2
+// @hydro-local vm_coro_resume_swap i u64 vm.hydro 4406 1 3 0 8 4
+// @hydro-local vm_coro_resume_swap src *core.KVal vm.hydro 4407 1 4 0 8 6
+// @hydro-local vm_coro_resume_swap dst *core.KVal vm.hydro 4408 0 0 64 8 2
+// @hydro-local vm_coro_resume_swap rwant u32 vm.hydro 4444 0 0 72 4 2
+// @loc vm.hydro:4383
 align 4
 vm_coro_resume_swap:
     do
@@ -25903,7 +25907,7 @@ vm_coro_resume_swap:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:4375
+        // @loc vm.hydro:4384
             t0 = mem16[r_s0 + 244]
             if t0 ~= 0 then
                 goto .L642
@@ -25917,7 +25921,7 @@ vm_coro_resume_swap:
             r0 := t0
             goto .L640
             .L641:
-        // @loc vm.hydro:4376
+        // @loc vm.hydro:4385
             t0 = mem64[stack + frame.l1]
             t0 += 1
             t0:32 := t0:32
@@ -25930,7 +25934,7 @@ vm_coro_resume_swap:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:4377
+        // @loc vm.hydro:4386
             t0 = mem64[stack + frame.l4]
             t0 = mem32[t0]
             if t0 ~= 9 then
@@ -25938,11 +25942,11 @@ vm_coro_resume_swap:
             r0 := t0
             goto .L640
             end
-        // @loc vm.hydro:4378
+        // @loc vm.hydro:4387
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 8]
             r_s1 := t0
-        // @loc vm.hydro:4379
+        // @loc vm.hydro:4388
             t0 = mem8[r_s1 + 89]
             if t0 == 0 then
                 goto .L644
@@ -25960,7 +25964,7 @@ vm_coro_resume_swap:
             r0 := t0
             goto .L640
             .L643:
-        // @loc vm.hydro:4380
+        // @loc vm.hydro:4389
             a0 := r_s0
             invoke vm_check_c_depth
             t0 := r0
@@ -25971,25 +25975,25 @@ vm_coro_resume_swap:
             r0 := t0
             goto .L640
             .L645:
-        // @loc vm.hydro:4381
+        // @loc vm.hydro:4390
             t0 = mem64[r_s0 + 248]
             r_s2 := t0
-        // @loc vm.hydro:4382
+        // @loc vm.hydro:4391
             t0 := r_s2
             if t0 == 0 then
             t0 = 0
             r0 := t0
             goto .L640
             end
-        // @loc vm.hydro:4383
+        // @loc vm.hydro:4392
             t0 = mem64[stack + frame.l2]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:4384
+        // @loc vm.hydro:4393
             t0 = mem32[r_s1 + 80]
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:4385
+        // @loc vm.hydro:4394
             t0 = mem64[stack + frame.l8]
             t1 = mem64[stack + frame.l7]
             t0 += t1
@@ -26005,35 +26009,35 @@ vm_coro_resume_swap:
             r0 := t0
             goto .L640
             end
-        // @loc vm.hydro:4388
+        // @loc vm.hydro:4397
             t0 = mem64[stack + frame.l1]
             mem32[r_s2 + 80] = t0
-        // @loc vm.hydro:4389
+        // @loc vm.hydro:4398
             t0 = mem64[stack + frame.l3]
             mem32[r_s2 + 92] = t0
-        // @loc vm.hydro:4390
+        // @loc vm.hydro:4399
             t0 = 2
             mem8[r_s2 + 88] = t0
-        // @loc vm.hydro:4391
+        // @loc vm.hydro:4400
             t0 := r_s2
             mem64[r_s1 + 40] = t0
-        // @loc vm.hydro:4392
+        // @loc vm.hydro:4401
             t0 = 1
             mem8[r_s1 + 88] = t0
-        // @loc vm.hydro:4393
+        // @loc vm.hydro:4402
             t0 := r_s1
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-        // @loc vm.hydro:4395
+        // @loc vm.hydro:4404
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:4396
+        // @loc vm.hydro:4405
             t0 = mem64[r_s1 + 16]
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:4397
+        // @loc vm.hydro:4406
             t0 = 0
             r_s3 := t0
             t0 = mem64[stack + frame.l7]
@@ -26043,7 +26047,7 @@ vm_coro_resume_swap:
             if r_s3 >=u t1 then
                 goto .L648
             end
-        // @loc vm.hydro:4398
+        // @loc vm.hydro:4407
             t0 = mem64[stack + frame.l9]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l1]
@@ -26061,7 +26065,7 @@ vm_coro_resume_swap:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s4 := t0
-        // @loc vm.hydro:4399
+        // @loc vm.hydro:4408
             t0 = mem64[stack + frame.l10]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l8]
@@ -26077,7 +26081,7 @@ vm_coro_resume_swap:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:4400
+        // @loc vm.hydro:4409
             t0 = mem64[stack + frame.l13]
             mem64[stack + frame.e1] = t0
             t0 = mem32[r_s4]
@@ -26099,84 +26103,84 @@ vm_coro_resume_swap:
             r_s3 += 1
             goto .L646
             .L648:
-        // @loc vm.hydro:4403
+        // @loc vm.hydro:4412
             t0 = mem64[r_s0 + 56]
             mem64[r_s2 + 16] = t0
-        // @loc vm.hydro:4404
+        // @loc vm.hydro:4413
             t0 = mem32[r_s0 + 192]
             mem32[r_s2 + 60] = t0
-        // @loc vm.hydro:4405
+        // @loc vm.hydro:4414
             t0 = mem32[r_s0 + 136]
             mem32[r_s2 + 56] = t0
-        // @loc vm.hydro:4406
+        // @loc vm.hydro:4415
             t0 = mem64[r_s0 + 64]
             mem64[r_s2 + 24] = t0
-        // @loc vm.hydro:4407
+        // @loc vm.hydro:4416
             t0 = mem32[r_s0 + 196]
             mem32[r_s2 + 68] = t0
-        // @loc vm.hydro:4408
+        // @loc vm.hydro:4417
             t0 = mem32[r_s0 + 140]
             mem32[r_s2 + 64] = t0
-        // @loc vm.hydro:4409
+        // @loc vm.hydro:4418
             t0 = mem64[r_s0 + 88]
             mem64[r_s2 + 32] = t0
-        // @loc vm.hydro:4410
+        // @loc vm.hydro:4419
             t0 = mem32[r_s0 + 148]
             mem32[r_s2 + 72] = t0
-        // @loc vm.hydro:4411
+        // @loc vm.hydro:4420
             t0 = mem16[r_s0 + 244]
             t0:32 := t0:32
             mem32[r_s2 + 76] = t0
-        // @loc vm.hydro:4413
+        // @loc vm.hydro:4422
             t0 = mem64[r_s1 + 16]
             mem64[r_s0 + 56] = t0
-        // @loc vm.hydro:4414
+        // @loc vm.hydro:4423
             t0 = mem32[r_s1 + 60]
             mem32[r_s0 + 192] = t0
-        // @loc vm.hydro:4415
+        // @loc vm.hydro:4424
             t0 = mem32[r_s1 + 56]
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:4416
+        // @loc vm.hydro:4425
             t0 = mem64[r_s1 + 24]
             mem64[r_s0 + 64] = t0
-        // @loc vm.hydro:4417
+        // @loc vm.hydro:4426
             t0 = mem32[r_s1 + 68]
             mem32[r_s0 + 196] = t0
-        // @loc vm.hydro:4418
+        // @loc vm.hydro:4427
             t0 = mem32[r_s1 + 64]
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:4419
+        // @loc vm.hydro:4428
             t0 = mem64[r_s1 + 32]
             mem64[r_s0 + 88] = t0
-        // @loc vm.hydro:4420
+        // @loc vm.hydro:4429
             t0 = mem32[r_s1 + 72]
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:4421
+        // @loc vm.hydro:4430
             t0 = mem32[r_s1 + 76]
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:4423
+        // @loc vm.hydro:4432
             t0 = 0
             mem64[r_s1 + 16] = t0
-        // @loc vm.hydro:4424
+        // @loc vm.hydro:4433
             t0 = 0
             mem32[r_s1 + 60] = t0
-        // @loc vm.hydro:4425
+        // @loc vm.hydro:4434
             t0 = 0
             mem32[r_s1 + 56] = t0
-        // @loc vm.hydro:4426
+        // @loc vm.hydro:4435
             t0 = 0
             mem64[r_s1 + 24] = t0
-        // @loc vm.hydro:4427
+        // @loc vm.hydro:4436
             t0 = 0
             mem32[r_s1 + 68] = t0
-        // @loc vm.hydro:4428
+        // @loc vm.hydro:4437
             t0 = 0
             mem32[r_s1 + 64] = t0
-        // @loc vm.hydro:4429
+        // @loc vm.hydro:4438
             t0 = 0
             mem64[r_s1 + 32] = t0
-        // @loc vm.hydro:4430
+        // @loc vm.hydro:4439
             t0 := r_s2
             t0 = mem8[t0 + 9]
             if t0 == 3 then
@@ -26185,7 +26189,7 @@ vm_coro_resume_swap:
             a1 := t0
             invoke core.gc_barrier_back
             end
-        // @loc vm.hydro:4431
+        // @loc vm.hydro:4440
             t0 := r_s1
             t0 = mem8[t0 + 9]
             if t0 == 3 then
@@ -26194,36 +26198,36 @@ vm_coro_resume_swap:
             a1 := t0
             invoke core.gc_barrier_back
             end
-        // @loc vm.hydro:4433
+        // @loc vm.hydro:4442
             t0 := r_s1
             mem64[r_s0 + 248] = t0
-        // @loc vm.hydro:4434
+        // @loc vm.hydro:4443
             t0 = mem16[r_s0 + 246]
             t0 += 1
             t0 = zext16(t0)
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:4435
+        // @loc vm.hydro:4444
             t0 = mem32[r_s1 + 92]
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4436
+        // @loc vm.hydro:4445
             t0 = mem64[stack + frame.l14]
             t1 = mem64[stack + frame.l7]
             if t0 == t1 then
-        // @loc vm.hydro:4437
+        // @loc vm.hydro:4446
             t0 = mem64[stack + frame.l8]
             t1 = mem64[stack + frame.l7]
             t0 += t1
             t0:32 := t0:32
             mem32[r_s0 + 148] = t0
             else
-        // @loc vm.hydro:4439
+        // @loc vm.hydro:4448
             a0 := r_s0
             a1 = mem64[stack + frame.l8]
             a2 = mem64[stack + frame.l7]
             a3 = mem64[stack + frame.l14]
             invoke adjust_results
             end
-        // @loc vm.hydro:4441
+        // @loc vm.hydro:4450
             t0 = 1
             r0 := t0
         .L640:
@@ -26231,21 +26235,21 @@ vm_coro_resume_swap:
         ret
     end
 
-// @hydro-local vm_coro_yield_swap vm *core.VmState vm.hydro 4444 1 0 0 8 7
-// @hydro-local vm_coro_yield_swap call_slot u32 vm.hydro 4444 0 0 0 4 3
-// @hydro-local vm_coro_yield_swap nargs u32 vm.hydro 4444 0 0 8 4 3
-// @hydro-local vm_coro_yield_swap ret_want u32 vm.hydro 4444 0 0 16 4 3
-// @hydro-local vm_coro_yield_swap co *core.KCoro vm.hydro 4446 1 2 0 8 6
-// @hydro-local vm_coro_yield_swap caller *core.KCoro vm.hydro 4448 1 1 0 8 6
-// @hydro-local vm_coro_yield_swap out_slot u32 vm.hydro 4450 0 0 24 4 2
-// @hydro-local vm_coro_yield_swap co_stk u64 vm.hydro 4461 0 0 32 8 2
-// @hydro-local vm_coro_yield_swap c_stk u64 vm.hydro 4462 0 0 40 8 2
-// @hydro-local vm_coro_yield_swap ok_dst *core.KVal vm.hydro 4463 0 0 48 8 2
-// @hydro-local vm_coro_yield_swap i u64 vm.hydro 4465 1 3 0 8 4
-// @hydro-local vm_coro_yield_swap src *core.KVal vm.hydro 4466 1 4 0 8 6
-// @hydro-local vm_coro_yield_swap dst *core.KVal vm.hydro 4467 0 0 56 8 2
-// @hydro-local vm_coro_yield_swap crwant u32 vm.hydro 4504 0 0 64 4 2
-// @loc vm.hydro:4444
+// @hydro-local vm_coro_yield_swap vm *core.VmState vm.hydro 4453 1 0 0 8 7
+// @hydro-local vm_coro_yield_swap call_slot u32 vm.hydro 4453 0 0 0 4 3
+// @hydro-local vm_coro_yield_swap nargs u32 vm.hydro 4453 0 0 8 4 3
+// @hydro-local vm_coro_yield_swap ret_want u32 vm.hydro 4453 0 0 16 4 3
+// @hydro-local vm_coro_yield_swap co *core.KCoro vm.hydro 4455 1 2 0 8 6
+// @hydro-local vm_coro_yield_swap caller *core.KCoro vm.hydro 4457 1 1 0 8 6
+// @hydro-local vm_coro_yield_swap out_slot u32 vm.hydro 4459 0 0 24 4 2
+// @hydro-local vm_coro_yield_swap co_stk u64 vm.hydro 4470 0 0 32 8 2
+// @hydro-local vm_coro_yield_swap c_stk u64 vm.hydro 4471 0 0 40 8 2
+// @hydro-local vm_coro_yield_swap ok_dst *core.KVal vm.hydro 4472 0 0 48 8 2
+// @hydro-local vm_coro_yield_swap i u64 vm.hydro 4474 1 3 0 8 4
+// @hydro-local vm_coro_yield_swap src *core.KVal vm.hydro 4475 1 4 0 8 6
+// @hydro-local vm_coro_yield_swap dst *core.KVal vm.hydro 4476 0 0 56 8 2
+// @hydro-local vm_coro_yield_swap crwant u32 vm.hydro 4513 0 0 64 4 2
+// @loc vm.hydro:4453
 align 4
 vm_coro_yield_swap:
     do
@@ -26264,17 +26268,17 @@ vm_coro_yield_swap:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:4445
+        // @loc vm.hydro:4454
             t0 = mem16[r_s0 + 244]
             if t0 ~= 0 then
             t0 = 0
             r0 := t0
             goto .L649
             end
-        // @loc vm.hydro:4446
+        // @loc vm.hydro:4455
             t0 = mem64[r_s0 + 248]
             r_s2 := t0
-        // @loc vm.hydro:4447
+        // @loc vm.hydro:4456
             t0 := r_s2
             if t0 == 0 then
                 goto .L651
@@ -26289,10 +26293,10 @@ vm_coro_yield_swap:
             r0 := t0
             goto .L649
             .L650:
-        // @loc vm.hydro:4448
+        // @loc vm.hydro:4457
             t0 = mem64[r_s2 + 40]
             r_s1 := t0
-        // @loc vm.hydro:4449
+        // @loc vm.hydro:4458
             t0 := r_s1
             if t0 == 0 then
                 goto .L653
@@ -26306,10 +26310,10 @@ vm_coro_yield_swap:
             r0 := t0
             goto .L649
             .L652:
-        // @loc vm.hydro:4450
+        // @loc vm.hydro:4459
             t0 = mem32[r_s1 + 80]
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:4451
+        // @loc vm.hydro:4460
             t0 = mem64[stack + frame.l6]
             t0 += 1
             t0:32 := t0:32
@@ -26327,38 +26331,38 @@ vm_coro_yield_swap:
             r0 := t0
             goto .L649
             end
-        // @loc vm.hydro:4453
+        // @loc vm.hydro:4462
             t0 = mem64[stack + frame.l1]
             mem32[r_s2 + 80] = t0
-        // @loc vm.hydro:4454
+        // @loc vm.hydro:4463
             t0 = mem64[stack + frame.l2]
             mem32[r_s2 + 84] = t0
-        // @loc vm.hydro:4455
+        // @loc vm.hydro:4464
             t0 = mem64[stack + frame.l3]
             mem32[r_s2 + 92] = t0
-        // @loc vm.hydro:4456
+        // @loc vm.hydro:4465
             t0 = 0
             mem8[r_s2 + 90] = t0
-        // @loc vm.hydro:4457
+        // @loc vm.hydro:4466
             t0 := r_s2
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-        // @loc vm.hydro:4458
+        // @loc vm.hydro:4467
             t0 = 0
             mem8[r_s2 + 88] = t0
-        // @loc vm.hydro:4459
+        // @loc vm.hydro:4468
             t0 = 0
             mem64[r_s2 + 40] = t0
-        // @loc vm.hydro:4461
+        // @loc vm.hydro:4470
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:4462
+        // @loc vm.hydro:4471
             t0 = mem64[r_s1 + 16]
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:4463
+        // @loc vm.hydro:4472
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
@@ -26367,7 +26371,7 @@ vm_coro_yield_swap:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:4464
+        // @loc vm.hydro:4473
             t0 = mem64[stack + frame.l9]
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -26385,7 +26389,7 @@ vm_coro_yield_swap:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:4465
+        // @loc vm.hydro:4474
             t0 = 0
             r_s3 := t0
             t0 = mem64[stack + frame.l2]
@@ -26395,7 +26399,7 @@ vm_coro_yield_swap:
             if r_s3 >=u t1 then
                 goto .L656
             end
-        // @loc vm.hydro:4466
+        // @loc vm.hydro:4475
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l1]
@@ -26413,7 +26417,7 @@ vm_coro_yield_swap:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s4 := t0
-        // @loc vm.hydro:4467
+        // @loc vm.hydro:4476
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l6]
@@ -26431,7 +26435,7 @@ vm_coro_yield_swap:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4468
+        // @loc vm.hydro:4477
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e1] = t0
             t0 = mem32[r_s4]
@@ -26453,84 +26457,84 @@ vm_coro_yield_swap:
             r_s3 += 1
             goto .L654
             .L656:
-        // @loc vm.hydro:4471
+        // @loc vm.hydro:4480
             t0 = mem64[r_s0 + 56]
             mem64[r_s2 + 16] = t0
-        // @loc vm.hydro:4472
+        // @loc vm.hydro:4481
             t0 = mem32[r_s0 + 192]
             mem32[r_s2 + 60] = t0
-        // @loc vm.hydro:4473
+        // @loc vm.hydro:4482
             t0 = mem32[r_s0 + 136]
             mem32[r_s2 + 56] = t0
-        // @loc vm.hydro:4474
+        // @loc vm.hydro:4483
             t0 = mem64[r_s0 + 64]
             mem64[r_s2 + 24] = t0
-        // @loc vm.hydro:4475
+        // @loc vm.hydro:4484
             t0 = mem32[r_s0 + 196]
             mem32[r_s2 + 68] = t0
-        // @loc vm.hydro:4476
+        // @loc vm.hydro:4485
             t0 = mem32[r_s0 + 140]
             mem32[r_s2 + 64] = t0
-        // @loc vm.hydro:4477
+        // @loc vm.hydro:4486
             t0 = mem64[r_s0 + 88]
             mem64[r_s2 + 32] = t0
-        // @loc vm.hydro:4478
+        // @loc vm.hydro:4487
             t0 = mem32[r_s0 + 148]
             mem32[r_s2 + 72] = t0
-        // @loc vm.hydro:4479
+        // @loc vm.hydro:4488
             t0 = mem16[r_s0 + 244]
             t0:32 := t0:32
             mem32[r_s2 + 76] = t0
-        // @loc vm.hydro:4481
+        // @loc vm.hydro:4490
             t0 = mem64[r_s1 + 16]
             mem64[r_s0 + 56] = t0
-        // @loc vm.hydro:4482
+        // @loc vm.hydro:4491
             t0 = mem32[r_s1 + 60]
             mem32[r_s0 + 192] = t0
-        // @loc vm.hydro:4483
+        // @loc vm.hydro:4492
             t0 = mem32[r_s1 + 56]
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:4484
+        // @loc vm.hydro:4493
             t0 = mem64[r_s1 + 24]
             mem64[r_s0 + 64] = t0
-        // @loc vm.hydro:4485
+        // @loc vm.hydro:4494
             t0 = mem32[r_s1 + 68]
             mem32[r_s0 + 196] = t0
-        // @loc vm.hydro:4486
+        // @loc vm.hydro:4495
             t0 = mem32[r_s1 + 64]
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:4487
+        // @loc vm.hydro:4496
             t0 = mem64[r_s1 + 32]
             mem64[r_s0 + 88] = t0
-        // @loc vm.hydro:4488
+        // @loc vm.hydro:4497
             t0 = mem32[r_s1 + 72]
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:4489
+        // @loc vm.hydro:4498
             t0 = mem32[r_s1 + 76]
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:4491
+        // @loc vm.hydro:4500
             t0 = 0
             mem64[r_s1 + 16] = t0
-        // @loc vm.hydro:4492
+        // @loc vm.hydro:4501
             t0 = 0
             mem32[r_s1 + 60] = t0
-        // @loc vm.hydro:4493
+        // @loc vm.hydro:4502
             t0 = 0
             mem32[r_s1 + 56] = t0
-        // @loc vm.hydro:4494
+        // @loc vm.hydro:4503
             t0 = 0
             mem64[r_s1 + 24] = t0
-        // @loc vm.hydro:4495
+        // @loc vm.hydro:4504
             t0 = 0
             mem32[r_s1 + 68] = t0
-        // @loc vm.hydro:4496
+        // @loc vm.hydro:4505
             t0 = 0
             mem32[r_s1 + 64] = t0
-        // @loc vm.hydro:4497
+        // @loc vm.hydro:4506
             t0 = 0
             mem64[r_s1 + 32] = t0
-        // @loc vm.hydro:4498
+        // @loc vm.hydro:4507
             t0 := r_s2
             t0 = mem8[t0 + 9]
             if t0 == 3 then
@@ -26539,7 +26543,7 @@ vm_coro_yield_swap:
             a1 := t0
             invoke core.gc_barrier_back
             end
-        // @loc vm.hydro:4499
+        // @loc vm.hydro:4508
             t0 := r_s1
             t0 = mem8[t0 + 9]
             if t0 == 3 then
@@ -26548,21 +26552,21 @@ vm_coro_yield_swap:
             a1 := t0
             invoke core.gc_barrier_back
             end
-        // @loc vm.hydro:4501
+        // @loc vm.hydro:4510
             t0 := r_s1
             mem64[r_s0 + 248] = t0
-        // @loc vm.hydro:4502
+        // @loc vm.hydro:4511
             t0 = 1
             mem8[r_s1 + 88] = t0
-        // @loc vm.hydro:4503
+        // @loc vm.hydro:4512
             t0 = mem16[r_s0 + 246]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:4504
+        // @loc vm.hydro:4513
             t0 = mem32[r_s1 + 92]
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:4505
+        // @loc vm.hydro:4514
             t0 = mem64[stack + frame.l13]
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -26572,7 +26576,7 @@ vm_coro_yield_swap:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
-        // @loc vm.hydro:4506
+        // @loc vm.hydro:4515
             t0 = mem64[stack + frame.l6]
             t0 += 1
             t0:32 := t0:32
@@ -26581,7 +26585,7 @@ vm_coro_yield_swap:
             t0:32 := t0:32
             mem32[r_s0 + 148] = t0
             else
-        // @loc vm.hydro:4508
+        // @loc vm.hydro:4517
             a0 := r_s0
             a1 = mem64[stack + frame.l6]
             t0 = 1
@@ -26592,7 +26596,7 @@ vm_coro_yield_swap:
             a3 = mem64[stack + frame.l13]
             invoke adjust_results
             end
-        // @loc vm.hydro:4510
+        // @loc vm.hydro:4519
             t0 = 1
             r0 := t0
         .L649:
@@ -26600,22 +26604,22 @@ vm_coro_yield_swap:
         ret
     end
 
-// @hydro-local vm_coro_finish_direct vm *core.VmState vm.hydro 4514 1 0 0 8 7
-// @hydro-local vm_coro_finish_direct err_rc i32 vm.hydro 4514 0 0 0 4 3
-// @hydro-local vm_coro_finish_direct co *core.KCoro vm.hydro 4516 1 1 0 8 6
-// @hydro-local vm_coro_finish_direct caller *core.KCoro vm.hydro 4518 0 0 8 8 2
-// @hydro-local vm_coro_finish_direct out_slot u32 vm.hydro 4522 1 2 0 4 6
-// @hydro-local vm_coro_finish_direct ret_want u32 vm.hydro 4523 0 0 16 4 2
-// @hydro-local vm_coro_finish_direct y_base u32 vm.hydro 4526 0 0 24 4 2
-// @hydro-local vm_coro_finish_direct y_nret u32 vm.hydro 4527 0 0 32 4 2
-// @hydro-local vm_coro_finish_direct ok_st bool vm.hydro 4535 0 0 40 1 2
-// @hydro-local vm_coro_finish_direct i u64 vm.hydro 4540 1 3 0 8 4
-// @hydro-local vm_coro_finish_direct src *core.KVal vm.hydro 4541 0 0 48 8 2
-// @hydro-local vm_coro_finish_direct nret u32 vm.hydro 4549 0 0 56 4 2
-// @hydro-local vm_coro_finish_direct ok_st bool vm.hydro 4560 0 0 64 1 2
-// @hydro-local vm_coro_finish_direct i u64 vm.hydro 4565 1 4 0 8 4
-// @hydro-local vm_coro_finish_direct src *core.KVal vm.hydro 4566 0 0 72 8 2
-// @loc vm.hydro:4514
+// @hydro-local vm_coro_finish_direct vm *core.VmState vm.hydro 4523 1 0 0 8 7
+// @hydro-local vm_coro_finish_direct err_rc i32 vm.hydro 4523 0 0 0 4 3
+// @hydro-local vm_coro_finish_direct co *core.KCoro vm.hydro 4525 1 1 0 8 6
+// @hydro-local vm_coro_finish_direct caller *core.KCoro vm.hydro 4527 0 0 8 8 2
+// @hydro-local vm_coro_finish_direct out_slot u32 vm.hydro 4531 1 2 0 4 6
+// @hydro-local vm_coro_finish_direct ret_want u32 vm.hydro 4532 0 0 16 4 2
+// @hydro-local vm_coro_finish_direct y_base u32 vm.hydro 4535 0 0 24 4 2
+// @hydro-local vm_coro_finish_direct y_nret u32 vm.hydro 4536 0 0 32 4 2
+// @hydro-local vm_coro_finish_direct ok_st bool vm.hydro 4544 0 0 40 1 2
+// @hydro-local vm_coro_finish_direct i u64 vm.hydro 4552 1 3 0 8 4
+// @hydro-local vm_coro_finish_direct src *core.KVal vm.hydro 4553 0 0 48 8 2
+// @hydro-local vm_coro_finish_direct nret u32 vm.hydro 4561 0 0 56 4 2
+// @hydro-local vm_coro_finish_direct ok_st bool vm.hydro 4572 0 0 64 1 2
+// @hydro-local vm_coro_finish_direct i u64 vm.hydro 4580 1 4 0 8 4
+// @hydro-local vm_coro_finish_direct src *core.KVal vm.hydro 4581 0 0 72 8 2
+// @loc vm.hydro:4523
 align 4
 vm_coro_finish_direct:
     do
@@ -26628,7 +26632,7 @@ vm_coro_finish_direct:
             t0 := a1
             t0 = sext32(t0)
             mem64[stack + frame.l1] = t0
-        // @loc vm.hydro:4515
+        // @loc vm.hydro:4524
             t0 = mem64[stack + frame.l1]
             if t0 == 0 then
                 goto .L658
@@ -26643,10 +26647,10 @@ vm_coro_finish_direct:
             r0 := t0
             goto .L657
             .L658:
-        // @loc vm.hydro:4516
+        // @loc vm.hydro:4525
             t0 = mem64[r_s0 + 248]
             r_s1 := t0
-        // @loc vm.hydro:4517
+        // @loc vm.hydro:4526
             t0 := r_s1
             if t0 == 0 then
                 goto .L660
@@ -26661,67 +26665,67 @@ vm_coro_finish_direct:
             r0 := t0
             goto .L657
             .L659:
-        // @loc vm.hydro:4518
+        // @loc vm.hydro:4527
             t0 = mem64[r_s1 + 40]
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:4519
+        // @loc vm.hydro:4528
             t0 = mem64[stack + frame.l3]
             if t0 == 0 then
             t0 = 0
             r0 := t0
             goto .L657
             end
-        // @loc vm.hydro:4520
+        // @loc vm.hydro:4529
             t0 := r_s1
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
-        // @loc vm.hydro:4522
+        // @loc vm.hydro:4531
             t0 = mem64[stack + frame.l3]
             t0 = mem32[t0 + 80]
             r_s2 := t0
-        // @loc vm.hydro:4523
+        // @loc vm.hydro:4532
             t0 = mem64[stack + frame.l3]
             t0 = mem32[t0 + 92]
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:4524
+        // @loc vm.hydro:4533
             t0 = mem64[stack + frame.l1]
             if t0 == 2 then
-        // @loc vm.hydro:4525
+        // @loc vm.hydro:4534
             t0 = 0
             mem8[r_s1 + 88] = t0
-        // @loc vm.hydro:4526
+        // @loc vm.hydro:4535
             t0 = mem32[r_s1 + 80]
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:4527
+        // @loc vm.hydro:4536
             t0 = mem32[r_s1 + 84]
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:4528
+        // @loc vm.hydro:4537
             a0 := r_s0
             a1 := r_s1
             a2 = mem64[stack + frame.l3]
             invoke vm_swap_coro
-        // @loc vm.hydro:4529
+        // @loc vm.hydro:4538
             t0 = mem64[stack + frame.l3]
             mem64[r_s0 + 248] = t0
-        // @loc vm.hydro:4530
+        // @loc vm.hydro:4539
             t0 = mem64[stack + frame.l3]
             t0 += 88
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:4531
+        // @loc vm.hydro:4540
             t0 = 0
             mem64[r_s1 + 40] = t0
-        // @loc vm.hydro:4532
+        // @loc vm.hydro:4541
             t0 = mem16[r_s0 + 246]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:4533
+        // @loc vm.hydro:4542
             t0 := r_s2
             t0 += 1
             t0:32 := t0:32
@@ -26735,12 +26739,12 @@ vm_coro_finish_direct:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:4534
+        // @loc vm.hydro:4543
             a0 := r_s0
             t0 := r_s1
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:4535
+        // @loc vm.hydro:4544
             a0 := r_s0
             t0 := r_s2
             t0 += 1
@@ -26754,15 +26758,31 @@ vm_coro_finish_direct:
             invoke vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:4536
+        // @loc vm.hydro:4545
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:4537
+        // @loc vm.hydro:4546
             t0 = mem64[stack + frame.l8]
             if t0 ~= 0 then
                 goto .L661
             end
+        // @loc vm.hydro:4547
+            t0 = mem32[r_s0 + 52]
+            if t0 == 4 then
+                goto .L662
+            end
+            a0 := r_s0
+            invoke vm_handle_error
+            t0 := r0
+            if t0 == 0 then
+                goto .L662
+            end
+            t0 = 1
+            r0 := t0
+            goto .L657
+            .L662:
+        // @loc vm.hydro:4548
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
@@ -26770,7 +26790,7 @@ vm_coro_finish_direct:
             goto .L657
             .L661:
             end
-        // @loc vm.hydro:4539
+        // @loc vm.hydro:4551
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -26782,17 +26802,17 @@ vm_coro_finish_direct:
             a1 = 1
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:4540
+        // @loc vm.hydro:4552
             t0 = 0
             r_s3 := t0
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e0] = t0
-            .L662:
+            .L663:
             t1 = mem64[stack + frame.e0]
             if r_s3 >=u t1 then
-                goto .L664
+                goto .L665
             end
-        // @loc vm.hydro:4541
+        // @loc vm.hydro:4553
             t0 = mem64[r_s1 + 16]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l6]
@@ -26810,7 +26830,7 @@ vm_coro_finish_direct:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:4542
+        // @loc vm.hydro:4554
             t0 := r_s2
             t0 += 1
             t0:32 := t0:32
@@ -26834,11 +26854,11 @@ vm_coro_finish_direct:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L663:
-            r_s3 += 1
-            goto .L662
             .L664:
-        // @loc vm.hydro:4544
+            r_s3 += 1
+            goto .L663
+            .L665:
+        // @loc vm.hydro:4556
             a0 := r_s0
             a1 := r_s2
             t0 = 1
@@ -26848,48 +26868,48 @@ vm_coro_finish_direct:
             a2 := t0
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
-        // @loc vm.hydro:4545
+        // @loc vm.hydro:4557
             t0 = 1
             r0 := t0
             goto .L657
             end
-        // @loc vm.hydro:4548
+        // @loc vm.hydro:4560
             a0 := r_s0
             a1 = 0
             invoke vm_close_upvals
-        // @loc vm.hydro:4549
+        // @loc vm.hydro:4561
             t0 = mem32[r_s0 + 148]
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4550
+        // @loc vm.hydro:4562
             a0 := r_s0
             a1 := r_s1
             a2 = mem64[stack + frame.l3]
             invoke vm_swap_coro
-        // @loc vm.hydro:4551
+        // @loc vm.hydro:4563
             t0 = mem64[stack + frame.l3]
             mem64[r_s0 + 248] = t0
-        // @loc vm.hydro:4552
+        // @loc vm.hydro:4564
             t0 = mem64[stack + frame.l3]
             t0 += 88
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:4553
+        // @loc vm.hydro:4565
             t0 = 0
             mem64[r_s1 + 40] = t0
-        // @loc vm.hydro:4554
+        // @loc vm.hydro:4566
             t0 = 3
             mem8[r_s1 + 88] = t0
-        // @loc vm.hydro:4555
+        // @loc vm.hydro:4567
             t0 = mem16[r_s0 + 246]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:4557
+        // @loc vm.hydro:4569
             t0 = mem64[stack + frame.l1]
             if t0 == 0 then
-        // @loc vm.hydro:4558
+        // @loc vm.hydro:4570
             t0 := r_s2
             t0 += 1
             t0:32 := t0:32
@@ -26903,12 +26923,12 @@ vm_coro_finish_direct:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:4559
+        // @loc vm.hydro:4571
             a0 := r_s0
             t0 := r_s1
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:4560
+        // @loc vm.hydro:4572
             a0 := r_s0
             t0 := r_s2
             t0 += 1
@@ -26922,23 +26942,39 @@ vm_coro_finish_direct:
             invoke vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4561
+        // @loc vm.hydro:4573
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:4562
+        // @loc vm.hydro:4574
             t0 = mem64[stack + frame.l12]
             if t0 ~= 0 then
-                goto .L665
+                goto .L666
             end
+        // @loc vm.hydro:4575
+            t0 = mem32[r_s0 + 52]
+            if t0 == 4 then
+                goto .L667
+            end
+            a0 := r_s0
+            invoke vm_handle_error
+            t0 := r0
+            if t0 == 0 then
+                goto .L667
+            end
+            t0 = 1
+            r0 := t0
+            goto .L657
+            .L667:
+        // @loc vm.hydro:4576
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
             goto .L657
-            .L665:
+            .L666:
             end
-        // @loc vm.hydro:4564
+        // @loc vm.hydro:4579
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -26950,17 +26986,17 @@ vm_coro_finish_direct:
             a1 = 1
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:4565
+        // @loc vm.hydro:4580
             t0 = 0
             r_s4 := t0
             t0 = mem64[stack + frame.l11]
             mem64[stack + frame.e0] = t0
-            .L666:
+            .L668:
             t1 = mem64[stack + frame.e0]
             if r_s4 >=u t1 then
-                goto .L668
+                goto .L670
             end
-        // @loc vm.hydro:4566
+        // @loc vm.hydro:4581
             t0 = mem64[r_s1 + 16]
             mem64[stack + frame.e1] = t0
             t0 := r_s4
@@ -26969,7 +27005,7 @@ vm_coro_finish_direct:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4567
+        // @loc vm.hydro:4582
             t0 := r_s2
             t0 += 1
             t0:32 := t0:32
@@ -26993,11 +27029,11 @@ vm_coro_finish_direct:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L667:
+            .L669:
             r_s4 += 1
-            goto .L666
-            .L668:
-        // @loc vm.hydro:4569
+            goto .L668
+            .L670:
+        // @loc vm.hydro:4584
             a0 := r_s0
             a1 := r_s2
             t0 = 1
@@ -27007,32 +27043,32 @@ vm_coro_finish_direct:
             a2 := t0
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
-        // @loc vm.hydro:4570
+        // @loc vm.hydro:4585
             t0 = 1
             r0 := t0
             goto .L657
             end
-        // @loc vm.hydro:4573
+        // @loc vm.hydro:4588
             t0 = mem32[r_s0 + 52]
             if t0 == 3 then
-                goto .L670
+                goto .L672
             end
             t0 = mem32[r_s0 + 52]
             if t0 ~= 4 then
-                goto .L669
+                goto .L671
             end
-            .L670:
-        // @loc vm.hydro:4574
+            .L672:
+        // @loc vm.hydro:4589
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
             goto .L657
-            .L669:
-        // @loc vm.hydro:4576
+            .L671:
+        // @loc vm.hydro:4591
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:4577
+        // @loc vm.hydro:4592
             t0 := r_s2
             t0 += 4
             t0:32 := t0:32
@@ -27041,7 +27077,7 @@ vm_coro_finish_direct:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:4578
+        // @loc vm.hydro:4593
             a0 := r_s0
             t0 := r_s2
             t0 += 4
@@ -27050,16 +27086,32 @@ vm_coro_finish_direct:
             invoke vm_ensure_stack
             t0 := r0
             if t0 ~= 0 then
-                goto .L671
+                goto .L673
             end
+        // @loc vm.hydro:4594
+            t0 = mem32[r_s0 + 52]
+            if t0 == 4 then
+                goto .L674
+            end
+            a0 := r_s0
+            invoke vm_handle_error
+            t0 := r0
+            if t0 == 0 then
+                goto .L674
+            end
+            t0 = 1
+            r0 := t0
+            goto .L657
+            .L674:
+        // @loc vm.hydro:4595
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
             goto .L657
-            .L671:
+            .L673:
             end
-        // @loc vm.hydro:4580
+        // @loc vm.hydro:4598
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -27071,7 +27123,7 @@ vm_coro_finish_direct:
             a1 = 0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:4581
+        // @loc vm.hydro:4599
             t0 := r_s2
             t0 += 1
             t0:32 := t0:32
@@ -27089,13 +27141,13 @@ vm_coro_finish_direct:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4582
+        // @loc vm.hydro:4600
             a0 := r_s0
             a1 := r_s2
             a2 = 2
             a3 = mem64[stack + frame.l5]
             invoke adjust_results
-        // @loc vm.hydro:4583
+        // @loc vm.hydro:4601
             t0 = 1
             r0 := t0
         .L657:
@@ -27103,29 +27155,29 @@ vm_coro_finish_direct:
         ret
     end
 
-// @hydro-local vm_exec_concat_tm vm *core.VmState vm.hydro 4586 1 0 0 8 7
-// @hydro-local vm_exec_concat_tm dst_slot u32 vm.hydro 4586 0 0 0 4 3
-// @hydro-local vm_exec_concat_tm lhs_v *core.KVal vm.hydro 4586 0 0 8 8 3
-// @hydro-local vm_exec_concat_tm rhs_v *core.KVal vm.hydro 4586 0 0 16 8 3
-// @hydro-local vm_exec_concat_tm l core.KVal vm.hydro 4587 0 0 24 16 2
-// @hydro-local vm_exec_concat_tm r core.KVal vm.hydro 4588 0 0 40 16 2
-// @hydro-local vm_exec_concat_tm ok_l bool vm.hydro 4591 0 0 56 1 2
-// @hydro-local vm_exec_concat_tm ok_r bool vm.hydro 4592 0 0 64 1 2
-// @hydro-local vm_exec_concat_tm lbuf [64]u8 vm.hydro 4595 0 0 72 64 2
-// @hydro-local vm_exec_concat_tm rbuf [64]u8 vm.hydro 4596 0 0 136 64 2
-// @hydro-local vm_exec_concat_tm lptr const*u8 vm.hydro 4597 0 0 200 8 2
-// @hydro-local vm_exec_concat_tm llen u64 vm.hydro 4598 1 1 0 8 6
-// @hydro-local vm_exec_concat_tm rptr const*u8 vm.hydro 4599 0 0 208 8 2
-// @hydro-local vm_exec_concat_tm rlen u64 vm.hydro 4600 1 2 0 8 6
-// @hydro-local vm_exec_concat_tm nroots u32 vm.hydro 4601 1 3 0 4 6
-// @hydro-local vm_exec_concat_tm sl *core.KStr vm.hydro 4603 0 0 216 8 2
-// @hydro-local vm_exec_concat_tm sr *core.KStr vm.hydro 4616 0 0 224 8 2
-// @hydro-local vm_exec_concat_tm cat *core.KStr vm.hydro 4628 1 4 0 8 6
-// @hydro-local vm_exec_concat_tm dst *u8 vm.hydro 4636 0 0 232 8 2
-// @hydro-local vm_exec_concat_tm mm core.KVal vm.hydro 4647 0 0 240 16 2
-// @hydro-local vm_exec_concat_tm res core.KVal vm.hydro 4649 0 0 256 16 2
-// @hydro-local vm_exec_concat_tm rc i32 vm.hydro 4650 0 0 272 4 2
-// @loc vm.hydro:4586
+// @hydro-local vm_exec_concat_tm vm *core.VmState vm.hydro 4604 1 0 0 8 7
+// @hydro-local vm_exec_concat_tm dst_slot u32 vm.hydro 4604 0 0 0 4 3
+// @hydro-local vm_exec_concat_tm lhs_v *core.KVal vm.hydro 4604 0 0 8 8 3
+// @hydro-local vm_exec_concat_tm rhs_v *core.KVal vm.hydro 4604 0 0 16 8 3
+// @hydro-local vm_exec_concat_tm l core.KVal vm.hydro 4605 0 0 24 16 2
+// @hydro-local vm_exec_concat_tm r core.KVal vm.hydro 4606 0 0 40 16 2
+// @hydro-local vm_exec_concat_tm ok_l bool vm.hydro 4609 0 0 56 1 2
+// @hydro-local vm_exec_concat_tm ok_r bool vm.hydro 4610 0 0 64 1 2
+// @hydro-local vm_exec_concat_tm lbuf [64]u8 vm.hydro 4613 0 0 72 64 2
+// @hydro-local vm_exec_concat_tm rbuf [64]u8 vm.hydro 4614 0 0 136 64 2
+// @hydro-local vm_exec_concat_tm lptr const*u8 vm.hydro 4615 0 0 200 8 2
+// @hydro-local vm_exec_concat_tm llen u64 vm.hydro 4616 1 1 0 8 6
+// @hydro-local vm_exec_concat_tm rptr const*u8 vm.hydro 4617 0 0 208 8 2
+// @hydro-local vm_exec_concat_tm rlen u64 vm.hydro 4618 1 2 0 8 6
+// @hydro-local vm_exec_concat_tm nroots u32 vm.hydro 4619 1 3 0 4 6
+// @hydro-local vm_exec_concat_tm sl *core.KStr vm.hydro 4621 0 0 216 8 2
+// @hydro-local vm_exec_concat_tm sr *core.KStr vm.hydro 4634 0 0 224 8 2
+// @hydro-local vm_exec_concat_tm cat *core.KStr vm.hydro 4646 1 4 0 8 6
+// @hydro-local vm_exec_concat_tm dst *u8 vm.hydro 4654 0 0 232 8 2
+// @hydro-local vm_exec_concat_tm mm core.KVal vm.hydro 4665 0 0 240 16 2
+// @hydro-local vm_exec_concat_tm res core.KVal vm.hydro 4667 0 0 256 16 2
+// @hydro-local vm_exec_concat_tm rc i32 vm.hydro 4668 0 0 272 4 2
+// @loc vm.hydro:4604
 align 4
 vm_exec_concat_tm:
     do
@@ -27140,19 +27192,19 @@ vm_exec_concat_tm:
             mem64[stack + frame.l1] = t0
             mem64[stack + frame.l2] = a2
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:4587
-        // @loc vm.hydro:4588
-        // @loc vm.hydro:4589
+        // @loc vm.hydro:4605
+        // @loc vm.hydro:4606
+        // @loc vm.hydro:4607
             addr_stack @t0, frame.l4
             a0 := t0
             a1 = mem64[stack + frame.l2]
             invoke core.kval_copy
-        // @loc vm.hydro:4590
+        // @loc vm.hydro:4608
             addr_stack @t0, frame.l5
             a0 := t0
             a1 = mem64[stack + frame.l3]
             invoke core.kval_copy
-        // @loc vm.hydro:4591
+        // @loc vm.hydro:4609
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
             t1 = 4
@@ -27165,7 +27217,7 @@ vm_exec_concat_tm:
                 movzx @t0:32, r10b
             end
             if t0 ~= 0 then
-                goto .L674
+                goto .L677
             end
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
@@ -27178,41 +27230,13 @@ vm_exec_concat_tm:
                 sete r10b
                 movzx @t0:32, r10b
             end
-            .L674:
+            .L677:
             if t0 ~= 0 then
-                goto .L673
+                goto .L676
             end
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
             t1 = 3
-            if_arch aarch64
-                cmp @t0, @t1
-                cset @t0:32, eq
-            elseif_arch x86
-                cmp @t0, @t1
-                sete r10b
-                movzx @t0:32, r10b
-            end
-            .L673:
-            mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:4592
-            addr_stack @t0, frame.l5
-            t0 = mem32[t0]
-            t1 = 4
-            if_arch aarch64
-                cmp @t0, @t1
-                cset @t0:32, eq
-            elseif_arch x86
-                cmp @t0, @t1
-                sete r10b
-                movzx @t0:32, r10b
-            end
-            if t0 ~= 0 then
-                goto .L676
-            end
-            addr_stack @t0, frame.l5
-            t0 = mem32[t0]
-            t1 = 2
             if_arch aarch64
                 cmp @t0, @t1
                 cset @t0:32, eq
@@ -27222,8 +27246,36 @@ vm_exec_concat_tm:
                 movzx @t0:32, r10b
             end
             .L676:
+            mem64[stack + frame.l6] = t0
+        // @loc vm.hydro:4610
+            addr_stack @t0, frame.l5
+            t0 = mem32[t0]
+            t1 = 4
+            if_arch aarch64
+                cmp @t0, @t1
+                cset @t0:32, eq
+            elseif_arch x86
+                cmp @t0, @t1
+                sete r10b
+                movzx @t0:32, r10b
+            end
             if t0 ~= 0 then
-                goto .L675
+                goto .L679
+            end
+            addr_stack @t0, frame.l5
+            t0 = mem32[t0]
+            t1 = 2
+            if_arch aarch64
+                cmp @t0, @t1
+                cset @t0:32, eq
+            elseif_arch x86
+                cmp @t0, @t1
+                sete r10b
+                movzx @t0:32, r10b
+            end
+            .L679:
+            if t0 ~= 0 then
+                goto .L678
             end
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
@@ -27236,61 +27288,61 @@ vm_exec_concat_tm:
                 sete r10b
                 movzx @t0:32, r10b
             end
-            .L675:
+            .L678:
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:4593
+        // @loc vm.hydro:4611
             t0 = mem64[stack + frame.l6]
             if t0 == 0 then
-                goto .L677
+                goto .L680
             end
             t0 = mem64[stack + frame.l7]
             if t0 == 0 then
-                goto .L677
+                goto .L680
             end
-        // @loc vm.hydro:4595
-        // @loc vm.hydro:4596
-        // @loc vm.hydro:4597
+        // @loc vm.hydro:4613
+        // @loc vm.hydro:4614
+        // @loc vm.hydro:4615
             t0 = 0
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:4598
+        // @loc vm.hydro:4616
             r_s1 = 0
-        // @loc vm.hydro:4599
+        // @loc vm.hydro:4617
             t0 = 0
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4600
+        // @loc vm.hydro:4618
             r_s2 = 0
-        // @loc vm.hydro:4601
+        // @loc vm.hydro:4619
             r_s3 = 0
-        // @loc vm.hydro:4602
+        // @loc vm.hydro:4620
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
             if t0 == 4 then
-        // @loc vm.hydro:4603
+        // @loc vm.hydro:4621
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l15] = t0
-        // @loc vm.hydro:4604
+        // @loc vm.hydro:4622
             t0 = mem64[stack + frame.l15]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:4605
+        // @loc vm.hydro:4623
             t0 = mem64[stack + frame.l15]
             t0 = mem32[t0 + 16]
             r_s1 := t0
-        // @loc vm.hydro:4606
+        // @loc vm.hydro:4624
             a0 := r_s0
             t0 = mem64[stack + frame.l15]
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:4607
+        // @loc vm.hydro:4625
             r_s3 += 1
             r_s3:32 := r_s3:32
             else
-        // @loc vm.hydro:4608
+        // @loc vm.hydro:4626
             addr_stack @t0, frame.l4
             t0 = mem32[t0]
             if t0 == 2 then
-        // @loc vm.hydro:4609
+        // @loc vm.hydro:4627
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -27303,7 +27355,7 @@ vm_exec_concat_tm:
             invoke core.fmt_i64
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:4610
+        // @loc vm.hydro:4628
             addr_stack @t0, frame.l8
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -27311,7 +27363,7 @@ vm_exec_concat_tm:
             t0 += t1
             mem64[stack + frame.l10] = t0
             else
-        // @loc vm.hydro:4612
+        // @loc vm.hydro:4630
             addr_stack @t0, frame.l4
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -27324,7 +27376,7 @@ vm_exec_concat_tm:
             invoke core.fmt_f64
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:4613
+        // @loc vm.hydro:4631
             addr_stack @t0, frame.l8
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -27333,36 +27385,36 @@ vm_exec_concat_tm:
             mem64[stack + frame.l10] = t0
             end
             end
-        // @loc vm.hydro:4615
+        // @loc vm.hydro:4633
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             if t0 == 4 then
-        // @loc vm.hydro:4616
+        // @loc vm.hydro:4634
             addr_stack @t0, frame.l5
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:4617
+        // @loc vm.hydro:4635
             t0 = mem64[stack + frame.l16]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:4618
+        // @loc vm.hydro:4636
             t0 = mem64[stack + frame.l16]
             t0 = mem32[t0 + 16]
             r_s2 := t0
-        // @loc vm.hydro:4619
+        // @loc vm.hydro:4637
             a0 := r_s0
             t0 = mem64[stack + frame.l16]
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:4620
+        // @loc vm.hydro:4638
             r_s3 += 1
             r_s3:32 := r_s3:32
             else
-        // @loc vm.hydro:4621
+        // @loc vm.hydro:4639
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             if t0 == 2 then
-        // @loc vm.hydro:4622
+        // @loc vm.hydro:4640
             addr_stack @t0, frame.l5
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -27375,7 +27427,7 @@ vm_exec_concat_tm:
             invoke core.fmt_i64
             t0 := r0
             r_s2 := t0
-        // @loc vm.hydro:4623
+        // @loc vm.hydro:4641
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -27383,7 +27435,7 @@ vm_exec_concat_tm:
             t0 += t1
             mem64[stack + frame.l12] = t0
             else
-        // @loc vm.hydro:4625
+        // @loc vm.hydro:4643
             addr_stack @t0, frame.l5
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -27396,7 +27448,7 @@ vm_exec_concat_tm:
             invoke core.fmt_f64
             t0 := r0
             r_s2 := t0
-        // @loc vm.hydro:4626
+        // @loc vm.hydro:4644
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -27405,7 +27457,7 @@ vm_exec_concat_tm:
             mem64[stack + frame.l12] = t0
             end
             end
-        // @loc vm.hydro:4628
+        // @loc vm.hydro:4646
             a0 := r_s0
             t0 := r_s1
             t0 += r_s2
@@ -27413,44 +27465,44 @@ vm_exec_concat_tm:
             invoke core.kstr_alloc_uninit
             t0 := r0
             r_s4 := t0
-        // @loc vm.hydro:4629
+        // @loc vm.hydro:4647
             if r_s3 >u 0 then
-        // @loc vm.hydro:4630
+        // @loc vm.hydro:4648
             a0 := r_s0
             a1 := r_s3
             invoke core.gc_pop_roots
             end
-        // @loc vm.hydro:4632
+        // @loc vm.hydro:4650
             t0 := r_s4
             if t0 == 0 then
-        // @loc vm.hydro:4633
+        // @loc vm.hydro:4651
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4634
+        // @loc vm.hydro:4652
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L672
+            goto .L675
             end
-        // @loc vm.hydro:4636
+        // @loc vm.hydro:4654
             t0 := r_s4
             t0 += 32
             mem64[stack + frame.l18] = t0
-        // @loc vm.hydro:4637
+        // @loc vm.hydro:4655
             if r_s1 >u 0 then
-        // @loc vm.hydro:4638
+        // @loc vm.hydro:4656
             a0 = mem64[stack + frame.l18]
             a1 = mem64[stack + frame.l10]
             a2 := r_s1
             invoke rt.rt_memcpy
             t0 := r0
             end
-        // @loc vm.hydro:4640
+        // @loc vm.hydro:4658
             if r_s2 >u 0 then
-        // @loc vm.hydro:4641
+        // @loc vm.hydro:4659
             t0 = mem64[stack + frame.l18]
             t0 += r_s1
             a0 := t0
@@ -27459,7 +27511,7 @@ vm_exec_concat_tm:
             invoke rt.rt_memcpy
             t0 := r0
             end
-        // @loc vm.hydro:4643
+        // @loc vm.hydro:4661
             a0 := r_s0
             t0 = mem64[r_s4 + 24]
             a1 := t0
@@ -27469,7 +27521,7 @@ vm_exec_concat_tm:
             t0 := r0
             t0:32 := t0:32
             mem32[r_s4 + 20] = t0
-        // @loc vm.hydro:4644
+        // @loc vm.hydro:4662
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
@@ -27482,13 +27534,13 @@ vm_exec_concat_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_str
-        // @loc vm.hydro:4645
+        // @loc vm.hydro:4663
             t0 = 0
             r0 := t0
-            goto .L672
-            .L677:
-        // @loc vm.hydro:4647
-        // @loc vm.hydro:4648
+            goto .L675
+            .L680:
+        // @loc vm.hydro:4665
+        // @loc vm.hydro:4666
             a0 := r_s0
             addr_stack @t0, frame.l4
             a1 := t0
@@ -27506,8 +27558,8 @@ vm_exec_concat_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4649
-        // @loc vm.hydro:4650
+        // @loc vm.hydro:4667
+        // @loc vm.hydro:4668
             a0 := r_s0
             addr_stack @t0, frame.l19
             a1 := t0
@@ -27535,14 +27587,14 @@ vm_exec_concat_tm:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l21] = t0
-        // @loc vm.hydro:4651
+        // @loc vm.hydro:4669
             t0 = mem64[stack + frame.l21]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l21]
             r0 := t0
-            goto .L672
+            goto .L675
             end
-        // @loc vm.hydro:4652
+        // @loc vm.hydro:4670
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l1]
@@ -27555,57 +27607,57 @@ vm_exec_concat_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:4653
+        // @loc vm.hydro:4671
             t0 = 0
             r0 := t0
-            goto .L672
+            goto .L675
             end
-        // @loc vm.hydro:4655
+        // @loc vm.hydro:4673
             a0 := r_s0
             a1 = 2
             a2 = 46
             invoke vm_set_err_rt
-        // @loc vm.hydro:4656
+        // @loc vm.hydro:4674
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto .L678
+                goto .L681
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L672
-            .L678:
-        // @loc vm.hydro:4657
+            goto .L675
+            .L681:
+        // @loc vm.hydro:4675
             t0 = 1
             r0 := t0
-        .L672:
+        .L675:
         end
         ret
     end
 
-// @hydro-local vm_exec_cmp_tm vm *core.VmState vm.hydro 4660 1 0 0 8 7
-// @hydro-local vm_exec_cmp_tm op u32 vm.hydro 4660 1 3 0 4 7
-// @hydro-local vm_exec_cmp_tm dst_slot u32 vm.hydro 4660 1 1 0 4 7
-// @hydro-local vm_exec_cmp_tm lhs_v *core.KVal vm.hydro 4660 0 0 0 8 3
-// @hydro-local vm_exec_cmp_tm rhs_v *core.KVal vm.hydro 4660 0 0 8 8 3
-// @hydro-local vm_exec_cmp_tm l core.KVal vm.hydro 4661 0 0 16 16 2
-// @hydro-local vm_exec_cmp_tm r core.KVal vm.hydro 4662 0 0 32 16 2
-// @hydro-local vm_exec_cmp_tm eq bool vm.hydro 4666 1 2 0 1 6
-// @hydro-local vm_exec_cmp_tm mm core.KVal vm.hydro 4670 0 0 48 16 2
-// @hydro-local vm_exec_cmp_tm res core.KVal vm.hydro 4672 0 0 64 16 2
-// @hydro-local vm_exec_cmp_tm rc i32 vm.hydro 4673 1 4 0 4 6
-// @hydro-local vm_exec_cmp_tm cmp i32 vm.hydro 4686 0 0 80 4 2
-// @hydro-local vm_exec_cmp_tm mm core.KVal vm.hydro 4691 0 0 88 16 2
-// @hydro-local vm_exec_cmp_tm res core.KVal vm.hydro 4693 0 0 104 16 2
-// @hydro-local vm_exec_cmp_tm rc i32 vm.hydro 4694 0 0 120 4 2
-// @hydro-local vm_exec_cmp_tm cmp i32 vm.hydro 4708 0 0 128 4 2
-// @hydro-local vm_exec_cmp_tm mm core.KVal vm.hydro 4713 0 0 136 16 2
-// @hydro-local vm_exec_cmp_tm res core.KVal vm.hydro 4715 0 0 152 16 2
-// @hydro-local vm_exec_cmp_tm rc i32 vm.hydro 4716 0 0 168 4 2
-// @loc vm.hydro:4660
+// @hydro-local vm_exec_cmp_tm vm *core.VmState vm.hydro 4678 1 0 0 8 7
+// @hydro-local vm_exec_cmp_tm op u32 vm.hydro 4678 1 3 0 4 7
+// @hydro-local vm_exec_cmp_tm dst_slot u32 vm.hydro 4678 1 1 0 4 7
+// @hydro-local vm_exec_cmp_tm lhs_v *core.KVal vm.hydro 4678 0 0 0 8 3
+// @hydro-local vm_exec_cmp_tm rhs_v *core.KVal vm.hydro 4678 0 0 8 8 3
+// @hydro-local vm_exec_cmp_tm l core.KVal vm.hydro 4679 0 0 16 16 2
+// @hydro-local vm_exec_cmp_tm r core.KVal vm.hydro 4680 0 0 32 16 2
+// @hydro-local vm_exec_cmp_tm eq bool vm.hydro 4684 1 2 0 1 6
+// @hydro-local vm_exec_cmp_tm mm core.KVal vm.hydro 4688 0 0 48 16 2
+// @hydro-local vm_exec_cmp_tm res core.KVal vm.hydro 4690 0 0 64 16 2
+// @hydro-local vm_exec_cmp_tm rc i32 vm.hydro 4691 1 4 0 4 6
+// @hydro-local vm_exec_cmp_tm cmp i32 vm.hydro 4704 0 0 80 4 2
+// @hydro-local vm_exec_cmp_tm mm core.KVal vm.hydro 4709 0 0 88 16 2
+// @hydro-local vm_exec_cmp_tm res core.KVal vm.hydro 4711 0 0 104 16 2
+// @hydro-local vm_exec_cmp_tm rc i32 vm.hydro 4712 0 0 120 4 2
+// @hydro-local vm_exec_cmp_tm cmp i32 vm.hydro 4726 0 0 128 4 2
+// @hydro-local vm_exec_cmp_tm mm core.KVal vm.hydro 4731 0 0 136 16 2
+// @hydro-local vm_exec_cmp_tm res core.KVal vm.hydro 4733 0 0 152 16 2
+// @hydro-local vm_exec_cmp_tm rc i32 vm.hydro 4734 0 0 168 4 2
+// @loc vm.hydro:4678
 align 4
 vm_exec_cmp_tm:
     do
@@ -27628,29 +27680,29 @@ vm_exec_cmp_tm:
             r_s1 := a2
             r_s1:32 := r_s1:32
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:4661
-        // @loc vm.hydro:4662
-        // @loc vm.hydro:4663
+        // @loc vm.hydro:4679
+        // @loc vm.hydro:4680
+        // @loc vm.hydro:4681
             addr_stack @t0, frame.l5
             a0 := t0
             a1 = mem64[stack + frame.l3]
             invoke core.kval_copy
-        // @loc vm.hydro:4664
+        // @loc vm.hydro:4682
             addr_stack @t0, frame.l6
             a0 := t0
             a1 = mem64[stack + frame.l4]
             invoke core.kval_copy
-        // @loc vm.hydro:4665
+        // @loc vm.hydro:4683
             if r_s3 == 39 then
-                goto .L681
+                goto .L684
             end
             if r_s3 ~= 40 then
-                goto .L680
+                goto .L683
             end
-            .L681:
-        // @loc vm.hydro:4666
+            .L684:
+        // @loc vm.hydro:4684
             r_s2 = 0
-        // @loc vm.hydro:4667
+        // @loc vm.hydro:4685
             addr_stack @t0, frame.l5
             a0 := t0
             addr_stack @t0, frame.l6
@@ -27658,34 +27710,34 @@ vm_exec_cmp_tm:
             invoke core.kval_eq
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4668
+        // @loc vm.hydro:4686
             r_s2 = 1
             else
-        // @loc vm.hydro:4669
+        // @loc vm.hydro:4687
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             if t0 ~= 5 then
-                goto .L684
+                goto .L687
             end
             addr_stack @t0, frame.l6
             t0 = mem32[t0]
             if t0 == 5 then
-                goto .L683
+                goto .L686
             end
-            .L684:
+            .L687:
             addr_stack @t0, frame.l5
             t0 = mem32[t0]
             if t0 ~= 8 then
-                goto .L682
+                goto .L685
             end
             addr_stack @t0, frame.l6
             t0 = mem32[t0]
             if t0 ~= 8 then
-                goto .L682
+                goto .L685
             end
-            .L683:
-        // @loc vm.hydro:4670
-        // @loc vm.hydro:4671
+            .L686:
+        // @loc vm.hydro:4688
+        // @loc vm.hydro:4689
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -27703,8 +27755,8 @@ vm_exec_cmp_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4672
-        // @loc vm.hydro:4673
+        // @loc vm.hydro:4690
+        // @loc vm.hydro:4691
             a0 := r_s0
             addr_stack @t0, frame.l8
             a1 := t0
@@ -27732,22 +27784,22 @@ vm_exec_cmp_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s4 := t0
-        // @loc vm.hydro:4674
+        // @loc vm.hydro:4692
             if r_s4 ~= 0 then
             t0 := r_s4
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4675
+        // @loc vm.hydro:4693
             addr_stack @t0, frame.l9
             a0 := t0
             invoke core.kval_truthy
             t0 := r0
             r_s2 := t0
             end
-            .L682:
+            .L685:
             end
-        // @loc vm.hydro:4678
+        // @loc vm.hydro:4696
             if r_s3 == 40 then
             t0 := r_s2
             if_arch aarch64
@@ -27760,9 +27812,9 @@ vm_exec_cmp_tm:
             end
             r_s2 := t0
             end
-        // @loc vm.hydro:4679
+        // @loc vm.hydro:4697
             if r_s2 ~= 0 then
-        // @loc vm.hydro:4680
+        // @loc vm.hydro:4698
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -27775,7 +27827,7 @@ vm_exec_cmp_tm:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             else
-        // @loc vm.hydro:4682
+        // @loc vm.hydro:4700
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -27788,15 +27840,15 @@ vm_exec_cmp_tm:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             end
-        // @loc vm.hydro:4684
+        // @loc vm.hydro:4702
             t0 = 0
             r0 := t0
-            goto .L679
-            goto .L685
-            .L680:
-        // @loc vm.hydro:4685
+            goto .L682
+            goto .L688
+            .L683:
+        // @loc vm.hydro:4703
             if r_s3 == 41 then
-        // @loc vm.hydro:4686
+        // @loc vm.hydro:4704
             addr_stack @t0, frame.l5
             a0 := t0
             addr_stack @t0, frame.l6
@@ -27805,10 +27857,10 @@ vm_exec_cmp_tm:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4687
+        // @loc vm.hydro:4705
             t0 = mem64[stack + frame.l11]
             if t0 >=s 0 then
-        // @loc vm.hydro:4688
+        // @loc vm.hydro:4706
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -27822,13 +27874,13 @@ vm_exec_cmp_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:4689
+        // @loc vm.hydro:4707
             t0 = 0
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4691
-        // @loc vm.hydro:4692
+        // @loc vm.hydro:4709
+        // @loc vm.hydro:4710
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -27846,8 +27898,8 @@ vm_exec_cmp_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4693
-        // @loc vm.hydro:4694
+        // @loc vm.hydro:4711
+        // @loc vm.hydro:4712
             a0 := r_s0
             addr_stack @t0, frame.l12
             a1 := t0
@@ -27875,20 +27927,20 @@ vm_exec_cmp_tm:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4695
+        // @loc vm.hydro:4713
             t0 = mem64[stack + frame.l14]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l14]
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4696
+        // @loc vm.hydro:4714
             addr_stack @t0, frame.l13
             a0 := t0
             invoke core.kval_truthy
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4697
+        // @loc vm.hydro:4715
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -27901,7 +27953,7 @@ vm_exec_cmp_tm:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             else
-        // @loc vm.hydro:4699
+        // @loc vm.hydro:4717
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -27914,36 +27966,36 @@ vm_exec_cmp_tm:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             end
-        // @loc vm.hydro:4701
+        // @loc vm.hydro:4719
             t0 = 0
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4703
+        // @loc vm.hydro:4721
             a0 := r_s0
             a1 = 2
             a2 = 43
             invoke vm_set_err_rt
-        // @loc vm.hydro:4704
+        // @loc vm.hydro:4722
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto .L686
+                goto .L689
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L679
-            .L686:
-        // @loc vm.hydro:4705
+            goto .L682
+            .L689:
+        // @loc vm.hydro:4723
             t0 = 1
             r0 := t0
-            goto .L679
+            goto .L682
             end
-            .L685:
-        // @loc vm.hydro:4708
+            .L688:
+        // @loc vm.hydro:4726
             addr_stack @t0, frame.l5
             a0 := t0
             addr_stack @t0, frame.l6
@@ -27952,10 +28004,10 @@ vm_exec_cmp_tm:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l15] = t0
-        // @loc vm.hydro:4709
+        // @loc vm.hydro:4727
             t0 = mem64[stack + frame.l15]
             if t0 >=s 0 then
-        // @loc vm.hydro:4710
+        // @loc vm.hydro:4728
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -27969,13 +28021,13 @@ vm_exec_cmp_tm:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
-        // @loc vm.hydro:4711
+        // @loc vm.hydro:4729
             t0 = 0
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4713
-        // @loc vm.hydro:4714
+        // @loc vm.hydro:4731
+        // @loc vm.hydro:4732
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -27993,8 +28045,8 @@ vm_exec_cmp_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4715
-        // @loc vm.hydro:4716
+        // @loc vm.hydro:4733
+        // @loc vm.hydro:4734
             a0 := r_s0
             addr_stack @t0, frame.l16
             a1 := t0
@@ -28022,20 +28074,20 @@ vm_exec_cmp_tm:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l18] = t0
-        // @loc vm.hydro:4717
+        // @loc vm.hydro:4735
             t0 = mem64[stack + frame.l18]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l18]
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4718
+        // @loc vm.hydro:4736
             addr_stack @t0, frame.l17
             a0 := t0
             invoke core.kval_truthy
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4719
+        // @loc vm.hydro:4737
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -28048,7 +28100,7 @@ vm_exec_cmp_tm:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             else
-        // @loc vm.hydro:4721
+        // @loc vm.hydro:4739
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -28061,50 +28113,50 @@ vm_exec_cmp_tm:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             end
-        // @loc vm.hydro:4723
+        // @loc vm.hydro:4741
             t0 = 0
             r0 := t0
-            goto .L679
+            goto .L682
             end
-        // @loc vm.hydro:4725
+        // @loc vm.hydro:4743
             a0 := r_s0
             a1 = 2
             a2 = 43
             invoke vm_set_err_rt
-        // @loc vm.hydro:4726
+        // @loc vm.hydro:4744
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto .L687
+                goto .L690
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L679
-            .L687:
-        // @loc vm.hydro:4727
+            goto .L682
+            .L690:
+        // @loc vm.hydro:4745
             t0 = 1
             r0 := t0
-        .L679:
+        .L682:
         end
         ret
     end
 
-// @hydro-local vm_exec_test_lti_tm vm *core.VmState vm.hydro 4730 1 0 0 8 7
-// @hydro-local vm_exec_test_lti_tm lhs_v *core.KVal vm.hydro 4730 1 4 0 8 7
-// @hydro-local vm_exec_test_lti_tm imm i64 vm.hydro 4730 0 0 0 8 3
-// @hydro-local vm_exec_test_lti_tm cc u32 vm.hydro 4730 1 1 0 4 7
-// @hydro-local vm_exec_test_lti_tm l core.KVal vm.hydro 4731 0 0 8 16 2
-// @hydro-local vm_exec_test_lti_tm rv core.KVal vm.hydro 4732 0 0 24 16 2
-// @hydro-local vm_exec_test_lti_tm cmp i32 vm.hydro 4735 1 2 0 4 6
-// @hydro-local vm_exec_test_lti_tm fr *core.CallFrame vm.hydro 4737 0 0 40 8 2
-// @hydro-local vm_exec_test_lti_tm mm core.KVal vm.hydro 4743 0 0 48 16 2
-// @hydro-local vm_exec_test_lti_tm res core.KVal vm.hydro 4745 0 0 64 16 2
-// @hydro-local vm_exec_test_lti_tm rc i32 vm.hydro 4746 1 3 0 4 6
-// @hydro-local vm_exec_test_lti_tm fr *core.CallFrame vm.hydro 4748 0 0 80 8 2
-// @loc vm.hydro:4730
+// @hydro-local vm_exec_test_lti_tm vm *core.VmState vm.hydro 4748 1 0 0 8 7
+// @hydro-local vm_exec_test_lti_tm lhs_v *core.KVal vm.hydro 4748 1 4 0 8 7
+// @hydro-local vm_exec_test_lti_tm imm i64 vm.hydro 4748 0 0 0 8 3
+// @hydro-local vm_exec_test_lti_tm cc u32 vm.hydro 4748 1 1 0 4 7
+// @hydro-local vm_exec_test_lti_tm l core.KVal vm.hydro 4749 0 0 8 16 2
+// @hydro-local vm_exec_test_lti_tm rv core.KVal vm.hydro 4750 0 0 24 16 2
+// @hydro-local vm_exec_test_lti_tm cmp i32 vm.hydro 4753 1 2 0 4 6
+// @hydro-local vm_exec_test_lti_tm fr *core.CallFrame vm.hydro 4755 0 0 40 8 2
+// @hydro-local vm_exec_test_lti_tm mm core.KVal vm.hydro 4761 0 0 48 16 2
+// @hydro-local vm_exec_test_lti_tm res core.KVal vm.hydro 4763 0 0 64 16 2
+// @hydro-local vm_exec_test_lti_tm rc i32 vm.hydro 4764 1 3 0 4 6
+// @hydro-local vm_exec_test_lti_tm fr *core.CallFrame vm.hydro 4766 0 0 80 8 2
+// @loc vm.hydro:4748
 align 4
 vm_exec_test_lti_tm:
     do
@@ -28118,19 +28170,19 @@ vm_exec_test_lti_tm:
             mem64[stack + frame.l2] = a2
             r_s1 := a3
             r_s1:32 := r_s1:32
-        // @loc vm.hydro:4731
-        // @loc vm.hydro:4732
-        // @loc vm.hydro:4733
+        // @loc vm.hydro:4749
+        // @loc vm.hydro:4750
+        // @loc vm.hydro:4751
             addr_stack @t0, frame.l4
             a0 := t0
             a1 := r_s4
             invoke core.kval_copy
-        // @loc vm.hydro:4734
+        // @loc vm.hydro:4752
             addr_stack @t0, frame.l5
             a0 := t0
             a1 = mem64[stack + frame.l2]
             invoke core.kval_set_int
-        // @loc vm.hydro:4735
+        // @loc vm.hydro:4753
             addr_stack @t0, frame.l4
             a0 := t0
             addr_stack @t0, frame.l5
@@ -28139,9 +28191,9 @@ vm_exec_test_lti_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s2 := t0
-        // @loc vm.hydro:4736
+        // @loc vm.hydro:4754
             if r_s2 >=s 0 then
-        // @loc vm.hydro:4737
+        // @loc vm.hydro:4755
             t0 = mem32[r_s0 + 140]
             t0 -= 1
             t0:32 := t0:32
@@ -28155,7 +28207,7 @@ vm_exec_test_lti_tm:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:4738
+        // @loc vm.hydro:4756
             t0 := r_s2
             t1 = 1
             if_arch aarch64
@@ -28180,7 +28232,7 @@ vm_exec_test_lti_tm:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
-        // @loc vm.hydro:4739
+        // @loc vm.hydro:4757
             t0 = mem64[stack + frame.l7]
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -28190,13 +28242,13 @@ vm_exec_test_lti_tm:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-        // @loc vm.hydro:4741
+        // @loc vm.hydro:4759
             t0 = 0
             r0 := t0
-            goto .L688
+            goto .L691
             end
-        // @loc vm.hydro:4743
-        // @loc vm.hydro:4744
+        // @loc vm.hydro:4761
+        // @loc vm.hydro:4762
             a0 := r_s0
             addr_stack @t0, frame.l4
             a1 := t0
@@ -28214,8 +28266,8 @@ vm_exec_test_lti_tm:
             invoke vm_get_bin_tm
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:4745
-        // @loc vm.hydro:4746
+        // @loc vm.hydro:4763
+        // @loc vm.hydro:4764
             a0 := r_s0
             addr_stack @t0, frame.l8
             a1 := t0
@@ -28243,13 +28295,13 @@ vm_exec_test_lti_tm:
             t0 := r0
             t0 = sext32(t0)
             r_s3 := t0
-        // @loc vm.hydro:4747
+        // @loc vm.hydro:4765
             if r_s3 ~= 0 then
             t0 := r_s3
             r0 := t0
-            goto .L688
+            goto .L691
             end
-        // @loc vm.hydro:4748
+        // @loc vm.hydro:4766
             t0 = mem32[r_s0 + 140]
             t0 -= 1
             t0:32 := t0:32
@@ -28263,7 +28315,7 @@ vm_exec_test_lti_tm:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4749
+        // @loc vm.hydro:4767
             addr_stack @t0, frame.l9
             a0 := t0
             invoke core.kval_truthy
@@ -28282,7 +28334,7 @@ vm_exec_test_lti_tm:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
-        // @loc vm.hydro:4750
+        // @loc vm.hydro:4768
             t0 = mem64[stack + frame.l11]
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -28292,196 +28344,196 @@ vm_exec_test_lti_tm:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-        // @loc vm.hydro:4752
+        // @loc vm.hydro:4770
             t0 = 0
             r0 := t0
-            goto .L688
+            goto .L691
             end
-        // @loc vm.hydro:4754
+        // @loc vm.hydro:4772
             a0 := r_s0
             a1 = 2
             a2 = 43
             invoke vm_set_err_rt
-        // @loc vm.hydro:4755
+        // @loc vm.hydro:4773
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto .L689
+                goto .L692
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L688
-            .L689:
-        // @loc vm.hydro:4756
+            goto .L691
+            .L692:
+        // @loc vm.hydro:4774
             t0 = 1
             r0 := t0
-        .L688:
+        .L691:
         end
         ret
     end
 
-// @hydro-local vm_step_slow vm *core.VmState vm.hydro 4759 1 0 0 8 7
-// @hydro-local vm_step_slow instr u32 vm.hydro 4759 0 0 0 4 3
-// @hydro-local vm_step_slow fr *core.CallFrame vm.hydro 4760 1 3 0 8 6
-// @hydro-local vm_step_slow cl *core.KClosure vm.hydro 4761 0 0 8 8 2
-// @hydro-local vm_step_slow p *core.KProto vm.hydro 4762 0 0 16 8 2
-// @hydro-local vm_step_slow base u32 vm.hydro 4763 1 1 0 4 6
-// @hydro-local vm_step_slow op u32 vm.hydro 4764 0 0 24 4 2
-// @hydro-local vm_step_slow a u32 vm.hydro 4765 1 2 0 4 6
-// @hydro-local vm_step_slow b u32 vm.hydro 4766 0 0 32 4 2
-// @hydro-local vm_step_slow cc u32 vm.hydro 4767 0 0 40 4 2
-// @hydro-local vm_step_slow bx u32 vm.hydro 4768 0 0 48 4 2
-// @hydro-local vm_step_slow sbx i32 vm.hydro 4769 0 0 56 4 2
-// @hydro-local vm_step_slow rbase u64 vm.hydro 4770 1 4 0 8 6
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4776 0 0 64 8 2
-// @hydro-local vm_step_slow src *core.KVal vm.hydro 4777 0 0 72 8 2
-// @hydro-local vm_step_slow i u64 vm.hydro 4780 0 0 80 8 0
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4781 0 0 88 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4785 0 0 96 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4790 0 0 104 8 2
-// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4793 0 0 112 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4794 0 0 120 8 2
-// @hydro-local vm_step_slow src *core.KVal vm.hydro 4797 0 0 128 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4798 0 0 136 8 2
-// @hydro-local vm_step_slow src *core.KVal vm.hydro 4801 0 0 144 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4802 0 0 152 8 2
-// @hydro-local vm_step_slow uv *core.KUpval vm.hydro 4805 0 0 160 8 2
-// @hydro-local vm_step_slow src *core.KVal vm.hydro 4806 0 0 168 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4807 0 0 176 8 2
-// @hydro-local vm_step_slow uv *core.KUpval vm.hydro 4810 0 0 184 8 2
-// @hydro-local vm_step_slow src *core.KVal vm.hydro 4811 0 0 192 8 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4812 0 0 200 8 2
-// @hydro-local vm_step_slow env_t *core.KTable vm.hydro 4820 0 0 208 8 2
-// @hydro-local vm_step_slow ev core.KVal vm.hydro 4821 0 0 216 16 2
-// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4823 0 0 232 8 2
-// @hydro-local vm_step_slow ks *core.KStr vm.hydro 4828 0 0 240 8 2
-// @hydro-local vm_step_slow env_t *core.KTable vm.hydro 4834 0 0 248 8 2
-// @hydro-local vm_step_slow ev core.KVal vm.hydro 4835 0 0 256 16 2
-// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4837 0 0 272 8 2
-// @hydro-local vm_step_slow val *core.KVal vm.hydro 4838 0 0 280 8 2
-// @hydro-local vm_step_slow env_t *core.KTable vm.hydro 4843 0 0 288 8 2
-// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4844 0 0 296 8 2
-// @hydro-local vm_step_slow ks *core.KStr vm.hydro 4845 0 0 304 8 2
-// @hydro-local vm_step_slow existing core.KVal vm.hydro 4846 0 0 312 16 2
-// @hydro-local vm_step_slow val *core.KVal vm.hydro 4852 0 0 328 8 2
-// @hydro-local vm_step_slow rc i32 vm.hydro 4853 0 0 336 4 2
-// @hydro-local vm_step_slow tbl *core.KTable vm.hydro 4860 0 0 344 8 2
-// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4875 0 0 352 8 2
-// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4880 0 0 360 8 2
-// @hydro-local vm_step_slow cnt u32 vm.hydro 4885 0 0 368 4 2
-// @hydro-local vm_step_slow s0 u32 vm.hydro 4887 0 0 376 4 2
-// @hydro-local vm_step_slow tbl_v *core.KVal vm.hydro 4890 0 0 384 8 2
-// @hydro-local vm_step_slow i u64 vm.hydro 4896 0 0 392 8 0
-// @hydro-local vm_step_slow rc i32 vm.hydro 4897 0 0 400 4 2
-// @hydro-local vm_step_slow tbl_v *core.KVal vm.hydro 4905 0 0 408 8 2
-// @hydro-local vm_step_slow rc i32 vm.hydro 4911 0 0 416 4 2
-// @hydro-local vm_step_slow aop u32 vm.hydro 4921 0 0 424 4 2
-// @hydro-local vm_step_slow imm i64 vm.hydro 4927 0 0 432 8 2
-// @hydro-local vm_step_slow rv core.KVal vm.hydro 4928 0 0 440 16 2
-// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4942 0 0 456 8 2
-// @hydro-local vm_step_slow v *core.KVal vm.hydro 4943 0 0 464 8 2
-// @hydro-local vm_step_slow truthy bool vm.hydro 4944 0 0 472 1 2
-// @hydro-local vm_step_slow sj i32 vm.hydro 4964 0 0 480 4 2
-// @hydro-local vm_step_slow v *core.KVal vm.hydro 4967 0 0 488 8 2
-// @hydro-local vm_step_slow v *core.KVal vm.hydro 4972 0 0 496 8 2
-// @hydro-local vm_step_slow imm i64 vm.hydro 4977 0 0 504 8 2
-// @hydro-local vm_step_slow cp *core.KProto vm.hydro 4982 0 0 512 8 2
-// @hydro-local vm_step_slow ncl *core.KClosure vm.hydro 4983 0 0 520 8 2
-// @hydro-local vm_step_slow i u64 vm.hydro 4990 0 0 528 8 0
-// @hydro-local vm_step_slow info u32 vm.hydro 4991 0 0 536 4 2
-// @hydro-local vm_step_slow is_loc u32 vm.hydro 4992 0 0 544 4 2
-// @hydro-local vm_step_slow uidx u32 vm.hydro 4993 0 0 552 4 2
-// @hydro-local vm_step_slow uv *core.KUpval vm.hydro 4995 0 0 560 8 2
-// @hydro-local vm_step_slow call_slot u32 vm.hydro 5010 0 0 568 4 2
-// @hydro-local vm_step_slow nargs u32 vm.hydro 5011 0 0 576 4 2
-// @hydro-local vm_step_slow rwant u32 vm.hydro 5017 0 0 584 4 2
-// @hydro-local vm_step_slow call_slot u32 vm.hydro 5026 0 0 592 4 2
-// @hydro-local vm_step_slow nargs u32 vm.hydro 5027 0 0 600 4 2
-// @hydro-local vm_step_slow fn_v *core.KVal vm.hydro 5033 0 0 608 8 2
-// @hydro-local vm_step_slow ccl *core.KClosure vm.hydro 5035 0 0 616 8 2
-// @hydro-local vm_step_slow cp *core.KProto vm.hydro 5036 0 0 624 8 2
-// @hydro-local vm_step_slow cms u32 vm.hydro 5037 0 0 632 4 2
-// @hydro-local vm_step_slow need_s u32 vm.hydro 5039 0 0 640 4 2
-// @hydro-local vm_step_slow i u64 vm.hydro 5051 0 0 648 8 0
-// @hydro-local vm_step_slow asrc *core.KVal vm.hydro 5052 0 0 656 8 2
-// @hydro-local vm_step_slow adst *core.KVal vm.hydro 5053 0 0 664 8 2
-// @hydro-local vm_step_slow pi u32 vm.hydro 5056 0 0 672 4 2
-// @hydro-local vm_step_slow pdst *core.KVal vm.hydro 5058 0 0 680 8 2
-// @hydro-local vm_step_slow src_base u32 vm.hydro 5077 0 0 688 4 2
-// @hydro-local vm_step_slow nret u32 vm.hydro 5078 0 0 696 4 2
-// @hydro-local vm_step_slow fslot u32 vm.hydro 5087 0 0 704 4 2
-// @hydro-local vm_step_slow rwant u32 vm.hydro 5088 0 0 712 4 2
-// @hydro-local vm_step_slow is_pc u32 vm.hydro 5089 0 0 720 4 2
-// @hydro-local vm_step_slow stk u64 vm.hydro 5091 0 0 728 8 2
-// @hydro-local vm_step_slow i u64 vm.hydro 5095 0 0 736 8 0
-// @hydro-local vm_step_slow rsrc *core.KVal vm.hydro 5096 0 0 744 8 2
-// @hydro-local vm_step_slow rdst *core.KVal vm.hydro 5097 0 0 752 8 2
-// @hydro-local vm_step_slow i i32 vm.hydro 5101 0 0 760 4 2
-// @hydro-local vm_step_slow rsrc *core.KVal vm.hydro 5103 0 0 768 8 2
-// @hydro-local vm_step_slow rdst *core.KVal vm.hydro 5104 0 0 776 8 2
-// @hydro-local vm_step_slow bdst *core.KVal vm.hydro 5110 0 0 784 8 2
-// @hydro-local vm_step_slow i u64 vm.hydro 5114 0 0 792 8 0
-// @hydro-local vm_step_slow rsrc *core.KVal vm.hydro 5115 0 0 800 8 2
-// @hydro-local vm_step_slow rdst *core.KVal vm.hydro 5116 0 0 808 8 2
-// @hydro-local vm_step_slow vtab_u u64 vm.hydro 5122 0 0 816 8 2
-// @hydro-local vm_step_slow is_stack_va bool vm.hydro 5123 0 0 824 1 2
-// @hydro-local vm_step_slow n i64 vm.hydro 5124 0 0 832 8 2
-// @hydro-local vm_step_slow nk *core.KStr vm.hydro 5128 0 0 840 8 2
-// @hydro-local vm_step_slow nv core.KVal vm.hydro 5134 0 0 848 16 2
-// @hydro-local vm_step_slow ni i64 vm.hydro 5136 0 0 864 8 2
-// @hydro-local vm_step_slow ok bool vm.hydro 5136 0 0 872 1 2
-// @hydro-local vm_step_slow count u32 vm.hydro 5139 0 0 880 4 2
-// @hydro-local vm_step_slow dst_s u32 vm.hydro 5150 0 0 888 4 2
-// @hydro-local vm_step_slow stk u64 vm.hydro 5156 0 0 896 8 2
-// @hydro-local vm_step_slow va_base u32 vm.hydro 5157 0 0 904 4 2
-// @hydro-local vm_step_slow i u64 vm.hydro 5158 0 0 912 8 0
-// @hydro-local vm_step_slow d *core.KVal vm.hydro 5164 0 0 920 8 2
-// @hydro-local vm_step_slow s *core.KVal vm.hydro 5166 0 0 928 8 2
-// @hydro-local vm_step_slow i u64 vm.hydro 5173 0 0 936 8 0
-// @hydro-local vm_step_slow for_base u64 vm.hydro 5189 0 0 944 8 2
-// @hydro-local vm_step_slow init_v *core.KVal vm.hydro 5190 0 0 952 8 2
-// @hydro-local vm_step_slow lim_v *core.KVal vm.hydro 5191 0 0 960 8 2
-// @hydro-local vm_step_slow step_v *core.KVal vm.hydro 5192 0 0 968 8 2
-// @hydro-local vm_step_slow var_v *core.KVal vm.hydro 5193 0 0 976 8 2
-// @hydro-local vm_step_slow iv i64 vm.hydro 5195 0 0 984 8 2
-// @hydro-local vm_step_slow sv i64 vm.hydro 5196 0 0 992 8 2
-// @hydro-local vm_step_slow lv i64 vm.hydro 5202 0 0 1000 8 2
-// @hydro-local vm_step_slow ok bool vm.hydro 5202 0 0 1008 1 2
-// @hydro-local vm_step_slow lf u64 vm.hydro 5204 0 0 1016 8 2
-// @hydro-local vm_step_slow okf bool vm.hydro 5204 0 0 1024 1 2
-// @hydro-local vm_step_slow exp u64 vm.hydro 5214 0 0 1032 8 2
-// @hydro-local vm_step_slow is_neg bool vm.hydro 5215 0 0 1040 1 2
-// @hydro-local vm_step_slow fi u64 vm.hydro 5247 0 0 1048 8 2
-// @hydro-local vm_step_slow ok1 bool vm.hydro 5247 0 0 1056 1 2
-// @hydro-local vm_step_slow fl u64 vm.hydro 5248 0 0 1064 8 2
-// @hydro-local vm_step_slow ok2 bool vm.hydro 5248 0 0 1072 1 2
-// @hydro-local vm_step_slow fs u64 vm.hydro 5249 0 0 1080 8 2
-// @hydro-local vm_step_slow ok3 bool vm.hydro 5249 0 0 1088 1 2
-// @hydro-local vm_step_slow scmp i64 vm.hydro 5257 0 0 1096 8 2
-// @hydro-local vm_step_slow cmp i64 vm.hydro 5258 0 0 1104 8 2
-// @hydro-local vm_step_slow for_base u64 vm.hydro 5270 0 0 1112 8 2
-// @hydro-local vm_step_slow init_v *core.KVal vm.hydro 5271 0 0 1120 8 2
-// @hydro-local vm_step_slow lim_v *core.KVal vm.hydro 5272 0 0 1128 8 2
-// @hydro-local vm_step_slow step_v *core.KVal vm.hydro 5273 0 0 1136 8 2
-// @hydro-local vm_step_slow var_v *core.KVal vm.hydro 5274 0 0 1144 8 2
-// @hydro-local vm_step_slow iv i64 vm.hydro 5276 0 0 1152 8 2
-// @hydro-local vm_step_slow lv i64 vm.hydro 5277 0 0 1160 8 2
-// @hydro-local vm_step_slow sv i64 vm.hydro 5278 0 0 1168 8 2
-// @hydro-local vm_step_slow cont bool vm.hydro 5279 0 0 1176 1 2
-// @hydro-local vm_step_slow next_iv i64 vm.hydro 5286 0 0 1184 8 2
-// @hydro-local vm_step_slow fi u64 vm.hydro 5292 0 0 1192 8 2
-// @hydro-local vm_step_slow scmp i64 vm.hydro 5293 0 0 1200 8 2
-// @hydro-local vm_step_slow cmp i64 vm.hydro 5294 0 0 1208 8 2
-// @hydro-local vm_step_slow call_s u32 vm.hydro 5305 0 0 1216 4 2
-// @hydro-local vm_step_slow saved_fc u32 vm.hydro 5320 0 0 1224 4 2
-// @hydro-local vm_step_slow ok_tf bool vm.hydro 5322 0 0 1232 1 2
-// @hydro-local vm_step_slow rc_tf i32 vm.hydro 5323 0 0 1240 4 2
-// @hydro-local vm_step_slow i u64 vm.hydro 5342 0 0 1248 8 0
-// @hydro-local vm_step_slow first_v *core.KVal vm.hydro 5346 0 0 1256 8 2
-// @loc vm.hydro:4759
+// @hydro-local vm_step_slow vm *core.VmState vm.hydro 4777 1 0 0 8 7
+// @hydro-local vm_step_slow instr u32 vm.hydro 4777 0 0 0 4 3
+// @hydro-local vm_step_slow fr *core.CallFrame vm.hydro 4778 1 3 0 8 6
+// @hydro-local vm_step_slow cl *core.KClosure vm.hydro 4779 0 0 8 8 2
+// @hydro-local vm_step_slow p *core.KProto vm.hydro 4780 0 0 16 8 2
+// @hydro-local vm_step_slow base u32 vm.hydro 4781 1 1 0 4 6
+// @hydro-local vm_step_slow op u32 vm.hydro 4782 0 0 24 4 2
+// @hydro-local vm_step_slow a u32 vm.hydro 4783 1 2 0 4 6
+// @hydro-local vm_step_slow b u32 vm.hydro 4784 0 0 32 4 2
+// @hydro-local vm_step_slow cc u32 vm.hydro 4785 0 0 40 4 2
+// @hydro-local vm_step_slow bx u32 vm.hydro 4786 0 0 48 4 2
+// @hydro-local vm_step_slow sbx i32 vm.hydro 4787 0 0 56 4 2
+// @hydro-local vm_step_slow rbase u64 vm.hydro 4788 1 4 0 8 6
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4794 0 0 64 8 2
+// @hydro-local vm_step_slow src *core.KVal vm.hydro 4795 0 0 72 8 2
+// @hydro-local vm_step_slow i u64 vm.hydro 4798 0 0 80 8 0
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4799 0 0 88 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4803 0 0 96 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4808 0 0 104 8 2
+// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4811 0 0 112 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4812 0 0 120 8 2
+// @hydro-local vm_step_slow src *core.KVal vm.hydro 4815 0 0 128 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4816 0 0 136 8 2
+// @hydro-local vm_step_slow src *core.KVal vm.hydro 4819 0 0 144 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4820 0 0 152 8 2
+// @hydro-local vm_step_slow uv *core.KUpval vm.hydro 4823 0 0 160 8 2
+// @hydro-local vm_step_slow src *core.KVal vm.hydro 4824 0 0 168 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4825 0 0 176 8 2
+// @hydro-local vm_step_slow uv *core.KUpval vm.hydro 4828 0 0 184 8 2
+// @hydro-local vm_step_slow src *core.KVal vm.hydro 4829 0 0 192 8 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4830 0 0 200 8 2
+// @hydro-local vm_step_slow env_t *core.KTable vm.hydro 4838 0 0 208 8 2
+// @hydro-local vm_step_slow ev core.KVal vm.hydro 4839 0 0 216 16 2
+// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4841 0 0 232 8 2
+// @hydro-local vm_step_slow ks *core.KStr vm.hydro 4846 0 0 240 8 2
+// @hydro-local vm_step_slow env_t *core.KTable vm.hydro 4852 0 0 248 8 2
+// @hydro-local vm_step_slow ev core.KVal vm.hydro 4853 0 0 256 16 2
+// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4855 0 0 272 8 2
+// @hydro-local vm_step_slow val *core.KVal vm.hydro 4856 0 0 280 8 2
+// @hydro-local vm_step_slow env_t *core.KTable vm.hydro 4861 0 0 288 8 2
+// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4862 0 0 296 8 2
+// @hydro-local vm_step_slow ks *core.KStr vm.hydro 4863 0 0 304 8 2
+// @hydro-local vm_step_slow existing core.KVal vm.hydro 4864 0 0 312 16 2
+// @hydro-local vm_step_slow val *core.KVal vm.hydro 4870 0 0 328 8 2
+// @hydro-local vm_step_slow rc i32 vm.hydro 4871 0 0 336 4 2
+// @hydro-local vm_step_slow tbl *core.KTable vm.hydro 4878 0 0 344 8 2
+// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4893 0 0 352 8 2
+// @hydro-local vm_step_slow kv *core.KVal vm.hydro 4898 0 0 360 8 2
+// @hydro-local vm_step_slow cnt u32 vm.hydro 4903 0 0 368 4 2
+// @hydro-local vm_step_slow s0 u32 vm.hydro 4905 0 0 376 4 2
+// @hydro-local vm_step_slow tbl_v *core.KVal vm.hydro 4908 0 0 384 8 2
+// @hydro-local vm_step_slow i u64 vm.hydro 4914 0 0 392 8 0
+// @hydro-local vm_step_slow rc i32 vm.hydro 4915 0 0 400 4 2
+// @hydro-local vm_step_slow tbl_v *core.KVal vm.hydro 4923 0 0 408 8 2
+// @hydro-local vm_step_slow rc i32 vm.hydro 4929 0 0 416 4 2
+// @hydro-local vm_step_slow aop u32 vm.hydro 4939 0 0 424 4 2
+// @hydro-local vm_step_slow imm i64 vm.hydro 4945 0 0 432 8 2
+// @hydro-local vm_step_slow rv core.KVal vm.hydro 4946 0 0 440 16 2
+// @hydro-local vm_step_slow dst *core.KVal vm.hydro 4960 0 0 456 8 2
+// @hydro-local vm_step_slow v *core.KVal vm.hydro 4961 0 0 464 8 2
+// @hydro-local vm_step_slow truthy bool vm.hydro 4962 0 0 472 1 2
+// @hydro-local vm_step_slow sj i32 vm.hydro 4982 0 0 480 4 2
+// @hydro-local vm_step_slow v *core.KVal vm.hydro 4985 0 0 488 8 2
+// @hydro-local vm_step_slow v *core.KVal vm.hydro 4990 0 0 496 8 2
+// @hydro-local vm_step_slow imm i64 vm.hydro 4995 0 0 504 8 2
+// @hydro-local vm_step_slow cp *core.KProto vm.hydro 5000 0 0 512 8 2
+// @hydro-local vm_step_slow ncl *core.KClosure vm.hydro 5001 0 0 520 8 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5008 0 0 528 8 0
+// @hydro-local vm_step_slow info u32 vm.hydro 5009 0 0 536 4 2
+// @hydro-local vm_step_slow is_loc u32 vm.hydro 5010 0 0 544 4 2
+// @hydro-local vm_step_slow uidx u32 vm.hydro 5011 0 0 552 4 2
+// @hydro-local vm_step_slow uv *core.KUpval vm.hydro 5013 0 0 560 8 2
+// @hydro-local vm_step_slow call_slot u32 vm.hydro 5028 0 0 568 4 2
+// @hydro-local vm_step_slow nargs u32 vm.hydro 5029 0 0 576 4 2
+// @hydro-local vm_step_slow rwant u32 vm.hydro 5035 0 0 584 4 2
+// @hydro-local vm_step_slow call_slot u32 vm.hydro 5044 0 0 592 4 2
+// @hydro-local vm_step_slow nargs u32 vm.hydro 5045 0 0 600 4 2
+// @hydro-local vm_step_slow fn_v *core.KVal vm.hydro 5051 0 0 608 8 2
+// @hydro-local vm_step_slow ccl *core.KClosure vm.hydro 5053 0 0 616 8 2
+// @hydro-local vm_step_slow cp *core.KProto vm.hydro 5054 0 0 624 8 2
+// @hydro-local vm_step_slow cms u32 vm.hydro 5055 0 0 632 4 2
+// @hydro-local vm_step_slow need_s u32 vm.hydro 5057 0 0 640 4 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5069 0 0 648 8 0
+// @hydro-local vm_step_slow asrc *core.KVal vm.hydro 5070 0 0 656 8 2
+// @hydro-local vm_step_slow adst *core.KVal vm.hydro 5071 0 0 664 8 2
+// @hydro-local vm_step_slow pi u32 vm.hydro 5074 0 0 672 4 2
+// @hydro-local vm_step_slow pdst *core.KVal vm.hydro 5076 0 0 680 8 2
+// @hydro-local vm_step_slow src_base u32 vm.hydro 5095 0 0 688 4 2
+// @hydro-local vm_step_slow nret u32 vm.hydro 5096 0 0 696 4 2
+// @hydro-local vm_step_slow fslot u32 vm.hydro 5105 0 0 704 4 2
+// @hydro-local vm_step_slow rwant u32 vm.hydro 5106 0 0 712 4 2
+// @hydro-local vm_step_slow is_pc u32 vm.hydro 5107 0 0 720 4 2
+// @hydro-local vm_step_slow stk u64 vm.hydro 5109 0 0 728 8 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5113 0 0 736 8 0
+// @hydro-local vm_step_slow rsrc *core.KVal vm.hydro 5114 0 0 744 8 2
+// @hydro-local vm_step_slow rdst *core.KVal vm.hydro 5115 0 0 752 8 2
+// @hydro-local vm_step_slow i i32 vm.hydro 5119 0 0 760 4 2
+// @hydro-local vm_step_slow rsrc *core.KVal vm.hydro 5121 0 0 768 8 2
+// @hydro-local vm_step_slow rdst *core.KVal vm.hydro 5122 0 0 776 8 2
+// @hydro-local vm_step_slow bdst *core.KVal vm.hydro 5128 0 0 784 8 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5132 0 0 792 8 0
+// @hydro-local vm_step_slow rsrc *core.KVal vm.hydro 5133 0 0 800 8 2
+// @hydro-local vm_step_slow rdst *core.KVal vm.hydro 5134 0 0 808 8 2
+// @hydro-local vm_step_slow vtab_u u64 vm.hydro 5140 0 0 816 8 2
+// @hydro-local vm_step_slow is_stack_va bool vm.hydro 5141 0 0 824 1 2
+// @hydro-local vm_step_slow n i64 vm.hydro 5142 0 0 832 8 2
+// @hydro-local vm_step_slow nk *core.KStr vm.hydro 5146 0 0 840 8 2
+// @hydro-local vm_step_slow nv core.KVal vm.hydro 5152 0 0 848 16 2
+// @hydro-local vm_step_slow ni i64 vm.hydro 5154 0 0 864 8 2
+// @hydro-local vm_step_slow ok bool vm.hydro 5154 0 0 872 1 2
+// @hydro-local vm_step_slow count u32 vm.hydro 5157 0 0 880 4 2
+// @hydro-local vm_step_slow dst_s u32 vm.hydro 5168 0 0 888 4 2
+// @hydro-local vm_step_slow stk u64 vm.hydro 5174 0 0 896 8 2
+// @hydro-local vm_step_slow va_base u32 vm.hydro 5175 0 0 904 4 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5176 0 0 912 8 0
+// @hydro-local vm_step_slow d *core.KVal vm.hydro 5182 0 0 920 8 2
+// @hydro-local vm_step_slow s *core.KVal vm.hydro 5184 0 0 928 8 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5191 0 0 936 8 0
+// @hydro-local vm_step_slow for_base u64 vm.hydro 5207 0 0 944 8 2
+// @hydro-local vm_step_slow init_v *core.KVal vm.hydro 5208 0 0 952 8 2
+// @hydro-local vm_step_slow lim_v *core.KVal vm.hydro 5209 0 0 960 8 2
+// @hydro-local vm_step_slow step_v *core.KVal vm.hydro 5210 0 0 968 8 2
+// @hydro-local vm_step_slow var_v *core.KVal vm.hydro 5211 0 0 976 8 2
+// @hydro-local vm_step_slow iv i64 vm.hydro 5213 0 0 984 8 2
+// @hydro-local vm_step_slow sv i64 vm.hydro 5214 0 0 992 8 2
+// @hydro-local vm_step_slow lv i64 vm.hydro 5220 0 0 1000 8 2
+// @hydro-local vm_step_slow ok bool vm.hydro 5220 0 0 1008 1 2
+// @hydro-local vm_step_slow lf u64 vm.hydro 5222 0 0 1016 8 2
+// @hydro-local vm_step_slow okf bool vm.hydro 5222 0 0 1024 1 2
+// @hydro-local vm_step_slow exp u64 vm.hydro 5232 0 0 1032 8 2
+// @hydro-local vm_step_slow is_neg bool vm.hydro 5233 0 0 1040 1 2
+// @hydro-local vm_step_slow fi u64 vm.hydro 5265 0 0 1048 8 2
+// @hydro-local vm_step_slow ok1 bool vm.hydro 5265 0 0 1056 1 2
+// @hydro-local vm_step_slow fl u64 vm.hydro 5266 0 0 1064 8 2
+// @hydro-local vm_step_slow ok2 bool vm.hydro 5266 0 0 1072 1 2
+// @hydro-local vm_step_slow fs u64 vm.hydro 5267 0 0 1080 8 2
+// @hydro-local vm_step_slow ok3 bool vm.hydro 5267 0 0 1088 1 2
+// @hydro-local vm_step_slow scmp i64 vm.hydro 5275 0 0 1096 8 2
+// @hydro-local vm_step_slow cmp i64 vm.hydro 5276 0 0 1104 8 2
+// @hydro-local vm_step_slow for_base u64 vm.hydro 5288 0 0 1112 8 2
+// @hydro-local vm_step_slow init_v *core.KVal vm.hydro 5289 0 0 1120 8 2
+// @hydro-local vm_step_slow lim_v *core.KVal vm.hydro 5290 0 0 1128 8 2
+// @hydro-local vm_step_slow step_v *core.KVal vm.hydro 5291 0 0 1136 8 2
+// @hydro-local vm_step_slow var_v *core.KVal vm.hydro 5292 0 0 1144 8 2
+// @hydro-local vm_step_slow iv i64 vm.hydro 5294 0 0 1152 8 2
+// @hydro-local vm_step_slow lv i64 vm.hydro 5295 0 0 1160 8 2
+// @hydro-local vm_step_slow sv i64 vm.hydro 5296 0 0 1168 8 2
+// @hydro-local vm_step_slow cont bool vm.hydro 5297 0 0 1176 1 2
+// @hydro-local vm_step_slow next_iv i64 vm.hydro 5304 0 0 1184 8 2
+// @hydro-local vm_step_slow fi u64 vm.hydro 5310 0 0 1192 8 2
+// @hydro-local vm_step_slow scmp i64 vm.hydro 5311 0 0 1200 8 2
+// @hydro-local vm_step_slow cmp i64 vm.hydro 5312 0 0 1208 8 2
+// @hydro-local vm_step_slow call_s u32 vm.hydro 5323 0 0 1216 4 2
+// @hydro-local vm_step_slow saved_fc u32 vm.hydro 5338 0 0 1224 4 2
+// @hydro-local vm_step_slow ok_tf bool vm.hydro 5340 0 0 1232 1 2
+// @hydro-local vm_step_slow rc_tf i32 vm.hydro 5341 0 0 1240 4 2
+// @hydro-local vm_step_slow i u64 vm.hydro 5360 0 0 1248 8 0
+// @hydro-local vm_step_slow first_v *core.KVal vm.hydro 5364 0 0 1256 8 2
+// @loc vm.hydro:4777
 align 4
 vm_step_slow:
     do
@@ -28494,7 +28546,7 @@ vm_step_slow:
             t0 := a1
             t0:32 := t0:32
             mem64[stack + frame.l1] = t0
-        // @loc vm.hydro:4760
+        // @loc vm.hydro:4778
             t0 = mem64[r_s0 + 64]
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 140]
@@ -28506,53 +28558,53 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             r_s3 := t0
-        // @loc vm.hydro:4761
+        // @loc vm.hydro:4779
             t0 = mem64[r_s3]
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:4762
+        // @loc vm.hydro:4780
             t0 = mem64[stack + frame.l3]
             t0 = mem64[t0 + 16]
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:4763
+        // @loc vm.hydro:4781
             t0 = mem32[r_s3 + 20]
             r_s1 := t0
-        // @loc vm.hydro:4764
+        // @loc vm.hydro:4782
             t0 = mem64[stack + frame.l1]
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:4765
+        // @loc vm.hydro:4783
             t0 = mem64[stack + frame.l1]
             t0 >>= 8
             t1 = 255
             t0 &= t1
             r_s2 := t0
-        // @loc vm.hydro:4766
+        // @loc vm.hydro:4784
             t0 = mem64[stack + frame.l1]
             t0 >>= 16
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:4767
+        // @loc vm.hydro:4785
             t0 = mem64[stack + frame.l1]
             t0 >>= 24
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:4768
+        // @loc vm.hydro:4786
             t0 = mem64[stack + frame.l1]
             t0 >>= 16
             t1 = 65535
             t0 &= t1
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:4769
+        // @loc vm.hydro:4787
             t0 = mem64[stack + frame.l10]
             t0 = sext32(t0)
             t0 <<= 16
             t0 = sext32(t0)
             t0 >>>= 16
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:4770
+        // @loc vm.hydro:4788
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -28561,10 +28613,10 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             r_s4 := t0
-        // @loc vm.hydro:4772
+        // @loc vm.hydro:4790
             t0 = mem64[stack + frame.l6]
             if t0 >=u 59 then
-                goto _L734
+                goto _L737
             end
             addr @t1, vm_step_slow__jt_1
             t0 = smem32[t1 + t0 * 4]
@@ -28574,10 +28626,10 @@ vm_step_slow:
             elseif_arch aarch64
                 br @t1 // advise:jumptable vm_step_slow__jt_1
             end
-            _L691:
-            goto _L734
-            _L692:
-        // @loc vm.hydro:4776
+            _L694:
+            goto _L737
+            _L695:
+        // @loc vm.hydro:4794
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28586,7 +28638,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:4777
+        // @loc vm.hydro:4795
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l8]
@@ -28595,7 +28647,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:4778
+        // @loc vm.hydro:4796
             t0 = mem64[stack + frame.l13]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l14]
@@ -28616,22 +28668,22 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto _L734
-            _L693:
-        // @loc vm.hydro:4780
+            goto _L737
+            _L696:
+        // @loc vm.hydro:4798
             t0 = 0
             mem64[stack + frame.l15] = t0
             t0 = mem64[stack + frame.l8]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.e0] = t0
-            _L735:
+            _L738:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l15]
             if t0 >=u t1 then
-                goto _L737
+                goto _L740
             end
-        // @loc vm.hydro:4781
+        // @loc vm.hydro:4799
             t0 := r_s4
             mem64[stack + frame.e1] = t0
             t0 := r_s2
@@ -28647,7 +28699,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:4782
+        // @loc vm.hydro:4800
             t0 = mem64[stack + frame.l16]
             mem64[stack + frame.e1] = t0
             t0 = 0
@@ -28665,15 +28717,15 @@ vm_step_slow:
             t0 = 0
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
-            _L736:
+            _L739:
             t0 = mem64[stack + frame.l15]
             t0 += 1
             mem64[stack + frame.l15] = t0
-            goto _L735
-            _L737:
-            goto _L734
-            _L694:
-        // @loc vm.hydro:4785
+            goto _L738
+            _L740:
+            goto _L737
+            _L697:
+        // @loc vm.hydro:4803
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28682,7 +28734,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l17] = t0
-        // @loc vm.hydro:4786
+        // @loc vm.hydro:4804
             t0 = mem64[stack + frame.l17]
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -28694,7 +28746,7 @@ vm_step_slow:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:4787
+        // @loc vm.hydro:4805
             t0 = mem64[stack + frame.l8]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l17]
@@ -28711,7 +28763,7 @@ vm_step_slow:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-        // @loc vm.hydro:4788
+        // @loc vm.hydro:4806
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
             t0 = mem32[r_s3 + 16]
@@ -28719,9 +28771,9 @@ vm_step_slow:
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
             end
-            goto _L734
-            _L695:
-        // @loc vm.hydro:4790
+            goto _L737
+            _L698:
+        // @loc vm.hydro:4808
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28730,7 +28782,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l18] = t0
-        // @loc vm.hydro:4791
+        // @loc vm.hydro:4809
             t0 = mem64[stack + frame.l18]
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -28748,9 +28800,9 @@ vm_step_slow:
             t0 = mem64[stack + frame.l11]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto _L734
-            _L696:
-        // @loc vm.hydro:4793
+            goto _L737
+            _L699:
+        // @loc vm.hydro:4811
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -28760,7 +28812,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l19] = t0
-        // @loc vm.hydro:4794
+        // @loc vm.hydro:4812
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28769,7 +28821,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l20] = t0
-        // @loc vm.hydro:4795
+        // @loc vm.hydro:4813
             t0 = mem64[stack + frame.l20]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l19]
@@ -28790,9 +28842,9 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto _L734
-            _L697:
-        // @loc vm.hydro:4797
+            goto _L737
+            _L700:
+        // @loc vm.hydro:4815
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l10]
@@ -28801,7 +28853,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l21] = t0
-        // @loc vm.hydro:4798
+        // @loc vm.hydro:4816
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28810,7 +28862,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l22] = t0
-        // @loc vm.hydro:4799
+        // @loc vm.hydro:4817
             t0 = mem64[stack + frame.l22]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l21]
@@ -28831,9 +28883,9 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto _L734
-            _L698:
-        // @loc vm.hydro:4801
+            goto _L737
+            _L701:
+        // @loc vm.hydro:4819
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28842,7 +28894,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l23] = t0
-        // @loc vm.hydro:4802
+        // @loc vm.hydro:4820
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l10]
@@ -28851,7 +28903,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l24] = t0
-        // @loc vm.hydro:4803
+        // @loc vm.hydro:4821
             t0 = mem64[stack + frame.l24]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l23]
@@ -28872,9 +28924,9 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto _L734
-            _L699:
-        // @loc vm.hydro:4805
+            goto _L737
+            _L702:
+        // @loc vm.hydro:4823
             t0 = mem64[stack + frame.l3]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -28884,11 +28936,11 @@ vm_step_slow:
             t0 += t1
             t0 = mem64[t0]
             mem64[stack + frame.l25] = t0
-        // @loc vm.hydro:4806
+        // @loc vm.hydro:4824
             t0 = mem64[stack + frame.l25]
             t0 = mem64[t0 + 16]
             mem64[stack + frame.l26] = t0
-        // @loc vm.hydro:4807
+        // @loc vm.hydro:4825
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28897,7 +28949,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l27] = t0
-        // @loc vm.hydro:4808
+        // @loc vm.hydro:4826
             t0 = mem64[stack + frame.l27]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l26]
@@ -28918,9 +28970,9 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            goto _L734
-            _L700:
-        // @loc vm.hydro:4810
+            goto _L737
+            _L703:
+        // @loc vm.hydro:4828
             t0 = mem64[stack + frame.l3]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -28930,7 +28982,7 @@ vm_step_slow:
             t0 += t1
             t0 = mem64[t0]
             mem64[stack + frame.l28] = t0
-        // @loc vm.hydro:4811
+        // @loc vm.hydro:4829
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -28939,11 +28991,11 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l29] = t0
-        // @loc vm.hydro:4812
+        // @loc vm.hydro:4830
             t0 = mem64[stack + frame.l28]
             t0 = mem64[t0 + 16]
             mem64[stack + frame.l30] = t0
-        // @loc vm.hydro:4813
+        // @loc vm.hydro:4831
             t0 = mem64[stack + frame.l30]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l29]
@@ -28964,18 +29016,18 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:4814
+        // @loc vm.hydro:4832
             a0 := r_s0
             t0 = mem64[stack + frame.l28]
             a1 := t0
             a2 = mem64[stack + frame.l29]
             invoke core.gc_barrier_val
-            goto _L734
-            _L701:
-        // @loc vm.hydro:4816
+            goto _L737
+            _L704:
+        // @loc vm.hydro:4834
             t0 = mem64[r_s0 + 88]
             if t0 ~= 0 then
-        // @loc vm.hydro:4817
+        // @loc vm.hydro:4835
             a0 := r_s0
             t0 := r_s1
             t1 = mem64[stack + frame.l10]
@@ -28984,21 +29036,21 @@ vm_step_slow:
             a1 := t0
             invoke vm_close_upvals
             end
-            goto _L734
-            _L702:
-        // @loc vm.hydro:4820
+            goto _L737
+            _L705:
+        // @loc vm.hydro:4838
             a0 := r_s0
             a1 = mem64[stack + frame.l3]
             invoke cur_env
             t0 := r0
             mem64[stack + frame.l31] = t0
-        // @loc vm.hydro:4821
-        // @loc vm.hydro:4822
+        // @loc vm.hydro:4839
+        // @loc vm.hydro:4840
             addr_stack @t0, frame.l32
             a0 := t0
             a1 = mem64[stack + frame.l31]
             invoke core.kval_set_table
-        // @loc vm.hydro:4823
+        // @loc vm.hydro:4841
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -29008,7 +29060,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l33] = t0
-        // @loc vm.hydro:4824
+        // @loc vm.hydro:4842
             a0 := r_s0
             addr_stack @t0, frame.l32
             a1 := t0
@@ -29021,21 +29073,21 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4825
+        // @loc vm.hydro:4843
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:4827
+        // @loc vm.hydro:4845
             t0 = mem64[stack + frame.l31]
             mem64[stack + frame.e0] = t0
             t0 = mem64[r_s0 + 80]
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
-                goto _L738
+                goto _L741
             end
             t0 := r_s1
             t0 += r_s2
@@ -29050,22 +29102,22 @@ vm_step_slow:
             t0 += t1
             t0 = mem32[t0]
             if t0 ~= 0 then
-                goto _L738
+                goto _L741
             end
             t0 = mem64[stack + frame.l33]
             t0 = mem32[t0]
             if t0 ~= 4 then
-                goto _L738
+                goto _L741
             end
-        // @loc vm.hydro:4828
+        // @loc vm.hydro:4846
             t0 = mem64[stack + frame.l33]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l34] = t0
-        // @loc vm.hydro:4829
+        // @loc vm.hydro:4847
             t0 = mem64[stack + frame.l34]
             t0 = mem32[t0 + 16]
             if t0 ~= 4 then
-                goto _L739
+                goto _L742
             end
             t0 = mem64[stack + frame.l34]
             t0 = mem64[t0 + 24]
@@ -29080,9 +29132,9 @@ vm_step_slow:
             invoke rt.rt_memcmp
             t0 := r0
             if t0 ~= 0 then
-                goto _L739
+                goto _L742
             end
-        // @loc vm.hydro:4830
+        // @loc vm.hydro:4848
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -29099,23 +29151,23 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_table
-            _L739:
-            _L738:
-            goto _L734
-            _L703:
-        // @loc vm.hydro:4834
+            _L742:
+            _L741:
+            goto _L737
+            _L706:
+        // @loc vm.hydro:4852
             a0 := r_s0
             a1 = mem64[stack + frame.l3]
             invoke cur_env
             t0 := r0
             mem64[stack + frame.l35] = t0
-        // @loc vm.hydro:4835
-        // @loc vm.hydro:4836
+        // @loc vm.hydro:4853
+        // @loc vm.hydro:4854
             addr_stack @t0, frame.l36
             a0 := t0
             a1 = mem64[stack + frame.l35]
             invoke core.kval_set_table
-        // @loc vm.hydro:4837
+        // @loc vm.hydro:4855
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -29125,7 +29177,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l37] = t0
-        // @loc vm.hydro:4838
+        // @loc vm.hydro:4856
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -29138,7 +29190,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l38] = t0
-        // @loc vm.hydro:4839
+        // @loc vm.hydro:4857
             a0 := r_s0
             addr_stack @t0, frame.l36
             a1 := t0
@@ -29148,22 +29200,22 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4840
+        // @loc vm.hydro:4858
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L704:
-        // @loc vm.hydro:4843
+            goto _L737
+            _L707:
+        // @loc vm.hydro:4861
             a0 := r_s0
             a1 = mem64[stack + frame.l3]
             invoke cur_env
             t0 := r0
             mem64[stack + frame.l39] = t0
-        // @loc vm.hydro:4844
+        // @loc vm.hydro:4862
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -29173,41 +29225,41 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l40] = t0
-        // @loc vm.hydro:4845
+        // @loc vm.hydro:4863
             t0 = mem64[stack + frame.l40]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l41] = t0
-        // @loc vm.hydro:4846
-        // @loc vm.hydro:4847
+        // @loc vm.hydro:4864
+        // @loc vm.hydro:4865
             a0 = mem64[stack + frame.l39]
             a1 = mem64[stack + frame.l41]
             addr_stack @t0, frame.l42
             a2 := t0
             invoke core.ktable_get_str
-        // @loc vm.hydro:4848
+        // @loc vm.hydro:4866
             addr_stack @t0, frame.l42
             t0 = mem32[t0]
             if t0 ~= 0 then
-        // @loc vm.hydro:4849
+        // @loc vm.hydro:4867
             a0 := r_s0
             a1 = 2
             a2 = 40
             invoke vm_set_err_rt
-        // @loc vm.hydro:4850
+        // @loc vm.hydro:4868
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L740
+                goto _L743
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L740:
+            goto _L693
+            _L743:
             else
-        // @loc vm.hydro:4852
+        // @loc vm.hydro:4870
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -29216,7 +29268,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l43] = t0
-        // @loc vm.hydro:4853
+        // @loc vm.hydro:4871
             a0 := r_s0
             a1 = mem64[stack + frame.l39]
             a2 = mem64[stack + frame.l41]
@@ -29225,47 +29277,47 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l44] = t0
-        // @loc vm.hydro:4854
+        // @loc vm.hydro:4872
             t0 = mem64[stack + frame.l44]
             if t0 ~= 0 then
-        // @loc vm.hydro:4855
+        // @loc vm.hydro:4873
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4856
+        // @loc vm.hydro:4874
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
             end
-            goto _L734
-            _L705:
-        // @loc vm.hydro:4860
+            goto _L737
+            _L708:
+        // @loc vm.hydro:4878
             a0 := r_s0
             a1 = mem64[stack + frame.l8]
             a2 = mem64[stack + frame.l9]
             invoke core.ktable_new
             t0 := r0
             mem64[stack + frame.l45] = t0
-        // @loc vm.hydro:4861
+        // @loc vm.hydro:4879
             t0 = mem64[stack + frame.l45]
             if t0 == 0 then
-        // @loc vm.hydro:4862
+        // @loc vm.hydro:4880
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4863
+        // @loc vm.hydro:4881
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:4865
+        // @loc vm.hydro:4883
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -29282,9 +29334,9 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_table
-            goto _L734
-            _L706:
-        // @loc vm.hydro:4867
+            goto _L737
+            _L709:
+        // @loc vm.hydro:4885
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -29324,16 +29376,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4868
+        // @loc vm.hydro:4886
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L707:
-        // @loc vm.hydro:4871
+            goto _L737
+            _L710:
+        // @loc vm.hydro:4889
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -29381,16 +29433,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4872
+        // @loc vm.hydro:4890
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L708:
-        // @loc vm.hydro:4875
+            goto _L737
+            _L711:
+        // @loc vm.hydro:4893
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -29400,7 +29452,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l46] = t0
-        // @loc vm.hydro:4876
+        // @loc vm.hydro:4894
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -29429,16 +29481,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4877
+        // @loc vm.hydro:4895
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L709:
-        // @loc vm.hydro:4880
+            goto _L737
+            _L712:
+        // @loc vm.hydro:4898
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e0] = t0
@@ -29448,7 +29500,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l47] = t0
-        // @loc vm.hydro:4881
+        // @loc vm.hydro:4899
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -29485,29 +29537,29 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4882
+        // @loc vm.hydro:4900
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L710:
-        // @loc vm.hydro:4885
+            goto _L737
+            _L713:
+        // @loc vm.hydro:4903
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.l48] = t0
-        // @loc vm.hydro:4886
+        // @loc vm.hydro:4904
             t0 = mem64[stack + frame.l48]
             if t0 == 0 then
-        // @loc vm.hydro:4887
+        // @loc vm.hydro:4905
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l49] = t0
-        // @loc vm.hydro:4888
+        // @loc vm.hydro:4906
             t0 = mem32[r_s0 + 148]
             t1 = mem64[stack + frame.l49]
             if t0 >u t1 then
@@ -29521,7 +29573,7 @@ vm_step_slow:
             mem64[stack + frame.l48] = t0
             end
             end
-        // @loc vm.hydro:4890
+        // @loc vm.hydro:4908
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -29534,53 +29586,53 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l50] = t0
-        // @loc vm.hydro:4891
+        // @loc vm.hydro:4909
             t0 = mem64[stack + frame.l50]
             t0 = mem32[t0]
             if t0 ~= 5 then
-                goto _L742
+                goto _L745
             end
             t0 = mem64[stack + frame.l50]
             t0 = mem64[t0 + 8]
             if t0 ~= 0 then
-                goto _L741
+                goto _L744
             end
-            _L742:
-        // @loc vm.hydro:4892
+            _L745:
+        // @loc vm.hydro:4910
             a0 := r_s0
             a1 = 2
             a2 = 44
             invoke vm_set_err_rt
-        // @loc vm.hydro:4893
+        // @loc vm.hydro:4911
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L743
+                goto _L746
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L743:
-        // @loc vm.hydro:4894
+            goto _L693
+            _L746:
+        // @loc vm.hydro:4912
             t0 = 0
             r0 := t0
-            goto _L690
-            _L741:
-        // @loc vm.hydro:4896
+            goto _L693
+            _L744:
+        // @loc vm.hydro:4914
             t0 = 0
             mem64[stack + frame.l51] = t0
             t0 = mem64[stack + frame.l48]
             mem64[stack + frame.e0] = t0
-            _L744:
+            _L747:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l51]
             if t0 >=u t1 then
-                goto _L746
+                goto _L749
             end
-        // @loc vm.hydro:4897
+        // @loc vm.hydro:4915
             t0 := r_s0
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l50]
@@ -29621,28 +29673,28 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l52] = t0
-        // @loc vm.hydro:4898
+        // @loc vm.hydro:4916
             t0 = mem64[stack + frame.l52]
             if t0 ~= 0 then
-        // @loc vm.hydro:4899
+        // @loc vm.hydro:4917
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4900
+        // @loc vm.hydro:4918
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            _L745:
+            _L748:
             t0 = mem64[stack + frame.l51]
             t0 += 1
             mem64[stack + frame.l51] = t0
-            goto _L744
-            _L746:
-        // @loc vm.hydro:4903
+            goto _L747
+            _L749:
+        // @loc vm.hydro:4921
             a0 := r_s0
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -29653,9 +29705,9 @@ vm_step_slow:
             t0:32 := t0:32
             a1 := t0
             invoke restore_caller_top
-            goto _L734
-            _L711:
-        // @loc vm.hydro:4905
+            goto _L737
+            _L714:
+        // @loc vm.hydro:4923
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -29668,42 +29720,42 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l53] = t0
-        // @loc vm.hydro:4906
+        // @loc vm.hydro:4924
             t0 = mem64[stack + frame.l53]
             t0 = mem32[t0]
             if t0 ~= 5 then
-                goto _L748
+                goto _L751
             end
             t0 = mem64[stack + frame.l53]
             t0 = mem64[t0 + 8]
             if t0 ~= 0 then
-                goto _L747
+                goto _L750
             end
-            _L748:
-        // @loc vm.hydro:4907
+            _L751:
+        // @loc vm.hydro:4925
             a0 := r_s0
             a1 = 2
             a2 = 44
             invoke vm_set_err_rt
-        // @loc vm.hydro:4908
+        // @loc vm.hydro:4926
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L749
+                goto _L752
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L749:
-        // @loc vm.hydro:4909
+            goto _L693
+            _L752:
+        // @loc vm.hydro:4927
             t0 = 0
             r0 := t0
-            goto _L690
-            _L747:
-        // @loc vm.hydro:4911
+            goto _L693
+            _L750:
+        // @loc vm.hydro:4929
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l53]
@@ -29732,24 +29784,24 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l54] = t0
-        // @loc vm.hydro:4912
+        // @loc vm.hydro:4930
             t0 = mem64[stack + frame.l54]
             if t0 ~= 0 then
-        // @loc vm.hydro:4913
+        // @loc vm.hydro:4931
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4914
+        // @loc vm.hydro:4932
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L712:
-        // @loc vm.hydro:4917
+            goto _L737
+            _L715:
+        // @loc vm.hydro:4935
             a0 := r_s0
             a1 := r_s3
             a2 = mem64[stack + frame.l1]
@@ -29757,25 +29809,25 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4918
+        // @loc vm.hydro:4936
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L713:
-        // @loc vm.hydro:4921
+            goto _L737
+            _L716:
+        // @loc vm.hydro:4939
             t0 = mem64[stack + frame.l6]
             mem64[stack + frame.l55] = t0
-        // @loc vm.hydro:4922
+        // @loc vm.hydro:4940
             t0 = mem64[stack + frame.l55]
             if t0 == 56 then
             t0 = 21
             mem64[stack + frame.l55] = t0
             end
-        // @loc vm.hydro:4923
+        // @loc vm.hydro:4941
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l55]
@@ -29824,24 +29876,24 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4924
+        // @loc vm.hydro:4942
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L714:
-        // @loc vm.hydro:4927
+            goto _L737
+            _L717:
+        // @loc vm.hydro:4945
             t0 = mem64[stack + frame.l9]
             t0 = sext32(t0)
             t0 <<= 24
             t0 = sext32(t0)
             t0 >>>= 24
             mem64[stack + frame.l56] = t0
-        // @loc vm.hydro:4928
-        // @loc vm.hydro:4929
+        // @loc vm.hydro:4946
+        // @loc vm.hydro:4947
             addr_stack @t0, frame.l57
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -29859,7 +29911,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.l56]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:4930
+        // @loc vm.hydro:4948
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = 21
@@ -29897,16 +29949,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4931
+        // @loc vm.hydro:4949
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L715:
-        // @loc vm.hydro:4934
+            goto _L737
+            _L718:
+        // @loc vm.hydro:4952
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
@@ -29955,16 +30007,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4935
+        // @loc vm.hydro:4953
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L716:
-        // @loc vm.hydro:4938
+            goto _L737
+            _L719:
+        // @loc vm.hydro:4956
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
@@ -29993,16 +30045,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4939
+        // @loc vm.hydro:4957
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L717:
-        // @loc vm.hydro:4942
+            goto _L737
+            _L720:
+        // @loc vm.hydro:4960
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -30011,7 +30063,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l58] = t0
-        // @loc vm.hydro:4943
+        // @loc vm.hydro:4961
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l8]
@@ -30020,7 +30072,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l59] = t0
-        // @loc vm.hydro:4944
+        // @loc vm.hydro:4962
             t0 = mem64[stack + frame.l59]
             t0 = mem32[t0]
             t1 = 0
@@ -30033,7 +30085,7 @@ vm_step_slow:
                 movzx @t0:32, r10b
             end
             if t0 == 0 then
-                goto _L750
+                goto _L753
             end
             t0 = mem64[stack + frame.l59]
             t0 = mem32[t0]
@@ -30047,7 +30099,7 @@ vm_step_slow:
                 movzx @t0:32, r10b
             end
             if t0 == 0 then
-                goto _L751
+                goto _L754
             end
             t0 = mem64[stack + frame.l59]
             t0 = mem32[t0 + 4]
@@ -30060,7 +30112,7 @@ vm_step_slow:
                 sete r10b
                 movzx @t0:32, r10b
             end
-            _L751:
+            _L754:
             if_arch aarch64
                 cmp @t0, 0
                 cset @t0:32, eq
@@ -30069,9 +30121,9 @@ vm_step_slow:
                 sete r10b
                 movzx @t0:32, r10b
             end
-            _L750:
+            _L753:
             mem64[stack + frame.l60] = t0
-        // @loc vm.hydro:4945
+        // @loc vm.hydro:4963
             t0 = mem64[stack + frame.l58]
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -30083,7 +30135,7 @@ vm_step_slow:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:4946
+        // @loc vm.hydro:4964
             t0 = mem64[stack + frame.l60]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l58]
@@ -30100,9 +30152,9 @@ vm_step_slow:
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
             end
-            goto _L734
-            _L718:
-        // @loc vm.hydro:4948
+            goto _L737
+            _L721:
+        // @loc vm.hydro:4966
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -30128,16 +30180,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4949
+        // @loc vm.hydro:4967
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L719:
-        // @loc vm.hydro:4952
+            goto _L737
+            _L722:
+        // @loc vm.hydro:4970
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -30177,16 +30229,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4953
+        // @loc vm.hydro:4971
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L720:
-        // @loc vm.hydro:4956
+            goto _L737
+            _L723:
+        // @loc vm.hydro:4974
             a0 := r_s0
             a1 := r_s1
             a2 = mem64[stack + frame.l1]
@@ -30194,16 +30246,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4957
+        // @loc vm.hydro:4975
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L721:
-        // @loc vm.hydro:4960
+            goto _L737
+            _L724:
+        // @loc vm.hydro:4978
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
@@ -30252,21 +30304,21 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4961
+        // @loc vm.hydro:4979
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L722:
-        // @loc vm.hydro:4964
+            goto _L737
+            _L725:
+        // @loc vm.hydro:4982
             t0 = mem64[stack + frame.l1]
             t0 = sext32(t0)
             t0 >>>= 8
             mem64[stack + frame.l61] = t0
-        // @loc vm.hydro:4965
+        // @loc vm.hydro:4983
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l61]
@@ -30274,9 +30326,9 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-            goto _L734
-            _L723:
-        // @loc vm.hydro:4967
+            goto _L737
+            _L726:
+        // @loc vm.hydro:4985
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -30285,24 +30337,24 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l62] = t0
-        // @loc vm.hydro:4968
+        // @loc vm.hydro:4986
             t0 = mem64[stack + frame.l62]
             t0 = mem32[t0]
             if t0 == 0 then
-                goto _L753
+                goto _L756
             end
             t0 = mem64[stack + frame.l62]
             t0 = mem32[t0]
             if t0 ~= 1 then
-                goto _L752
+                goto _L755
             end
             t0 = mem64[stack + frame.l62]
             t0 = mem32[t0 + 4]
             if t0 ~= 0 then
-                goto _L752
+                goto _L755
             end
-            _L753:
-        // @loc vm.hydro:4969
+            _L756:
+        // @loc vm.hydro:4987
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -30310,10 +30362,10 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-            _L752:
-            goto _L734
-            _L724:
-        // @loc vm.hydro:4972
+            _L755:
+            goto _L737
+            _L727:
+        // @loc vm.hydro:4990
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -30322,24 +30374,24 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l63] = t0
-        // @loc vm.hydro:4973
+        // @loc vm.hydro:4991
             t0 = mem64[stack + frame.l63]
             t0 = mem32[t0]
             if t0 == 0 then
-                goto _L754
+                goto _L757
             end
             t0 = mem64[stack + frame.l63]
             t0 = mem32[t0]
             if t0 ~= 1 then
-                goto _L755
+                goto _L758
             end
             t0 = mem64[stack + frame.l63]
             t0 = mem32[t0 + 4]
             if t0 == 0 then
-                goto _L754
+                goto _L757
             end
-            _L755:
-        // @loc vm.hydro:4974
+            _L758:
+        // @loc vm.hydro:4992
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -30347,17 +30399,17 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-            _L754:
-            goto _L734
-            _L725:
-        // @loc vm.hydro:4977
+            _L757:
+            goto _L737
+            _L728:
+        // @loc vm.hydro:4995
             t0 = mem64[stack + frame.l8]
             t0 = sext32(t0)
             t0 <<= 24
             t0 = sext32(t0)
             t0 >>>= 24
             mem64[stack + frame.l64] = t0
-        // @loc vm.hydro:4978
+        // @loc vm.hydro:4996
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -30383,16 +30435,16 @@ vm_step_slow:
             t0 := r0
             t0 = sext32(t0)
             if t0 <s 0 then
-        // @loc vm.hydro:4979
+        // @loc vm.hydro:4997
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-            goto _L734
-            _L726:
-        // @loc vm.hydro:4982
+            goto _L737
+            _L729:
+        // @loc vm.hydro:5000
             t0 = mem64[stack + frame.l4]
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -30402,28 +30454,28 @@ vm_step_slow:
             t0 += t1
             t0 = mem64[t0]
             mem64[stack + frame.l65] = t0
-        // @loc vm.hydro:4983
+        // @loc vm.hydro:5001
             a0 := r_s0
             a1 = mem64[stack + frame.l65]
             invoke core.kclosure_new
             t0 := r0
             mem64[stack + frame.l66] = t0
-        // @loc vm.hydro:4984
+        // @loc vm.hydro:5002
             t0 = mem64[stack + frame.l66]
             if t0 == 0 then
-        // @loc vm.hydro:4985
+        // @loc vm.hydro:5003
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4986
+        // @loc vm.hydro:5004
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:4988
+        // @loc vm.hydro:5006
             t0 = mem64[stack + frame.l66]
             t0 += 48
             mem64[stack + frame.e0] = t0
@@ -30433,25 +30485,25 @@ vm_step_slow:
             t0 := r0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:4989
+        // @loc vm.hydro:5007
             a0 := r_s0
             t0 = mem64[stack + frame.l66]
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:4990
+        // @loc vm.hydro:5008
             t0 = 0
             mem64[stack + frame.l67] = t0
             t0 = mem64[stack + frame.l65]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 36]
             mem64[stack + frame.e0] = t0
-            _L756:
+            _L759:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l67]
             if t0 >=u t1 then
-                goto _L758
+                goto _L761
             end
-        // @loc vm.hydro:4991
+        // @loc vm.hydro:5009
             t0 = mem64[stack + frame.l65]
             t0 = mem64[t0 + 16]
             t0 = mem64[t0 + 16]
@@ -30462,21 +30514,21 @@ vm_step_slow:
             t0 += t1
             t0 = mem32[t0]
             mem64[stack + frame.l68] = t0
-        // @loc vm.hydro:4992
+        // @loc vm.hydro:5010
             t0 = mem64[stack + frame.l68]
             t1 = 255
             t0 &= t1
             mem64[stack + frame.l69] = t0
-        // @loc vm.hydro:4993
+        // @loc vm.hydro:5011
             t0 = mem64[stack + frame.l68]
             t0 >>= 8
             t1 = 65535
             t0 &= t1
             mem64[stack + frame.l70] = t0
-        // @loc vm.hydro:4994
+        // @loc vm.hydro:5012
             t0 = mem64[stack + frame.l69]
             if t0 ~= 0 then
-        // @loc vm.hydro:4995
+        // @loc vm.hydro:5013
             a0 := r_s0
             t0 := r_s1
             t1 = mem64[stack + frame.l70]
@@ -30486,26 +30538,26 @@ vm_step_slow:
             invoke vm_capture_upval
             t0 := r0
             mem64[stack + frame.l71] = t0
-        // @loc vm.hydro:4996
+        // @loc vm.hydro:5014
             t0 = mem64[stack + frame.l71]
             if t0 == 0 then
-        // @loc vm.hydro:4997
+        // @loc vm.hydro:5015
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:4998
+        // @loc vm.hydro:5016
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:4999
+        // @loc vm.hydro:5017
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5001
+        // @loc vm.hydro:5019
             t0 = mem64[stack + frame.l66]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e1] = t0
@@ -30518,7 +30570,7 @@ vm_step_slow:
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
             else
-        // @loc vm.hydro:5003
+        // @loc vm.hydro:5021
             t0 = mem64[stack + frame.l66]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e1] = t0
@@ -30538,22 +30590,22 @@ vm_step_slow:
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
             end
-            _L757:
+            _L760:
             t0 = mem64[stack + frame.l67]
             t0 += 1
             mem64[stack + frame.l67] = t0
-            goto _L756
-            _L758:
-        // @loc vm.hydro:5006
+            goto _L759
+            _L761:
+        // @loc vm.hydro:5024
             a0 := r_s0
             t0 = mem64[stack + frame.l66]
             a1 := t0
             invoke core.gc_barrier_back
-        // @loc vm.hydro:5007
+        // @loc vm.hydro:5025
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5008
+        // @loc vm.hydro:5026
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -30570,20 +30622,20 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_closure
-            goto _L734
-            _L727:
-        // @loc vm.hydro:5010
+            goto _L737
+            _L730:
+        // @loc vm.hydro:5028
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
             mem64[stack + frame.l72] = t0
-        // @loc vm.hydro:5011
+        // @loc vm.hydro:5029
             t0 = 0
             mem64[stack + frame.l73] = t0
-        // @loc vm.hydro:5012
+        // @loc vm.hydro:5030
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:5013
+        // @loc vm.hydro:5031
             t0 = mem32[r_s0 + 148]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l72]
@@ -30607,16 +30659,16 @@ vm_step_slow:
             mem64[stack + frame.l73] = t0
             end
             else
-        // @loc vm.hydro:5015
+        // @loc vm.hydro:5033
             t0 = mem64[stack + frame.l8]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l73] = t0
             end
-        // @loc vm.hydro:5017
+        // @loc vm.hydro:5035
             t0 = 65535
             mem64[stack + frame.l74] = t0
-        // @loc vm.hydro:5018
+        // @loc vm.hydro:5036
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
             t0 = mem64[stack + frame.l9]
@@ -30624,7 +30676,7 @@ vm_step_slow:
             t0:32 := t0:32
             mem64[stack + frame.l74] = t0
             end
-        // @loc vm.hydro:5019
+        // @loc vm.hydro:5037
             a0 := r_s0
             a1 = mem64[stack + frame.l72]
             a2 = mem64[stack + frame.l73]
@@ -30648,44 +30700,44 @@ vm_step_slow:
             invoke vm_do_call
             t0 := r0
             if t0 ~= 0 then
-                goto _L759
+                goto _L762
             end
-        // @loc vm.hydro:5020
+        // @loc vm.hydro:5038
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L759:
-        // @loc vm.hydro:5022
+            goto _L693
+            _L762:
+        // @loc vm.hydro:5040
             t0 = mem64[r_s0 + 248]
             if t0 == 0 then
-                goto _L760
+                goto _L763
             end
             t0 = mem64[r_s0 + 248]
             t0 = mem8[t0 + 88]
             if t0 ~= 0 then
-                goto _L760
+                goto _L763
             end
-        // @loc vm.hydro:5023
+        // @loc vm.hydro:5041
             t0 = 2
             r0 := t0
-            goto _L690
-            _L760:
-            goto _L734
-            _L728:
-        // @loc vm.hydro:5026
+            goto _L693
+            _L763:
+            goto _L737
+            _L731:
+        // @loc vm.hydro:5044
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
             mem64[stack + frame.l75] = t0
-        // @loc vm.hydro:5027
+        // @loc vm.hydro:5045
             t0 = 0
             mem64[stack + frame.l76] = t0
-        // @loc vm.hydro:5028
+        // @loc vm.hydro:5046
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:5029
+        // @loc vm.hydro:5047
             t0 = mem32[r_s0 + 148]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l75]
@@ -30709,13 +30761,13 @@ vm_step_slow:
             mem64[stack + frame.l76] = t0
             end
             else
-        // @loc vm.hydro:5031
+        // @loc vm.hydro:5049
             t0 = mem64[stack + frame.l8]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l76] = t0
             end
-        // @loc vm.hydro:5033
+        // @loc vm.hydro:5051
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -30724,31 +30776,31 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l77] = t0
-        // @loc vm.hydro:5034
+        // @loc vm.hydro:5052
             t0 = mem64[stack + frame.l77]
             t0 = mem32[t0]
             if t0 == 6 then
-        // @loc vm.hydro:5035
+        // @loc vm.hydro:5053
             t0 = mem64[stack + frame.l77]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l78] = t0
-        // @loc vm.hydro:5036
+        // @loc vm.hydro:5054
             t0 = mem64[stack + frame.l78]
             t0 = mem64[t0 + 16]
             mem64[stack + frame.l79] = t0
-        // @loc vm.hydro:5037
+        // @loc vm.hydro:5055
             t0 = mem64[stack + frame.l79]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 48]
             mem64[stack + frame.l80] = t0
-        // @loc vm.hydro:5038
+        // @loc vm.hydro:5056
             t0 = mem64[stack + frame.l79]
             t0 = mem64[t0 + 16]
             t0 = mem32[t0 + 44]
             t1 = 1
             t0 &= t1
             if t0 == 0 then
-        // @loc vm.hydro:5039
+        // @loc vm.hydro:5057
             t0 := r_s1
             t1 = mem64[stack + frame.l80]
             t0 += t1
@@ -30756,7 +30808,7 @@ vm_step_slow:
             t0 += 16
             t0:32 := t0:32
             mem64[stack + frame.l81] = t0
-        // @loc vm.hydro:5040
+        // @loc vm.hydro:5058
             t0 := r_s1
             t1 = mem64[stack + frame.l76]
             t0 += t1
@@ -30773,40 +30825,40 @@ vm_step_slow:
             t0:32 := t0:32
             mem64[stack + frame.l81] = t0
             end
-        // @loc vm.hydro:5041
+        // @loc vm.hydro:5059
             t0 = mem64[stack + frame.l81]
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 192]
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:5042
+        // @loc vm.hydro:5060
             a0 := r_s0
             a1 = mem64[stack + frame.l81]
             invoke vm_ensure_stack
             t0 := r0
             if t0 ~= 0 then
-                goto _L761
+                goto _L764
             end
-        // @loc vm.hydro:5043
+        // @loc vm.hydro:5061
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L762
+                goto _L765
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L762:
-        // @loc vm.hydro:5044
+            goto _L693
+            _L765:
+        // @loc vm.hydro:5062
             t0 = 0
             r0 := t0
-            goto _L690
-            _L761:
-        // @loc vm.hydro:5046
+            goto _L693
+            _L764:
+        // @loc vm.hydro:5064
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -30816,26 +30868,26 @@ vm_step_slow:
             t0 += t1
             r_s4 := t0
             end
-        // @loc vm.hydro:5048
+        // @loc vm.hydro:5066
             t0 = mem64[r_s0 + 88]
             if t0 ~= 0 then
-        // @loc vm.hydro:5049
+        // @loc vm.hydro:5067
             a0 := r_s0
             a1 := r_s1
             invoke vm_close_upvals
             end
-        // @loc vm.hydro:5051
+        // @loc vm.hydro:5069
             t0 = 0
             mem64[stack + frame.l82] = t0
             t0 = mem64[stack + frame.l76]
             mem64[stack + frame.e0] = t0
-            _L763:
+            _L766:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l82]
             if t0 >=u t1 then
-                goto _L765
+                goto _L768
             end
-        // @loc vm.hydro:5052
+        // @loc vm.hydro:5070
             t0 := r_s4
             mem64[stack + frame.e1] = t0
             t0 := r_s2
@@ -30853,7 +30905,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l83] = t0
-        // @loc vm.hydro:5053
+        // @loc vm.hydro:5071
             t0 := r_s4
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l82]
@@ -30862,7 +30914,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l84] = t0
-        // @loc vm.hydro:5054
+        // @loc vm.hydro:5072
             t0 = mem64[stack + frame.l84]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l83]
@@ -30883,23 +30935,23 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
-            _L764:
+            _L767:
             t0 = mem64[stack + frame.l82]
             t0 += 1
             mem64[stack + frame.l82] = t0
-            goto _L763
-            _L765:
-        // @loc vm.hydro:5056
+            goto _L766
+            _L768:
+        // @loc vm.hydro:5074
             t0 = mem64[stack + frame.l76]
             mem64[stack + frame.l85] = t0
-        // @loc vm.hydro:5057
-            _L766:
+        // @loc vm.hydro:5075
+            _L769:
             t0 = mem64[stack + frame.l85]
             t1 = mem64[stack + frame.l80]
             if t0 >=u t1 then
-                goto _L767
+                goto _L770
             end
-        // @loc vm.hydro:5058
+        // @loc vm.hydro:5076
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l85]
@@ -30908,7 +30960,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l86] = t0
-        // @loc vm.hydro:5059
+        // @loc vm.hydro:5077
             t0 = mem64[stack + frame.l86]
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -30926,38 +30978,38 @@ vm_step_slow:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:5060
+        // @loc vm.hydro:5078
             t0 = mem64[stack + frame.l85]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l85] = t0
-            goto _L766
-            _L767:
-        // @loc vm.hydro:5062
+            goto _L769
+            _L770:
+        // @loc vm.hydro:5080
             t0 = mem64[stack + frame.l78]
             mem64[r_s3] = t0
-        // @loc vm.hydro:5063
+        // @loc vm.hydro:5081
             t0 = 0
             mem64[r_s3 + 8] = t0
-        // @loc vm.hydro:5064
+        // @loc vm.hydro:5082
             t0 = 0
             mem32[r_s3 + 16] = t0
-        // @loc vm.hydro:5065
+        // @loc vm.hydro:5083
             t0 = mem64[stack + frame.l80]
             mem32[r_s3 + 36] = t0
-        // @loc vm.hydro:5066
+        // @loc vm.hydro:5084
             t0 := r_s1
             t1 = mem64[stack + frame.l80]
             t0 += t1
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5067
+        // @loc vm.hydro:5085
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
             end
-        // @loc vm.hydro:5070
+        // @loc vm.hydro:5088
             a0 := r_s0
             a1 = mem64[stack + frame.l75]
             a2 = mem64[stack + frame.l76]
@@ -30981,44 +31033,44 @@ vm_step_slow:
             invoke vm_do_call
             t0 := r0
             if t0 ~= 0 then
-                goto _L768
+                goto _L771
             end
-        // @loc vm.hydro:5071
+        // @loc vm.hydro:5089
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L768:
-        // @loc vm.hydro:5073
+            goto _L693
+            _L771:
+        // @loc vm.hydro:5091
             t0 = mem64[r_s0 + 248]
             if t0 == 0 then
-                goto _L769
+                goto _L772
             end
             t0 = mem64[r_s0 + 248]
             t0 = mem8[t0 + 88]
             if t0 ~= 0 then
-                goto _L769
+                goto _L772
             end
-        // @loc vm.hydro:5074
+        // @loc vm.hydro:5092
             t0 = 2
             r0 := t0
-            goto _L690
-            _L769:
-            goto _L734
-            _L729:
-        // @loc vm.hydro:5077
+            goto _L693
+            _L772:
+            goto _L737
+            _L732:
+        // @loc vm.hydro:5095
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
             mem64[stack + frame.l87] = t0
-        // @loc vm.hydro:5078
+        // @loc vm.hydro:5096
             t0 = 0
             mem64[stack + frame.l88] = t0
-        // @loc vm.hydro:5079
+        // @loc vm.hydro:5097
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:5080
+        // @loc vm.hydro:5098
             t0 = mem32[r_s0 + 148]
             t1 = mem64[stack + frame.l87]
             if t0 >u t1 then
@@ -31032,61 +31084,61 @@ vm_step_slow:
             mem64[stack + frame.l88] = t0
             end
             else
-        // @loc vm.hydro:5082
+        // @loc vm.hydro:5100
             t0 = mem64[stack + frame.l8]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l88] = t0
             end
-        // @loc vm.hydro:5084
+        // @loc vm.hydro:5102
             t0 = mem64[r_s0 + 88]
             if t0 ~= 0 then
-        // @loc vm.hydro:5085
+        // @loc vm.hydro:5103
             a0 := r_s0
             a1 := r_s1
             invoke vm_close_upvals
             end
-        // @loc vm.hydro:5087
+        // @loc vm.hydro:5105
             t0 = mem32[r_s3 + 24]
             mem64[stack + frame.l89] = t0
-        // @loc vm.hydro:5088
+        // @loc vm.hydro:5106
             t0 = mem32[r_s3 + 28]
             mem64[stack + frame.l90] = t0
-        // @loc vm.hydro:5089
+        // @loc vm.hydro:5107
             t0 = mem32[r_s3 + 32]
             mem64[stack + frame.l91] = t0
-        // @loc vm.hydro:5090
+        // @loc vm.hydro:5108
             t0 = mem32[r_s0 + 140]
             t0 -= 1
             t0:32 := t0:32
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:5091
+        // @loc vm.hydro:5109
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.l92] = t0
-        // @loc vm.hydro:5092
+        // @loc vm.hydro:5110
             t0 = mem64[stack + frame.l91]
             if t0 ~= 0 then
-        // @loc vm.hydro:5093
+        // @loc vm.hydro:5111
             t0 = mem64[stack + frame.l88]
             if t0 >u 0 then
-        // @loc vm.hydro:5094
+        // @loc vm.hydro:5112
             t0 = mem64[stack + frame.l89]
             t0 += 1
             t0:32 := t0:32
             t1 = mem64[stack + frame.l87]
             if t0 <=u t1 then
-        // @loc vm.hydro:5095
+        // @loc vm.hydro:5113
             t0 = 0
             mem64[stack + frame.l93] = t0
             t0 = mem64[stack + frame.l88]
             mem64[stack + frame.e0] = t0
-            _L770:
+            _L773:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l93]
             if t0 >=u t1 then
-                goto _L772
+                goto _L775
             end
-        // @loc vm.hydro:5096
+        // @loc vm.hydro:5114
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l87]
@@ -31102,7 +31154,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l94] = t0
-        // @loc vm.hydro:5097
+        // @loc vm.hydro:5115
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l89]
@@ -31120,7 +31172,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l95] = t0
-        // @loc vm.hydro:5098
+        // @loc vm.hydro:5116
             t0 = mem64[stack + frame.l95]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l94]
@@ -31141,26 +31193,26 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
-            _L771:
+            _L774:
             t0 = mem64[stack + frame.l93]
             t0 += 1
             mem64[stack + frame.l93] = t0
-            goto _L770
-            _L772:
+            goto _L773
+            _L775:
             else
-        // @loc vm.hydro:5101
+        // @loc vm.hydro:5119
             t0 = mem64[stack + frame.l88]
             t0 = sext32(t0)
             t0 -= 1
             t0 = sext32(t0)
             mem64[stack + frame.l96] = t0
-        // @loc vm.hydro:5102
-            _L773:
+        // @loc vm.hydro:5120
+            _L776:
             t0 = mem64[stack + frame.l96]
             if t0 <s 0 then
-                goto _L774
+                goto _L777
             end
-        // @loc vm.hydro:5103
+        // @loc vm.hydro:5121
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l87]
@@ -31176,7 +31228,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l97] = t0
-        // @loc vm.hydro:5104
+        // @loc vm.hydro:5122
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l89]
@@ -31194,7 +31246,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l98] = t0
-        // @loc vm.hydro:5105
+        // @loc vm.hydro:5123
             t0 = mem64[stack + frame.l98]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l97]
@@ -31215,16 +31267,16 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:5106
+        // @loc vm.hydro:5124
             t0 = mem64[stack + frame.l96]
             t0 -= 1
             t0 = sext32(t0)
             mem64[stack + frame.l96] = t0
-            goto _L773
-            _L774:
+            goto _L776
+            _L777:
             end
             end
-        // @loc vm.hydro:5110
+        // @loc vm.hydro:5128
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l89]
@@ -31233,7 +31285,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l99] = t0
-        // @loc vm.hydro:5111
+        // @loc vm.hydro:5129
             t0 = mem64[stack + frame.l99]
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -31251,7 +31303,7 @@ vm_step_slow:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:5112
+        // @loc vm.hydro:5130
             a0 := r_s0
             a1 = mem64[stack + frame.l89]
             t0 = mem64[stack + frame.l88]
@@ -31261,18 +31313,18 @@ vm_step_slow:
             a3 = mem64[stack + frame.l90]
             invoke adjust_results
             else
-        // @loc vm.hydro:5114
+        // @loc vm.hydro:5132
             t0 = 0
             mem64[stack + frame.l100] = t0
             t0 = mem64[stack + frame.l88]
             mem64[stack + frame.e0] = t0
-            _L775:
+            _L778:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l100]
             if t0 >=u t1 then
-                goto _L777
+                goto _L780
             end
-        // @loc vm.hydro:5115
+        // @loc vm.hydro:5133
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l87]
@@ -31288,7 +31340,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l101] = t0
-        // @loc vm.hydro:5116
+        // @loc vm.hydro:5134
             t0 = mem64[stack + frame.l92]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l89]
@@ -31304,7 +31356,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l102] = t0
-        // @loc vm.hydro:5117
+        // @loc vm.hydro:5135
             t0 = mem64[stack + frame.l102]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l101]
@@ -31325,25 +31377,25 @@ vm_step_slow:
             t0 = mem64[t0 + 8]
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
-            _L776:
+            _L779:
             t0 = mem64[stack + frame.l100]
             t0 += 1
             mem64[stack + frame.l100] = t0
-            goto _L775
-            _L777:
-        // @loc vm.hydro:5119
+            goto _L778
+            _L780:
+        // @loc vm.hydro:5137
             a0 := r_s0
             a1 = mem64[stack + frame.l89]
             a2 = mem64[stack + frame.l88]
             a3 = mem64[stack + frame.l90]
             invoke adjust_results
             end
-            goto _L734
-            _L730:
-        // @loc vm.hydro:5122
+            goto _L737
+            _L733:
+        // @loc vm.hydro:5140
             t0 = mem64[r_s3 + 8]
             mem64[stack + frame.l103] = t0
-        // @loc vm.hydro:5123
+        // @loc vm.hydro:5141
             t0 = mem64[stack + frame.l103]
             t1 = 1
             t0 &= t1
@@ -31357,93 +31409,93 @@ vm_step_slow:
                 movzx @t0:32, r10b
             end
             mem64[stack + frame.l104] = t0
-        // @loc vm.hydro:5124
+        // @loc vm.hydro:5142
             t0 = 0
             mem64[stack + frame.l105] = t0
-        // @loc vm.hydro:5125
+        // @loc vm.hydro:5143
             t0 = mem64[stack + frame.l104]
             if t0 ~= 0 then
-        // @loc vm.hydro:5126
+        // @loc vm.hydro:5144
             t0 = mem64[stack + frame.l103]
             t0 >>= 1
             mem64[stack + frame.l105] = t0
             else
-        // @loc vm.hydro:5127
+        // @loc vm.hydro:5145
             t0 = mem64[stack + frame.l103]
             if t0 ~= 0 then
-        // @loc vm.hydro:5128
+        // @loc vm.hydro:5146
             a0 := r_s0
             a1 = 35
             invoke core.kstr_new_rt
             t0 := r0
             mem64[stack + frame.l106] = t0
-        // @loc vm.hydro:5129
+        // @loc vm.hydro:5147
             t0 = mem64[stack + frame.l106]
             if t0 == 0 then
-        // @loc vm.hydro:5130
+        // @loc vm.hydro:5148
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:5131
+        // @loc vm.hydro:5149
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L778
+                goto _L781
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L778:
-        // @loc vm.hydro:5132
+            goto _L693
+            _L781:
+        // @loc vm.hydro:5150
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5134
-        // @loc vm.hydro:5135
+        // @loc vm.hydro:5152
+        // @loc vm.hydro:5153
             t0 = mem64[r_s3 + 8]
             a0 := t0
             a1 = mem64[stack + frame.l106]
             addr_stack @t0, frame.l107
             a2 := t0
             invoke core.ktable_get_str
-        // @loc vm.hydro:5136
+        // @loc vm.hydro:5154
             addr_stack @t0, frame.l107
             a0 := t0
             invoke core.kval_to_i64
             mem64[stack + frame.l108] = r0
             mem64[stack + frame.l109] = r1
-        // @loc vm.hydro:5137
+        // @loc vm.hydro:5155
             t0 = mem64[stack + frame.l109]
             if t0 == 0 then
-                goto _L779
+                goto _L782
             end
             t0 = mem64[stack + frame.l108]
             if t0 <=s 0 then
-                goto _L779
+                goto _L782
             end
             t0 = mem64[stack + frame.l108]
             mem64[stack + frame.l105] = t0
-            _L779:
+            _L782:
             end
             end
-        // @loc vm.hydro:5139
+        // @loc vm.hydro:5157
             t0 = 0
             mem64[stack + frame.l110] = t0
-        // @loc vm.hydro:5140
+        // @loc vm.hydro:5158
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
-        // @loc vm.hydro:5141
+        // @loc vm.hydro:5159
             t0 = mem64[stack + frame.l9]
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l110] = t0
             else
-        // @loc vm.hydro:5143
+        // @loc vm.hydro:5161
             t0 = mem64[stack + frame.l105]
             mem64[stack + frame.e0] = t0
             a0 := r_s0
@@ -31452,40 +31504,40 @@ vm_step_slow:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >s t1 then
-        // @loc vm.hydro:5144
+        // @loc vm.hydro:5162
             a0 := r_s0
             a1 = 2
             a2 = 51
             invoke vm_set_err_rt
-        // @loc vm.hydro:5145
+        // @loc vm.hydro:5163
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L780
+                goto _L783
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L780:
-        // @loc vm.hydro:5146
+            goto _L693
+            _L783:
+        // @loc vm.hydro:5164
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5148
+        // @loc vm.hydro:5166
             t0 = mem64[stack + frame.l105]
             t0:32 := t0:32
             mem64[stack + frame.l110] = t0
             end
-        // @loc vm.hydro:5150
+        // @loc vm.hydro:5168
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
             mem64[stack + frame.l111] = t0
-        // @loc vm.hydro:5151
+        // @loc vm.hydro:5169
             a0 := r_s0
             t0 = mem64[stack + frame.l111]
             t1 = mem64[stack + frame.l110]
@@ -31497,33 +31549,33 @@ vm_step_slow:
             invoke vm_ensure_stack
             t0 := r0
             if t0 ~= 0 then
-                goto _L781
+                goto _L784
             end
-        // @loc vm.hydro:5152
+        // @loc vm.hydro:5170
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L782
+                goto _L785
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L782:
-        // @loc vm.hydro:5153
+            goto _L693
+            _L785:
+        // @loc vm.hydro:5171
             t0 = 0
             r0 := t0
-            goto _L690
-            _L781:
-        // @loc vm.hydro:5155
+            goto _L693
+            _L784:
+        // @loc vm.hydro:5173
             t0 = mem64[stack + frame.l104]
             if t0 ~= 0 then
-        // @loc vm.hydro:5156
+        // @loc vm.hydro:5174
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.l112] = t0
-        // @loc vm.hydro:5157
+        // @loc vm.hydro:5175
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l105]
@@ -31533,37 +31585,37 @@ vm_step_slow:
             t0 -= t1
             t0:32 := t0:32
             mem64[stack + frame.l113] = t0
-        // @loc vm.hydro:5158
+        // @loc vm.hydro:5176
             t0 = 0
             mem64[stack + frame.l114] = t0
             t0 = mem64[stack + frame.l110]
             mem64[stack + frame.e0] = t0
-            _L783:
+            _L786:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l114]
             if t0 >=u t1 then
-                goto _L785
+                goto _L788
             end
-        // @loc vm.hydro:5159
+        // @loc vm.hydro:5177
             t0 = mem64[r_s0 + 120]
             if t0 == 0 then
-        // @loc vm.hydro:5160
+        // @loc vm.hydro:5178
             a0 := r_s0
             a1 = 3
             a2 = 49
             invoke vm_set_err_rt
-        // @loc vm.hydro:5161
+        // @loc vm.hydro:5179
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5163
+        // @loc vm.hydro:5181
             t0 = mem64[r_s0 + 120]
             t0 -= 1
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5164
+        // @loc vm.hydro:5182
             t0 = mem64[stack + frame.l112]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l111]
@@ -31579,11 +31631,11 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l115] = t0
-        // @loc vm.hydro:5165
+        // @loc vm.hydro:5183
             t0 = mem64[stack + frame.l114]
             t1 = mem64[stack + frame.l105]
             if t0 <s t1 then
-        // @loc vm.hydro:5166
+        // @loc vm.hydro:5184
             t0 = mem64[stack + frame.l112]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l113]
@@ -31599,7 +31651,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l116] = t0
-        // @loc vm.hydro:5167
+        // @loc vm.hydro:5185
             t0 = mem64[stack + frame.l115]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l116]
@@ -31621,7 +31673,7 @@ vm_step_slow:
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
             else
-        // @loc vm.hydro:5169
+        // @loc vm.hydro:5187
             t0 = mem64[stack + frame.l115]
             mem64[stack + frame.e1] = t0
             t0 = 0
@@ -31640,54 +31692,54 @@ vm_step_slow:
             t1 = mem64[stack + frame.e1]
             mem64[t1] = t0
             end
-            _L784:
+            _L787:
             t0 = mem64[stack + frame.l114]
             t0 += 1
             mem64[stack + frame.l114] = t0
-            goto _L783
-            _L785:
+            goto _L786
+            _L788:
             else
-        // @loc vm.hydro:5173
+        // @loc vm.hydro:5191
             t0 = 0
             mem64[stack + frame.l117] = t0
             t0 = mem64[stack + frame.l110]
             mem64[stack + frame.e0] = t0
-            _L786:
+            _L789:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l117]
             if t0 >=u t1 then
-                goto _L788
+                goto _L791
             end
-        // @loc vm.hydro:5174
+        // @loc vm.hydro:5192
             t0 = mem64[r_s0 + 120]
             if t0 == 0 then
-        // @loc vm.hydro:5175
+        // @loc vm.hydro:5193
             a0 := r_s0
             a1 = 3
             a2 = 49
             invoke vm_set_err_rt
-        // @loc vm.hydro:5176
+        // @loc vm.hydro:5194
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5178
+        // @loc vm.hydro:5196
             t0 = mem64[r_s0 + 120]
             t0 -= 1
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5179
+        // @loc vm.hydro:5197
             t0 = mem64[stack + frame.l117]
             t1 = mem64[stack + frame.l105]
             if t0 >=s t1 then
-                goto _L789
+                goto _L792
             end
             t0 = mem64[stack + frame.l103]
             if t0 == 0 then
-                goto _L789
+                goto _L792
             end
-        // @loc vm.hydro:5180
+        // @loc vm.hydro:5198
             t0 = mem64[r_s3 + 8]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l117]
@@ -31713,9 +31765,9 @@ vm_step_slow:
             a0 = mem64[stack + frame.e1]
             a1 = mem64[stack + frame.e2]
             invoke core.ktable_get_int
-            goto _L790
-            _L789:
-        // @loc vm.hydro:5182
+            goto _L793
+            _L792:
+        // @loc vm.hydro:5200
             t0 = mem64[stack + frame.l111]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l117]
@@ -31734,21 +31786,21 @@ vm_step_slow:
             t0 += t1
             a0 := t0
             invoke core.kval_set_nil
+            _L793:
             _L790:
-            _L787:
             t0 = mem64[stack + frame.l117]
             t0 += 1
             mem64[stack + frame.l117] = t0
-            goto _L786
-            _L788:
+            goto _L789
+            _L791:
             end
-        // @loc vm.hydro:5186
+        // @loc vm.hydro:5204
             t0 = mem64[stack + frame.l111]
             t1 = mem64[stack + frame.l110]
             t0 += t1
             t0:32 := t0:32
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:5187
+        // @loc vm.hydro:5205
             t0 = mem64[stack + frame.l111]
             t1 = mem64[stack + frame.l110]
             t0 += t1
@@ -31764,9 +31816,9 @@ vm_step_slow:
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
             end
-            goto _L734
-            _L731:
-        // @loc vm.hydro:5189
+            goto _L737
+            _L734:
+        // @loc vm.hydro:5207
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -31775,92 +31827,49 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l118] = t0
-        // @loc vm.hydro:5190
+        // @loc vm.hydro:5208
             t0 = mem64[stack + frame.l118]
             mem64[stack + frame.l119] = t0
-        // @loc vm.hydro:5191
+        // @loc vm.hydro:5209
             t0 = mem64[stack + frame.l118]
             t0 += 16
             mem64[stack + frame.l120] = t0
-        // @loc vm.hydro:5192
+        // @loc vm.hydro:5210
             t0 = mem64[stack + frame.l118]
             t0 += 32
             mem64[stack + frame.l121] = t0
-        // @loc vm.hydro:5193
+        // @loc vm.hydro:5211
             t0 = mem64[stack + frame.l118]
             t0 += 48
             mem64[stack + frame.l122] = t0
-        // @loc vm.hydro:5194
+        // @loc vm.hydro:5212
             t0 = mem64[stack + frame.l119]
             t0 = mem32[t0]
             if t0 ~= 2 then
-                goto _L791
+                goto _L794
             end
             t0 = mem64[stack + frame.l121]
             t0 = mem32[t0]
             if t0 ~= 2 then
-                goto _L791
+                goto _L794
             end
-        // @loc vm.hydro:5195
+        // @loc vm.hydro:5213
             t0 = mem64[stack + frame.l119]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l123] = t0
-        // @loc vm.hydro:5196
+        // @loc vm.hydro:5214
             t0 = mem64[stack + frame.l121]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l124] = t0
-        // @loc vm.hydro:5197
+        // @loc vm.hydro:5215
             t0 = mem64[stack + frame.l124]
             if t0 == 0 then
-        // @loc vm.hydro:5198
+        // @loc vm.hydro:5216
             a0 := r_s0
             a1 = 2
             a2 = 42
             invoke vm_set_err_rt
-        // @loc vm.hydro:5199
-            a0 := r_s0
-            invoke vm_handle_error
-            t0 := r0
-            if t0 ~= 0 then
-                goto _L792
-            end
-            t0 = 1
-            t0 = -t0
-            t0 = sext32(t0)
-            r0 := t0
-            goto _L690
-            _L792:
-        // @loc vm.hydro:5200
-            t0 = 0
-            r0 := t0
-            goto _L690
-            end
-        // @loc vm.hydro:5202
-            a0 = mem64[stack + frame.l120]
-            invoke core.kval_to_i64
-            mem64[stack + frame.l125] = r0
-            mem64[stack + frame.l126] = r1
-        // @loc vm.hydro:5203
-            t0 = mem64[stack + frame.l126]
-            if t0 ~= 0 then
-                goto _L793
-            end
-        // @loc vm.hydro:5204
-            a0 = mem64[stack + frame.l120]
-            invoke core.kval_to_f64
-            mem64[stack + frame.l127] = r0
-            mem64[stack + frame.l128] = r1
-        // @loc vm.hydro:5205
-            t0 = mem64[stack + frame.l128]
-            if t0 ~= 0 then
-                goto _L794
-            end
-        // @loc vm.hydro:5206
-            a0 := r_s0
-            a1 = 2
-            a2 = 42
-            invoke vm_set_err_rt
-        // @loc vm.hydro:5207
+        // @loc vm.hydro:5217
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
@@ -31871,19 +31880,62 @@ vm_step_slow:
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             _L795:
-        // @loc vm.hydro:5208
+        // @loc vm.hydro:5218
             t0 = 0
             r0 := t0
-            goto _L690
-            _L794:
-        // @loc vm.hydro:5210
+            goto _L693
+            end
+        // @loc vm.hydro:5220
+            a0 = mem64[stack + frame.l120]
+            invoke core.kval_to_i64
+            mem64[stack + frame.l125] = r0
+            mem64[stack + frame.l126] = r1
+        // @loc vm.hydro:5221
+            t0 = mem64[stack + frame.l126]
+            if t0 ~= 0 then
+                goto _L796
+            end
+        // @loc vm.hydro:5222
+            a0 = mem64[stack + frame.l120]
+            invoke core.kval_to_f64
+            mem64[stack + frame.l127] = r0
+            mem64[stack + frame.l128] = r1
+        // @loc vm.hydro:5223
+            t0 = mem64[stack + frame.l128]
+            if t0 ~= 0 then
+                goto _L797
+            end
+        // @loc vm.hydro:5224
+            a0 := r_s0
+            a1 = 2
+            a2 = 42
+            invoke vm_set_err_rt
+        // @loc vm.hydro:5225
+            a0 := r_s0
+            invoke vm_handle_error
+            t0 := r0
+            if t0 ~= 0 then
+                goto _L798
+            end
+            t0 = 1
+            t0 = -t0
+            t0 = sext32(t0)
+            r0 := t0
+            goto _L693
+            _L798:
+        // @loc vm.hydro:5226
+            t0 = 0
+            r0 := t0
+            goto _L693
+            _L797:
+        // @loc vm.hydro:5228
             a0 = mem64[stack + frame.l127]
             invoke core.f64_is_nan
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:5211
+        // @loc vm.hydro:5229
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -31891,18 +31943,18 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-        // @loc vm.hydro:5212
+        // @loc vm.hydro:5230
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5214
+        // @loc vm.hydro:5232
             t0 = mem64[stack + frame.l127]
             t0 >>= 52
             t1 = 2047
             t0 &= t1
             mem64[stack + frame.l129] = t0
-        // @loc vm.hydro:5215
+        // @loc vm.hydro:5233
             t0 = mem64[stack + frame.l127]
             t0 >>= 63
             t1 = 0
@@ -31915,16 +31967,16 @@ vm_step_slow:
                 movzx @t0:32, r10b
             end
             mem64[stack + frame.l130] = t0
-        // @loc vm.hydro:5216
+        // @loc vm.hydro:5234
             t0 = mem64[stack + frame.l129]
             if t0 >=u 1086 then
-        // @loc vm.hydro:5219
+        // @loc vm.hydro:5237
             t0 = mem64[stack + frame.l130]
             if t0 ~= 0 then
-        // @loc vm.hydro:5220
+        // @loc vm.hydro:5238
             t0 = mem64[stack + frame.l124]
             if t0 >s 0 then
-        // @loc vm.hydro:5221
+        // @loc vm.hydro:5239
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -31932,21 +31984,21 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-        // @loc vm.hydro:5222
+        // @loc vm.hydro:5240
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5224
+        // @loc vm.hydro:5242
             movi @t0, 9223372036854775807
             t0 = -t0
             t0 -= 1
             mem64[stack + frame.l125] = t0
             else
-        // @loc vm.hydro:5226
+        // @loc vm.hydro:5244
             t0 = mem64[stack + frame.l124]
             if t0 <s 0 then
-        // @loc vm.hydro:5227
+        // @loc vm.hydro:5245
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -31954,20 +32006,20 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-        // @loc vm.hydro:5228
+        // @loc vm.hydro:5246
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5230
+        // @loc vm.hydro:5248
             movi @t0, 9223372036854775807
             mem64[stack + frame.l125] = t0
             end
             else
-        // @loc vm.hydro:5233
+        // @loc vm.hydro:5251
             t0 = mem64[stack + frame.l124]
             if t0 >s 0 then
-        // @loc vm.hydro:5234
+        // @loc vm.hydro:5252
             a0 = mem64[stack + frame.l127]
             invoke rt.rt_f64_floor
             t0 := r0
@@ -31976,7 +32028,7 @@ vm_step_slow:
             t0 := r0
             mem64[stack + frame.l125] = t0
             else
-        // @loc vm.hydro:5236
+        // @loc vm.hydro:5254
             a0 = mem64[stack + frame.l127]
             invoke rt.rt_f64_ceil
             t0 := r0
@@ -31986,8 +32038,8 @@ vm_step_slow:
             mem64[stack + frame.l125] = t0
             end
             end
-            _L793:
-        // @loc vm.hydro:5240
+            _L796:
+        // @loc vm.hydro:5258
             t0 = mem64[stack + frame.l120]
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -32005,28 +32057,28 @@ vm_step_slow:
             t0 = mem64[stack + frame.l125]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:5241
+        // @loc vm.hydro:5259
             t0 = mem64[stack + frame.l124]
             if t0 <=s 0 then
-                goto _L798
+                goto _L801
             end
             t0 = mem64[stack + frame.l123]
             t1 = mem64[stack + frame.l125]
             if t0 >s t1 then
-                goto _L797
+                goto _L800
             end
-            _L798:
+            _L801:
             t0 = mem64[stack + frame.l124]
             if t0 >=s 0 then
-                goto _L796
+                goto _L799
             end
             t0 = mem64[stack + frame.l123]
             t1 = mem64[stack + frame.l125]
             if t0 >=s t1 then
-                goto _L796
+                goto _L799
             end
-            _L797:
-        // @loc vm.hydro:5242
+            _L800:
+        // @loc vm.hydro:5260
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -32034,9 +32086,9 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-            goto _L799
-            _L796:
-        // @loc vm.hydro:5244
+            goto _L802
+            _L799:
+        // @loc vm.hydro:5262
             t0 = mem64[stack + frame.l122]
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -32054,114 +32106,114 @@ vm_step_slow:
             t0 = mem64[stack + frame.l123]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-            _L799:
-            goto _L800
-            _L791:
-        // @loc vm.hydro:5247
+            _L802:
+            goto _L803
+            _L794:
+        // @loc vm.hydro:5265
             a0 = mem64[stack + frame.l119]
             invoke core.kval_to_f64
             mem64[stack + frame.l131] = r0
             mem64[stack + frame.l132] = r1
-        // @loc vm.hydro:5248
+        // @loc vm.hydro:5266
             a0 = mem64[stack + frame.l120]
             invoke core.kval_to_f64
             mem64[stack + frame.l133] = r0
             mem64[stack + frame.l134] = r1
-        // @loc vm.hydro:5249
+        // @loc vm.hydro:5267
             a0 = mem64[stack + frame.l121]
             invoke core.kval_to_f64
             mem64[stack + frame.l135] = r0
             mem64[stack + frame.l136] = r1
-        // @loc vm.hydro:5250
+        // @loc vm.hydro:5268
             t0 = mem64[stack + frame.l132]
             if t0 == 0 then
-                goto _L802
+                goto _L805
             end
             t0 = mem64[stack + frame.l134]
             if t0 == 0 then
-                goto _L802
+                goto _L805
             end
             t0 = mem64[stack + frame.l136]
             if t0 == 0 then
-                goto _L802
+                goto _L805
             end
             a0 = mem64[stack + frame.l135]
             a1 = 0
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 ~= 0 then
-                goto _L801
+                goto _L804
             end
-            _L802:
-        // @loc vm.hydro:5251
+            _L805:
+        // @loc vm.hydro:5269
             a0 := r_s0
             a1 = 2
             a2 = 42
             invoke vm_set_err_rt
-        // @loc vm.hydro:5252
+        // @loc vm.hydro:5270
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L803
+                goto _L806
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L803:
-            goto _L804
-            _L801:
-        // @loc vm.hydro:5254
+            goto _L693
+            _L806:
+            goto _L807
+            _L804:
+        // @loc vm.hydro:5272
             a0 = mem64[stack + frame.l119]
             a1 = mem64[stack + frame.l131]
             invoke core.kval_set_float
-        // @loc vm.hydro:5255
+        // @loc vm.hydro:5273
             a0 = mem64[stack + frame.l120]
             a1 = mem64[stack + frame.l133]
             invoke core.kval_set_float
-        // @loc vm.hydro:5256
+        // @loc vm.hydro:5274
             a0 = mem64[stack + frame.l121]
             a1 = mem64[stack + frame.l135]
             invoke core.kval_set_float
-        // @loc vm.hydro:5257
+        // @loc vm.hydro:5275
             a0 = mem64[stack + frame.l135]
             a1 = 0
             invoke rt.rt_f64_cmp
             t0 := r0
             mem64[stack + frame.l137] = t0
-        // @loc vm.hydro:5258
+        // @loc vm.hydro:5276
             a0 = mem64[stack + frame.l131]
             a1 = mem64[stack + frame.l133]
             invoke rt.rt_f64_cmp
             t0 := r0
             mem64[stack + frame.l138] = t0
-        // @loc vm.hydro:5259
+        // @loc vm.hydro:5277
             t0 = mem64[stack + frame.l137]
             if t0 <=s 0 then
-                goto _L807
+                goto _L810
             end
             t0 = mem64[stack + frame.l138]
             if t0 >s 0 then
-                goto _L806
+                goto _L809
             end
-            _L807:
+            _L810:
             t0 = mem64[stack + frame.l137]
             if t0 >=s 0 then
-                goto _L808
+                goto _L811
             end
             t0 = mem64[stack + frame.l138]
             if t0 <s 0 then
-                goto _L806
+                goto _L809
             end
-            _L808:
+            _L811:
             t0 = mem64[stack + frame.l138]
             if t0 ~= 2 then
-                goto _L805
+                goto _L808
             end
-            _L806:
-        // @loc vm.hydro:5260
+            _L809:
+        // @loc vm.hydro:5278
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -32169,21 +32221,21 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-            goto _L809
-            _L805:
-        // @loc vm.hydro:5262
+            goto _L812
+            _L808:
+        // @loc vm.hydro:5280
             a0 = mem64[stack + frame.l122]
             a1 = mem64[stack + frame.l131]
             invoke core.kval_set_float
-            _L809:
-            _L804:
-            _L800:
-            goto _L734
-            _L732:
-        // @loc vm.hydro:5267
+            _L812:
+            _L807:
+            _L803:
+            goto _L737
+            _L735:
+        // @loc vm.hydro:5285
             t0 = mem64[r_s0 + 88]
             if t0 ~= 0 then
-        // @loc vm.hydro:5268
+        // @loc vm.hydro:5286
             a0 := r_s0
             t0 := r_s1
             t0 += r_s2
@@ -32193,7 +32245,7 @@ vm_step_slow:
             a1 := t0
             invoke vm_close_upvals
             end
-        // @loc vm.hydro:5270
+        // @loc vm.hydro:5288
             t0 := r_s4
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -32202,44 +32254,44 @@ vm_step_slow:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l139] = t0
-        // @loc vm.hydro:5271
+        // @loc vm.hydro:5289
             t0 = mem64[stack + frame.l139]
             mem64[stack + frame.l140] = t0
-        // @loc vm.hydro:5272
+        // @loc vm.hydro:5290
             t0 = mem64[stack + frame.l139]
             t0 += 16
             mem64[stack + frame.l141] = t0
-        // @loc vm.hydro:5273
+        // @loc vm.hydro:5291
             t0 = mem64[stack + frame.l139]
             t0 += 32
             mem64[stack + frame.l142] = t0
-        // @loc vm.hydro:5274
+        // @loc vm.hydro:5292
             t0 = mem64[stack + frame.l139]
             t0 += 48
             mem64[stack + frame.l143] = t0
-        // @loc vm.hydro:5275
+        // @loc vm.hydro:5293
             t0 = mem64[stack + frame.l140]
             t0 = mem32[t0]
             if t0 == 2 then
-        // @loc vm.hydro:5276
+        // @loc vm.hydro:5294
             t0 = mem64[stack + frame.l140]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l144] = t0
-        // @loc vm.hydro:5277
+        // @loc vm.hydro:5295
             t0 = mem64[stack + frame.l141]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l145] = t0
-        // @loc vm.hydro:5278
+        // @loc vm.hydro:5296
             t0 = mem64[stack + frame.l142]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l146] = t0
-        // @loc vm.hydro:5279
+        // @loc vm.hydro:5297
             t0 = 0
             mem64[stack + frame.l147] = t0
-        // @loc vm.hydro:5280
+        // @loc vm.hydro:5298
             t0 = mem64[stack + frame.l146]
             if t0 >s 0 then
-        // @loc vm.hydro:5281
+        // @loc vm.hydro:5299
             t0 = mem64[stack + frame.l145]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l144]
@@ -32255,7 +32307,7 @@ vm_step_slow:
             mem64[stack + frame.l147] = t0
             end
             else
-        // @loc vm.hydro:5283
+        // @loc vm.hydro:5301
             t0 = mem64[stack + frame.l144]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l145]
@@ -32273,22 +32325,22 @@ vm_step_slow:
             mem64[stack + frame.l147] = t0
             end
             end
-        // @loc vm.hydro:5285
+        // @loc vm.hydro:5303
             t0 = mem64[stack + frame.l147]
             if t0 ~= 0 then
-        // @loc vm.hydro:5286
+        // @loc vm.hydro:5304
             t0 = mem64[stack + frame.l144]
             t1 = mem64[stack + frame.l146]
             t0 += t1
             mem64[stack + frame.l148] = t0
-        // @loc vm.hydro:5287
+        // @loc vm.hydro:5305
             t0 = mem64[stack + frame.l140]
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l148]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:5288
+        // @loc vm.hydro:5306
             t0 = mem64[stack + frame.l143]
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -32306,7 +32358,7 @@ vm_step_slow:
             t0 = mem64[stack + frame.l148]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc vm.hydro:5289
+        // @loc vm.hydro:5307
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -32316,7 +32368,7 @@ vm_step_slow:
             mem32[r_s3 + 16] = t0
             end
             else
-        // @loc vm.hydro:5292
+        // @loc vm.hydro:5310
             t0 = mem64[stack + frame.l140]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -32326,7 +32378,7 @@ vm_step_slow:
             invoke rt.rt_f64_add
             t0 := r0
             mem64[stack + frame.l149] = t0
-        // @loc vm.hydro:5293
+        // @loc vm.hydro:5311
             t0 = mem64[stack + frame.l142]
             t0 = mem64[t0 + 8]
             a0 := t0
@@ -32334,7 +32386,7 @@ vm_step_slow:
             invoke rt.rt_f64_cmp
             t0 := r0
             mem64[stack + frame.l150] = t0
-        // @loc vm.hydro:5294
+        // @loc vm.hydro:5312
             a0 = mem64[stack + frame.l149]
             t0 = mem64[stack + frame.l141]
             t0 = mem64[t0 + 8]
@@ -32342,10 +32394,10 @@ vm_step_slow:
             invoke rt.rt_f64_cmp
             t0 := r0
             mem64[stack + frame.l151] = t0
-        // @loc vm.hydro:5295
+        // @loc vm.hydro:5313
             t0 = mem64[stack + frame.l150]
             if t0 <=s 0 then
-                goto _L812
+                goto _L815
             end
             t0 = mem64[stack + frame.l151]
             mem64[stack + frame.e0] = t0
@@ -32354,36 +32406,36 @@ vm_step_slow:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
-                goto _L811
+                goto _L814
             end
             t0 = mem64[stack + frame.l151]
             if t0 == 0 then
-                goto _L811
+                goto _L814
             end
-            _L812:
+            _L815:
             t0 = mem64[stack + frame.l150]
             if t0 >=s 0 then
-                goto _L810
-            end
-            t0 = mem64[stack + frame.l151]
-            if t0 == 1 then
                 goto _L813
             end
             t0 = mem64[stack + frame.l151]
-            if t0 ~= 0 then
-                goto _L810
+            if t0 == 1 then
+                goto _L816
             end
-            _L813:
-            _L811:
-        // @loc vm.hydro:5296
+            t0 = mem64[stack + frame.l151]
+            if t0 ~= 0 then
+                goto _L813
+            end
+            _L816:
+            _L814:
+        // @loc vm.hydro:5314
             a0 = mem64[stack + frame.l140]
             a1 = mem64[stack + frame.l149]
             invoke core.kval_set_float
-        // @loc vm.hydro:5297
+        // @loc vm.hydro:5315
             a0 = mem64[stack + frame.l143]
             a1 = mem64[stack + frame.l149]
             invoke core.kval_set_float
-        // @loc vm.hydro:5298
+        // @loc vm.hydro:5316
             t0 = mem32[r_s3 + 16]
             t0 = sext32(t0)
             t1 = mem64[stack + frame.l11]
@@ -32391,14 +32443,14 @@ vm_step_slow:
             t0 = sext32(t0)
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
-            _L810:
+            _L813:
             end
-            goto _L734
-            _L733:
-        // @loc vm.hydro:5302
+            goto _L737
+            _L736:
+        // @loc vm.hydro:5320
             t0 = mem64[r_s0 + 88]
             if t0 ~= 0 then
-        // @loc vm.hydro:5303
+        // @loc vm.hydro:5321
             a0 := r_s0
             t0 := r_s1
             t0 += r_s2
@@ -32408,7 +32460,7 @@ vm_step_slow:
             a1 := t0
             invoke vm_close_upvals
             end
-        // @loc vm.hydro:5305
+        // @loc vm.hydro:5323
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s3 + 36]
@@ -32417,7 +32469,7 @@ vm_step_slow:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l152] = t0
-        // @loc vm.hydro:5306
+        // @loc vm.hydro:5324
             a0 := r_s0
             t0 = mem64[stack + frame.l152]
             t1 = mem64[stack + frame.l8]
@@ -32429,27 +32481,27 @@ vm_step_slow:
             invoke vm_ensure_stack
             t0 := r0
             if t0 ~= 0 then
-                goto _L814
+                goto _L817
             end
-        // @loc vm.hydro:5307
+        // @loc vm.hydro:5325
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L815
+                goto _L818
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L815:
-        // @loc vm.hydro:5308
+            goto _L693
+            _L818:
+        // @loc vm.hydro:5326
             t0 = 0
             r0 := t0
-            goto _L690
-            _L814:
-        // @loc vm.hydro:5310
+            goto _L693
+            _L817:
+        // @loc vm.hydro:5328
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l152]
@@ -32472,7 +32524,7 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:5311
+        // @loc vm.hydro:5329
             t0 = mem64[stack + frame.l152]
             t0 += 1
             t0:32 := t0:32
@@ -32501,7 +32553,7 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:5312
+        // @loc vm.hydro:5330
             t0 = mem64[stack + frame.l152]
             t0 += 2
             t0:32 := t0:32
@@ -32530,50 +32582,50 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:5313
+        // @loc vm.hydro:5331
             t0 = mem64[stack + frame.l152]
             t0 += 3
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5315
+        // @loc vm.hydro:5333
             a0 := r_s0
             invoke vm_check_c_depth
             t0 := r0
             if t0 ~= 0 then
-                goto _L816
+                goto _L819
             end
-        // @loc vm.hydro:5316
+        // @loc vm.hydro:5334
             a0 := r_s0
             a1 = 2
             a2 = 51
             invoke vm_set_err_rt
-        // @loc vm.hydro:5317
+        // @loc vm.hydro:5335
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto _L817
+                goto _L820
             end
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
-            _L817:
-        // @loc vm.hydro:5318
+            goto _L693
+            _L820:
+        // @loc vm.hydro:5336
             t0 = 0
             r0 := t0
-            goto _L690
-            _L816:
-        // @loc vm.hydro:5320
+            goto _L693
+            _L819:
+        // @loc vm.hydro:5338
             t0 = mem32[r_s0 + 140]
             mem64[stack + frame.l153] = t0
-        // @loc vm.hydro:5321
+        // @loc vm.hydro:5339
             t0 = mem16[r_s0 + 244]
             t0 += 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:5322
+        // @loc vm.hydro:5340
             a0 := r_s0
             a1 = mem64[stack + frame.l152]
             a2 = 2
@@ -32597,93 +32649,93 @@ vm_step_slow:
             invoke vm_do_call
             t0 := r0
             mem64[stack + frame.l154] = t0
-        // @loc vm.hydro:5323
+        // @loc vm.hydro:5341
             t0 = 0
             mem64[stack + frame.l155] = t0
-        // @loc vm.hydro:5324
+        // @loc vm.hydro:5342
             t0 = mem64[stack + frame.l154]
             if t0 ~= 0 then
-                goto _L818
+                goto _L821
             end
-        // @loc vm.hydro:5325
+        // @loc vm.hydro:5343
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             mem64[stack + frame.l155] = t0
-            goto _L819
-            _L818:
-        // @loc vm.hydro:5326
+            goto _L822
+            _L821:
+        // @loc vm.hydro:5344
             t0 = mem32[r_s0 + 140]
             t1 = mem64[stack + frame.l153]
             if t0 <u t1 then
-        // @loc vm.hydro:5327
+        // @loc vm.hydro:5345
             t0 = 1
             mem64[stack + frame.l155] = t0
             else
-        // @loc vm.hydro:5328
+        // @loc vm.hydro:5346
             t0 = mem32[r_s0 + 140]
             t1 = mem64[stack + frame.l153]
             if t0 >u t1 then
-        // @loc vm.hydro:5329
+        // @loc vm.hydro:5347
             a0 := r_s0
             a1 = mem64[stack + frame.l153]
             invoke vm_run
             t0 := r0
             t0 = sext32(t0)
             if t0 ~= 0 then
-        // @loc vm.hydro:5330
+        // @loc vm.hydro:5348
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             mem64[stack + frame.l155] = t0
             else
-        // @loc vm.hydro:5331
+        // @loc vm.hydro:5349
             t0 = mem32[r_s0 + 140]
             t1 = mem64[stack + frame.l153]
             if t0 <u t1 then
-        // @loc vm.hydro:5332
+        // @loc vm.hydro:5350
             t0 = 1
             mem64[stack + frame.l155] = t0
             end
             end
             end
             end
-            _L819:
-        // @loc vm.hydro:5335
+            _L822:
+        // @loc vm.hydro:5353
             t0 = mem16[r_s0 + 244]
             t0 -= 1
             t0 = zext16(t0)
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:5336
+        // @loc vm.hydro:5354
             t0 = mem64[stack + frame.l155]
             if t0 <s 0 then
-        // @loc vm.hydro:5337
+        // @loc vm.hydro:5355
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5339
+        // @loc vm.hydro:5357
             t0 = mem64[stack + frame.l155]
             if t0 >s 0 then
-        // @loc vm.hydro:5340
+        // @loc vm.hydro:5358
             t0 = 0
             r0 := t0
-            goto _L690
+            goto _L693
             end
-        // @loc vm.hydro:5342
+        // @loc vm.hydro:5360
             t0 = 0
             mem64[stack + frame.l156] = t0
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
-            _L820:
+            _L823:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l156]
             if t0 >=u t1 then
-                goto _L822
+                goto _L825
             end
-        // @loc vm.hydro:5343
+        // @loc vm.hydro:5361
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -32724,13 +32776,13 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            _L821:
+            _L824:
             t0 = mem64[stack + frame.l156]
             t0 += 1
             mem64[stack + frame.l156] = t0
-            goto _L820
-            _L822:
-        // @loc vm.hydro:5345
+            goto _L823
+            _L825:
+        // @loc vm.hydro:5363
             a0 := r_s0
             t0 := r_s1
             mem64[stack + frame.e0] = t0
@@ -32741,7 +32793,7 @@ vm_step_slow:
             t0:32 := t0:32
             a1 := t0
             invoke restore_caller_top
-        // @loc vm.hydro:5346
+        // @loc vm.hydro:5364
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -32756,11 +32808,11 @@ vm_step_slow:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l157] = t0
-        // @loc vm.hydro:5347
+        // @loc vm.hydro:5365
             t0 = mem64[stack + frame.l157]
             t0 = mem32[t0]
             if t0 ~= 0 then
-        // @loc vm.hydro:5348
+        // @loc vm.hydro:5366
             t0 := r_s1
             t0 += r_s2
             t0:32 := t0:32
@@ -32779,30 +32831,30 @@ vm_step_slow:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:5349
+        // @loc vm.hydro:5367
             t0 = mem32[r_s3 + 16]
             t0 += 1
             t0:32 := t0:32
             mem32[r_s3 + 16] = t0
             end
-            goto _L734
-            _L734:
-        // @loc vm.hydro:5352
+            goto _L737
+            _L737:
+        // @loc vm.hydro:5370
             t0 = 0
             r0 := t0
-        _L690:
+        _L693:
         end
         ret
     end
 
-// @hydro-local vm_run vm *core.VmState vm.hydro 5357 1 0 0 8 7
-// @hydro-local vm_run stop_fc u32 vm.hydro 5357 0 0 0 4 3
-// @hydro-local vm_run run_fast u64 vm.hydro 5359 0 0 8 8 2
-// @hydro-local vm_run fr *core.CallFrame vm.hydro 5369 1 1 0 8 6
-// @hydro-local vm_run p *core.KProto vm.hydro 5370 1 3 0 8 6
-// @hydro-local vm_run instr u32 vm.hydro 5371 1 4 0 4 6
-// @hydro-local vm_run step_rc i32 vm.hydro 5373 1 2 0 4 6
-// @loc vm.hydro:5357
+// @hydro-local vm_run vm *core.VmState vm.hydro 5375 1 0 0 8 7
+// @hydro-local vm_run stop_fc u32 vm.hydro 5375 0 0 0 4 3
+// @hydro-local vm_run run_fast u64 vm.hydro 5377 0 0 8 8 2
+// @hydro-local vm_run fr *core.CallFrame vm.hydro 5387 1 1 0 8 6
+// @hydro-local vm_run p *core.KProto vm.hydro 5388 1 3 0 8 6
+// @hydro-local vm_run instr u32 vm.hydro 5389 1 4 0 4 6
+// @hydro-local vm_run step_rc i32 vm.hydro 5391 1 2 0 4 6
+// @loc vm.hydro:5375
 align 4
 vm_run:
     do
@@ -32815,17 +32867,17 @@ vm_run:
             t0 := a1
             t0:32 := t0:32
             mem64[stack + frame.l1] = t0
-        // @loc vm.hydro:5358
+        // @loc vm.hydro:5376
             t0 = mem64[r_s0 + 232]
             if t0 ~= 0 then
-        // @loc vm.hydro:5359
+        // @loc vm.hydro:5377
             t0 = mem64[r_s0 + 232]
             t0 = mem64[t0 + 320]
             mem64[stack + frame.l2] = t0
-        // @loc vm.hydro:5360
+        // @loc vm.hydro:5378
             t0 = mem64[stack + frame.l2]
             if t0 ~= 0 then
-        // @loc vm.hydro:5361
+        // @loc vm.hydro:5379
             a0 = mem64[stack + frame.l2]
             t0 := r_s0
             a1 := t0
@@ -32835,29 +32887,29 @@ vm_run:
             t0 := r0
             t0 = sext32(t0)
             r0 := t0
-            goto .L823
+            goto .L826
             end
             end
-        // @loc vm.hydro:5364
-            .L824:
+        // @loc vm.hydro:5382
+            .L827:
             t0 = mem32[r_s0 + 140]
             t1 = mem64[stack + frame.l1]
             if t0 <=u t1 then
-                goto .L825
+                goto .L828
             end
-        // @loc vm.hydro:5365
+        // @loc vm.hydro:5383
             t0 = mem64[r_s0 + 120]
             if t0 == 0 then
-        // @loc vm.hydro:5366
+        // @loc vm.hydro:5384
             a0 := r_s0
             invoke vm_fuel_err
-            goto .L823
+            goto .L826
             end
-        // @loc vm.hydro:5368
+        // @loc vm.hydro:5386
             t0 = mem64[r_s0 + 120]
             t0 -= 1
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5369
+        // @loc vm.hydro:5387
             t0 = mem32[r_s0 + 140]
             t0 -= 1
             t0:32 := t0:32
@@ -32871,11 +32923,11 @@ vm_run:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s1 := t0
-        // @loc vm.hydro:5370
+        // @loc vm.hydro:5388
             t0 = mem64[r_s1]
             t0 = mem64[t0 + 16]
             r_s3 := t0
-        // @loc vm.hydro:5371
+        // @loc vm.hydro:5389
             t0 = mem64[r_s3 + 16]
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
@@ -32885,44 +32937,44 @@ vm_run:
             t0 += t1
             t0 = mem32[t0]
             r_s4 := t0
-        // @loc vm.hydro:5372
+        // @loc vm.hydro:5390
             t0 = mem32[r_s1 + 16]
             t0 += 1
             t0:32 := t0:32
             mem32[r_s1 + 16] = t0
-        // @loc vm.hydro:5373
+        // @loc vm.hydro:5391
             a0 := r_s0
             a1 := r_s4
             invoke vm_step_slow
             t0 := r0
             t0 = sext32(t0)
             r_s2 := t0
-        // @loc vm.hydro:5374
+        // @loc vm.hydro:5392
             if r_s2 ~= 0 then
-        // @loc vm.hydro:5375
+        // @loc vm.hydro:5393
             t0 := r_s2
             r0 := t0
-            goto .L823
+            goto .L826
             end
-            goto .L824
-            .L825:
-        // @loc vm.hydro:5378
+            goto .L827
+            .L828:
+        // @loc vm.hydro:5396
             t0 = 0
             r0 := t0
-        .L823:
+        .L826:
         end
         ret
     end
 
-// @hydro-local vm_u32_to_dec v u32 vm.hydro 5381 0 0 0 4 3
-// @hydro-local vm_u32_to_dec out *u8 vm.hydro 5381 0 0 8 8 3
-// @hydro-local vm_u32_to_dec tmp [16]u8 vm.hydro 5382 0 0 16 16 2
-// @hydro-local vm_u32_to_dec n u64 vm.hydro 5383 1 0 0 8 6
-// @hydro-local vm_u32_to_dec x u32 vm.hydro 5384 1 1 0 4 6
-// @hydro-local vm_u32_to_dec q u32 vm.hydro 5390 1 3 0 4 6
-// @hydro-local vm_u32_to_dec r u32 vm.hydro 5391 1 4 0 4 6
-// @hydro-local vm_u32_to_dec i u64 vm.hydro 5396 1 2 0 8 4
-// @loc vm.hydro:5381
+// @hydro-local vm_u32_to_dec v u32 vm.hydro 5399 0 0 0 4 3
+// @hydro-local vm_u32_to_dec out *u8 vm.hydro 5399 0 0 8 8 3
+// @hydro-local vm_u32_to_dec tmp [16]u8 vm.hydro 5400 0 0 16 16 2
+// @hydro-local vm_u32_to_dec n u64 vm.hydro 5401 1 0 0 8 6
+// @hydro-local vm_u32_to_dec x u32 vm.hydro 5402 1 1 0 4 6
+// @hydro-local vm_u32_to_dec q u32 vm.hydro 5408 1 3 0 4 6
+// @hydro-local vm_u32_to_dec r u32 vm.hydro 5409 1 4 0 4 6
+// @hydro-local vm_u32_to_dec i u64 vm.hydro 5414 1 2 0 8 4
+// @loc vm.hydro:5399
 align 4
 vm_u32_to_dec:
     do
@@ -32935,14 +32987,14 @@ vm_u32_to_dec:
             t0:32 := t0:32
             mem64[stack + frame.l0] = t0
             mem64[stack + frame.l1] = a1
-        // @loc vm.hydro:5382
-        // @loc vm.hydro:5383
+        // @loc vm.hydro:5400
+        // @loc vm.hydro:5401
             r_s0 = 0
-        // @loc vm.hydro:5384
+        // @loc vm.hydro:5402
             r_s1 = mem64[stack + frame.l0]
-        // @loc vm.hydro:5385
+        // @loc vm.hydro:5403
             if r_s1 == 0 then
-        // @loc vm.hydro:5386
+        // @loc vm.hydro:5404
             t0 = mem64[stack + frame.l1]
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -32952,17 +33004,17 @@ vm_u32_to_dec:
             t0 = 48
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:5387
+        // @loc vm.hydro:5405
             t0 = 1
             r0 := t0
-            goto .L826
+            goto .L829
             end
-        // @loc vm.hydro:5389
-            .L827:
+        // @loc vm.hydro:5407
+            .L830:
             if r_s1 <=u 0 then
-                goto .L828
+                goto .L831
             end
-        // @loc vm.hydro:5390
+        // @loc vm.hydro:5408
             t0 := r_s1
             t1 = 10
             if t1 == 0 then
@@ -32979,7 +33031,7 @@ vm_u32_to_dec:
             end
             t0:32 := t0:32
             r_s3 := t0
-        // @loc vm.hydro:5391
+        // @loc vm.hydro:5409
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -32991,30 +33043,30 @@ vm_u32_to_dec:
             t0 -= t1
             t0:32 := t0:32
             r_s4 := t0
-        // @loc vm.hydro:5392
+        // @loc vm.hydro:5410
             t0 = 48
             t0 += r_s4
             t0:32 := t0:32
             t0 = zext8(t0)
             addr_stack @t1, frame.l2
             mem8[t1 + r_s0] = t0
-        // @loc vm.hydro:5393
+        // @loc vm.hydro:5411
             r_s0 += 1
-        // @loc vm.hydro:5394
+        // @loc vm.hydro:5412
             r_s1 := r_s3
-            goto .L827
-            .L828:
-        // @loc vm.hydro:5396
+            goto .L830
+            .L831:
+        // @loc vm.hydro:5414
             t0 = 0
             r_s2 := t0
             t0 := r_s0
             mem64[stack + frame.e0] = t0
-            .L829:
+            .L832:
             t1 = mem64[stack + frame.e0]
             if r_s2 >=u t1 then
-                goto .L831
+                goto .L834
             end
-        // @loc vm.hydro:5397
+        // @loc vm.hydro:5415
             t0 := r_s0
             t0 -= 1
             t0 -= r_s2
@@ -33022,38 +33074,38 @@ vm_u32_to_dec:
             t0 = mem8[t1 + t0]
             t1 = mem64[stack + frame.l1]
             mem8[t1 + r_s2] = t0
-            .L830:
+            .L833:
             r_s2 += 1
-            goto .L829
-            .L831:
-        // @loc vm.hydro:5399
+            goto .L832
+            .L834:
+        // @loc vm.hydro:5417
             t0 := r_s0
             r0 := t0
-        .L826:
+        .L829:
         end
         ret
     end
 
-// @hydro-local vm_output_unhandled_err vm *core.VmState vm.hydro 5402 1 0 0 8 7
-// @hydro-local vm_output_unhandled_err es *core.KStr vm.hydro 5405 0 0 0 8 2
-// @hydro-local vm_output_unhandled_err es *core.KStr vm.hydro 5413 0 0 8 8 2
-// @hydro-local vm_output_unhandled_err es *core.KStr vm.hydro 5420 1 3 0 8 6
-// @hydro-local vm_output_unhandled_err line u32 vm.hydro 5426 0 0 16 4 2
-// @hydro-local vm_output_unhandled_err src_ptr const*u8 vm.hydro 5427 0 0 24 8 2
-// @hydro-local vm_output_unhandled_err src_len u64 vm.hydro 5428 0 0 32 8 2
-// @hydro-local vm_output_unhandled_err fr *core.CallFrame vm.hydro 5430 0 0 40 8 2
-// @hydro-local vm_output_unhandled_err p *core.KProto vm.hydro 5432 1 4 0 8 6
-// @hydro-local vm_output_unhandled_err pc u32 vm.hydro 5438 0 0 48 4 2
-// @hydro-local vm_output_unhandled_err tb *core.KStr vm.hydro 5447 0 0 56 8 2
-// @hydro-local vm_output_unhandled_err lbuf [16]u8 vm.hydro 5449 0 0 64 16 2
-// @hydro-local vm_output_unhandled_err llen u64 vm.hydro 5450 0 0 80 8 2
-// @hydro-local vm_output_unhandled_err es_len u64 vm.hydro 5451 0 0 88 8 2
-// @hydro-local vm_output_unhandled_err hdr_len u64 vm.hydro 5452 0 0 96 8 2
-// @hydro-local vm_output_unhandled_err sbuf [256]u8 vm.hydro 5453 0 0 104 256 2
-// @hydro-local vm_output_unhandled_err hptr *u8 vm.hydro 5454 1 2 0 8 6
-// @hydro-local vm_output_unhandled_err is_heap bool vm.hydro 5455 0 0 360 1 2
-// @hydro-local vm_output_unhandled_err off u64 vm.hydro 5463 1 1 0 8 6
-// @loc vm.hydro:5402
+// @hydro-local vm_output_unhandled_err vm *core.VmState vm.hydro 5420 1 0 0 8 7
+// @hydro-local vm_output_unhandled_err es *core.KStr vm.hydro 5423 0 0 0 8 2
+// @hydro-local vm_output_unhandled_err es *core.KStr vm.hydro 5431 0 0 8 8 2
+// @hydro-local vm_output_unhandled_err es *core.KStr vm.hydro 5438 1 3 0 8 6
+// @hydro-local vm_output_unhandled_err line u32 vm.hydro 5444 0 0 16 4 2
+// @hydro-local vm_output_unhandled_err src_ptr const*u8 vm.hydro 5445 0 0 24 8 2
+// @hydro-local vm_output_unhandled_err src_len u64 vm.hydro 5446 0 0 32 8 2
+// @hydro-local vm_output_unhandled_err fr *core.CallFrame vm.hydro 5448 0 0 40 8 2
+// @hydro-local vm_output_unhandled_err p *core.KProto vm.hydro 5450 1 4 0 8 6
+// @hydro-local vm_output_unhandled_err pc u32 vm.hydro 5456 0 0 48 4 2
+// @hydro-local vm_output_unhandled_err tb *core.KStr vm.hydro 5465 0 0 56 8 2
+// @hydro-local vm_output_unhandled_err lbuf [16]u8 vm.hydro 5467 0 0 64 16 2
+// @hydro-local vm_output_unhandled_err llen u64 vm.hydro 5468 0 0 80 8 2
+// @hydro-local vm_output_unhandled_err es_len u64 vm.hydro 5469 0 0 88 8 2
+// @hydro-local vm_output_unhandled_err hdr_len u64 vm.hydro 5470 0 0 96 8 2
+// @hydro-local vm_output_unhandled_err sbuf [256]u8 vm.hydro 5471 0 0 104 256 2
+// @hydro-local vm_output_unhandled_err hptr *u8 vm.hydro 5472 1 2 0 8 6
+// @hydro-local vm_output_unhandled_err is_heap bool vm.hydro 5473 0 0 360 1 2
+// @hydro-local vm_output_unhandled_err off u64 vm.hydro 5481 1 1 0 8 6
+// @loc vm.hydro:5420
 align 4
 vm_output_unhandled_err:
     do
@@ -33063,20 +33115,20 @@ vm_output_unhandled_err:
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u8[16], l12: u64, l13: u64, l14: u64, l15: u8[256], l17: u64, e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
-        // @loc vm.hydro:5403
+        // @loc vm.hydro:5421
             t0 = mem32[r_s0 + 52]
             if t0 == 4 then
-        // @loc vm.hydro:5404
+        // @loc vm.hydro:5422
             t0 := r_s0
             t0 += 152
             t0 = mem32[t0]
             if t0 == 4 then
-        // @loc vm.hydro:5405
+        // @loc vm.hydro:5423
             t0 := r_s0
             t0 += 152
             t0 = mem64[t0 + 8]
             mem64[stack + frame.l1] = t0
-        // @loc vm.hydro:5406
+        // @loc vm.hydro:5424
             a0 := r_s0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 24]
@@ -33086,7 +33138,7 @@ vm_output_unhandled_err:
             a2 := t0
             invoke core.vm_out_bytes
             else
-        // @loc vm.hydro:5408
+        // @loc vm.hydro:5426
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             a0 = 50
@@ -33101,13 +33153,13 @@ vm_output_unhandled_err:
             a1 = mem64[stack + frame.e1]
             invoke core.vm_out_bytes
             end
-        // @loc vm.hydro:5410
-            goto .L832
+        // @loc vm.hydro:5428
+            goto .L835
             end
-        // @loc vm.hydro:5412
+        // @loc vm.hydro:5430
             t0 = mem32[r_s0 + 52]
             if t0 == 1 then
-        // @loc vm.hydro:5413
+        // @loc vm.hydro:5431
             a0 := r_s0
             t0 := r_s0
             t0 += 152
@@ -33115,10 +33167,10 @@ vm_output_unhandled_err:
             invoke core.kval_tostring
             t0 := r0
             mem64[stack + frame.l2] = t0
-        // @loc vm.hydro:5414
+        // @loc vm.hydro:5432
             t0 = mem64[stack + frame.l2]
             if t0 ~= 0 then
-        // @loc vm.hydro:5415
+        // @loc vm.hydro:5433
             a0 := r_s0
             t0 = mem64[stack + frame.l2]
             t0 = mem64[t0 + 24]
@@ -33128,10 +33180,10 @@ vm_output_unhandled_err:
             a2 := t0
             invoke core.vm_out_bytes
             end
-        // @loc vm.hydro:5417
-            goto .L832
+        // @loc vm.hydro:5435
+            goto .L835
             end
-        // @loc vm.hydro:5420
+        // @loc vm.hydro:5438
             a0 := r_s0
             t0 := r_s0
             t0 += 152
@@ -33139,34 +33191,34 @@ vm_output_unhandled_err:
             invoke core.kval_tostring
             t0 := r0
             r_s3 := t0
-        // @loc vm.hydro:5421
+        // @loc vm.hydro:5439
             t0 := r_s3
             if t0 == 0 then
-        // @loc vm.hydro:5422
-            goto .L832
+        // @loc vm.hydro:5440
+            goto .L835
             end
-        // @loc vm.hydro:5424
+        // @loc vm.hydro:5442
             a0 := r_s0
             t0 := r_s3
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:5426
+        // @loc vm.hydro:5444
             t0 = 0
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:5427
+        // @loc vm.hydro:5445
             a0 = 121
             invoke rt.rt_str_ptr
             t0 := r0
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:5428
+        // @loc vm.hydro:5446
             a0 = 121
             invoke rt.rt_str_len
             t0 := r0
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:5429
+        // @loc vm.hydro:5447
             t0 = mem32[r_s0 + 140]
             if t0 >u 0 then
-        // @loc vm.hydro:5430
+        // @loc vm.hydro:5448
             t0 = mem32[r_s0 + 140]
             t0 -= 1
             t0:32 := t0:32
@@ -33180,41 +33232,41 @@ vm_output_unhandled_err:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:5431
+        // @loc vm.hydro:5449
             t0 = mem64[stack + frame.l7]
             t0 = mem64[t0]
             if t0 ~= 0 then
-        // @loc vm.hydro:5432
+        // @loc vm.hydro:5450
             t0 = mem64[stack + frame.l7]
             t0 = mem64[t0]
             t0 = mem64[t0 + 16]
             r_s4 := t0
-        // @loc vm.hydro:5433
+        // @loc vm.hydro:5451
             t0 := r_s4
             if t0 ~= 0 then
-        // @loc vm.hydro:5434
+        // @loc vm.hydro:5452
             t0 = mem64[r_s4 + 48]
             if t0 == 0 then
-                goto .L833
+                goto .L836
             end
             t0 = mem64[r_s4 + 48]
             t0 = mem32[t0 + 16]
             if t0 <=u 0 then
-                goto .L833
+                goto .L836
             end
-        // @loc vm.hydro:5435
+        // @loc vm.hydro:5453
             t0 = mem64[r_s4 + 48]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:5436
+        // @loc vm.hydro:5454
             t0 = mem64[r_s4 + 48]
             t0 = mem32[t0 + 16]
             mem64[stack + frame.l6] = t0
-            .L833:
-        // @loc vm.hydro:5438
+            .L836:
+        // @loc vm.hydro:5456
             t0 = 0
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:5439
+        // @loc vm.hydro:5457
             t0 = mem64[stack + frame.l7]
             t0 = mem32[t0 + 16]
             if t0 >u 0 then
@@ -33224,15 +33276,15 @@ vm_output_unhandled_err:
             t0:32 := t0:32
             mem64[stack + frame.l9] = t0
             end
-        // @loc vm.hydro:5440
+        // @loc vm.hydro:5458
             t0 = mem64[r_s4 + 16]
             if t0 == 0 then
-                goto .L834
+                goto .L837
             end
             t0 = mem64[r_s4 + 16]
             t0 = mem64[t0 + 8]
             if t0 == 0 then
-                goto .L834
+                goto .L837
             end
             t0 = mem64[stack + frame.l9]
             mem64[stack + frame.e0] = t0
@@ -33241,9 +33293,9 @@ vm_output_unhandled_err:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L834
+                goto .L837
             end
-        // @loc vm.hydro:5441
+        // @loc vm.hydro:5459
             t0 = mem64[r_s4 + 16]
             t0 = mem64[t0 + 8]
             mem64[stack + frame.e0] = t0
@@ -33253,18 +33305,18 @@ vm_output_unhandled_err:
             t0 += t1
             t0 = mem32[t0]
             mem64[stack + frame.l4] = t0
-            .L834:
+            .L837:
             end
             end
             end
-        // @loc vm.hydro:5447
+        // @loc vm.hydro:5465
             t0 = 0
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:5448
+        // @loc vm.hydro:5466
             t0 = mem64[stack + frame.l4]
             if t0 >u 0 then
-        // @loc vm.hydro:5449
-        // @loc vm.hydro:5450
+        // @loc vm.hydro:5467
+        // @loc vm.hydro:5468
             a0 = mem64[stack + frame.l4]
             addr_stack @t0, frame.l11
             mem64[stack + frame.e0] = t0
@@ -33275,10 +33327,10 @@ vm_output_unhandled_err:
             invoke vm_u32_to_dec
             t0 := r0
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:5451
+        // @loc vm.hydro:5469
             t0 = mem32[r_s3 + 16]
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:5452
+        // @loc vm.hydro:5470
             t0 = mem64[stack + frame.l6]
             t0 += 1
             t1 = mem64[stack + frame.l12]
@@ -33287,40 +33339,40 @@ vm_output_unhandled_err:
             t1 = mem64[stack + frame.l13]
             t0 += t1
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:5453
-        // @loc vm.hydro:5454
+        // @loc vm.hydro:5471
+        // @loc vm.hydro:5472
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s2 := t0
-        // @loc vm.hydro:5455
+        // @loc vm.hydro:5473
             t0 = 0
             mem64[stack + frame.l17] = t0
-        // @loc vm.hydro:5456
+        // @loc vm.hydro:5474
             t0 = mem64[stack + frame.l14]
             if t0 >u 256 then
-        // @loc vm.hydro:5457
+        // @loc vm.hydro:5475
             a0 := r_s0
             a1 = mem64[stack + frame.l14]
             invoke core.heap_alloc_raw
             t0 := r0
             r_s2 := t0
-        // @loc vm.hydro:5458
+        // @loc vm.hydro:5476
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:5459
+        // @loc vm.hydro:5477
             t0 = 1
             mem64[stack + frame.l17] = t0
             end
             end
-        // @loc vm.hydro:5462
+        // @loc vm.hydro:5480
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:5463
+        // @loc vm.hydro:5481
             r_s1 = 0
-        // @loc vm.hydro:5464
+        // @loc vm.hydro:5482
             t0 := r_s2
             t0 += r_s1
             a0 := t0
@@ -33328,15 +33380,15 @@ vm_output_unhandled_err:
             a2 = mem64[stack + frame.l6]
             invoke rt.rt_memcpy
             t0 := r0
-        // @loc vm.hydro:5465
+        // @loc vm.hydro:5483
             t0 = mem64[stack + frame.l6]
             r_s1 += t0
-        // @loc vm.hydro:5466
+        // @loc vm.hydro:5484
             t0 = 58
             mem8[r_s2 + r_s1] = t0
-        // @loc vm.hydro:5467
+        // @loc vm.hydro:5485
             r_s1 += 1
-        // @loc vm.hydro:5468
+        // @loc vm.hydro:5486
             t0 := r_s2
             t0 += r_s1
             a0 := t0
@@ -33349,24 +33401,24 @@ vm_output_unhandled_err:
             a2 = mem64[stack + frame.l12]
             invoke rt.rt_memcpy
             t0 := r0
-        // @loc vm.hydro:5469
+        // @loc vm.hydro:5487
             t0 = mem64[stack + frame.l12]
             r_s1 += t0
-        // @loc vm.hydro:5470
+        // @loc vm.hydro:5488
             t0 = 58
             mem8[r_s2 + r_s1] = t0
-        // @loc vm.hydro:5471
+        // @loc vm.hydro:5489
             t0 := r_s1
             t0 += 1
             t1 := t0
             t0 = 32
             mem8[r_s2 + t1] = t0
-        // @loc vm.hydro:5472
+        // @loc vm.hydro:5490
             r_s1 += 2
-        // @loc vm.hydro:5473
+        // @loc vm.hydro:5491
             t0 = mem64[stack + frame.l13]
             if t0 >u 0 then
-        // @loc vm.hydro:5474
+        // @loc vm.hydro:5492
             t0 := r_s2
             t0 += r_s1
             a0 := t0
@@ -33376,7 +33428,7 @@ vm_output_unhandled_err:
             invoke rt.rt_memcpy
             t0 := r0
             end
-        // @loc vm.hydro:5476
+        // @loc vm.hydro:5494
             a0 := r_s0
             t0 := r_s2
             a1 := t0
@@ -33393,16 +33445,16 @@ vm_output_unhandled_err:
             invoke std.kahlua_format_traceback
             t0 := r0
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:5477
+        // @loc vm.hydro:5495
             t0 = mem64[stack + frame.l17]
             if t0 ~= 0 then
-        // @loc vm.hydro:5478
+        // @loc vm.hydro:5496
             a0 := r_s0
             a1 := r_s2
             invoke core.heap_free_raw
             end
             else
-        // @loc vm.hydro:5481
+        // @loc vm.hydro:5499
             a0 := r_s0
             t0 = mem64[r_s3 + 24]
             a1 := t0
@@ -33422,7 +33474,7 @@ vm_output_unhandled_err:
             mem64[stack + frame.l10] = t0
             end
             else
-        // @loc vm.hydro:5484
+        // @loc vm.hydro:5502
             a0 := r_s0
             t0 = mem64[r_s3 + 24]
             a1 := t0
@@ -33441,14 +33493,14 @@ vm_output_unhandled_err:
             t0 := r0
             mem64[stack + frame.l10] = t0
             end
-        // @loc vm.hydro:5487
+        // @loc vm.hydro:5505
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5488
+        // @loc vm.hydro:5506
             t0 = mem64[stack + frame.l10]
             if t0 ~= 0 then
-        // @loc vm.hydro:5489
+        // @loc vm.hydro:5507
             a0 := r_s0
             t0 = mem64[stack + frame.l10]
             t0 = mem64[t0 + 24]
@@ -33458,7 +33510,7 @@ vm_output_unhandled_err:
             a2 := t0
             invoke core.vm_out_bytes
             else
-        // @loc vm.hydro:5491
+        // @loc vm.hydro:5509
             a0 := r_s0
             t0 = mem64[r_s3 + 24]
             a1 := t0
@@ -33466,22 +33518,22 @@ vm_output_unhandled_err:
             a2 := t0
             invoke core.vm_out_bytes
             end
-        .L832:
+        .L835:
         end
         ret
     end
 
-// @hydro-local vm_eval_setup vm *core.VmState vm.hydro 5495 1 0 0 8 7
-// @hydro-local vm_eval_setup src_ptr const*u8 vm.hydro 5495 1 2 0 8 7
-// @hydro-local vm_eval_setup src_len u64 vm.hydro 5495 1 3 0 8 7
-// @hydro-local vm_eval_setup fuel u64 vm.hydro 5495 0 0 0 8 3
-// @hydro-local vm_eval_setup out_buf *u8 vm.hydro 5495 0 0 8 8 3
-// @hydro-local vm_eval_setup out_cap u64 vm.hydro 5495 0 0 16 8 3
-// @hydro-local vm_eval_setup p *core.KProto vm.hydro 5512 1 1 0 8 6
-// @hydro-local vm_eval_setup es *core.KStr vm.hydro 5532 1 4 0 8 6
-// @hydro-local vm_eval_setup cl *core.KClosure vm.hydro 5537 0 0 24 8 2
-// @hydro-local vm_eval_setup es *core.KStr vm.hydro 5546 0 0 32 8 2
-// @loc vm.hydro:5495
+// @hydro-local vm_eval_setup vm *core.VmState vm.hydro 5513 1 0 0 8 7
+// @hydro-local vm_eval_setup src_ptr const*u8 vm.hydro 5513 1 2 0 8 7
+// @hydro-local vm_eval_setup src_len u64 vm.hydro 5513 1 3 0 8 7
+// @hydro-local vm_eval_setup fuel u64 vm.hydro 5513 0 0 0 8 3
+// @hydro-local vm_eval_setup out_buf *u8 vm.hydro 5513 0 0 8 8 3
+// @hydro-local vm_eval_setup out_cap u64 vm.hydro 5513 0 0 16 8 3
+// @hydro-local vm_eval_setup p *core.KProto vm.hydro 5530 1 1 0 8 6
+// @hydro-local vm_eval_setup es *core.KStr vm.hydro 5550 1 4 0 8 6
+// @hydro-local vm_eval_setup cl *core.KClosure vm.hydro 5555 0 0 24 8 2
+// @hydro-local vm_eval_setup es *core.KStr vm.hydro 5564 0 0 32 8 2
+// @loc vm.hydro:5513
 align 4
 vm_eval_setup:
     do
@@ -33507,62 +33559,62 @@ vm_eval_setup:
             r_s2 := a1
             r_s3 := a2
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:5496
+        // @loc vm.hydro:5514
             t0 = mem64[stack + frame.l4]
             mem64[r_s0 + 96] = t0
-        // @loc vm.hydro:5497
+        // @loc vm.hydro:5515
             t0 = mem64[stack + frame.l5]
             mem64[r_s0 + 104] = t0
-        // @loc vm.hydro:5498
+        // @loc vm.hydro:5516
             t0 = 0
             mem64[r_s0 + 112] = t0
-        // @loc vm.hydro:5499
+        // @loc vm.hydro:5517
             t0 = mem64[stack + frame.l3]
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5500
+        // @loc vm.hydro:5518
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5501
+        // @loc vm.hydro:5519
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5502
+        // @loc vm.hydro:5520
             t0 = 0
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5503
+        // @loc vm.hydro:5521
             t0 = 0
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:5504
+        // @loc vm.hydro:5522
             t0 = 0
             mem32[r_s0 + 144] = t0
-        // @loc vm.hydro:5505
+        // @loc vm.hydro:5523
             t0 = 0
             mem64[r_s0 + 88] = t0
-        // @loc vm.hydro:5506
+        // @loc vm.hydro:5524
             t0 = 0
             mem64[r_s0 + 176] = t0
-        // @loc vm.hydro:5507
+        // @loc vm.hydro:5525
             t0 = 0
             mem32[r_s0 + 240] = t0
-        // @loc vm.hydro:5508
+        // @loc vm.hydro:5526
             t0 = 0
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:5509
+        // @loc vm.hydro:5527
             t0 = 0
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:5510
+        // @loc vm.hydro:5528
             a0 := r_s0
             invoke vm_detach_running_coro
-        // @loc vm.hydro:5512
+        // @loc vm.hydro:5530
             r_s1 = 0
-        // @loc vm.hydro:5513
+        // @loc vm.hydro:5531
             a0 := r_s2
             a1 := r_s3
             invoke kbc_is_magic
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:5514
+        // @loc vm.hydro:5532
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -33570,31 +33622,31 @@ vm_eval_setup:
             invoke kbc1_load_proto
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:5515
+        // @loc vm.hydro:5533
             t0 := r_s1
             if t0 ~= 0 then
-                goto .L836
+                goto .L839
             end
             t0 = mem32[r_s0 + 52]
             if t0 ~= 4 then
-                goto .L836
+                goto .L839
             end
             t0 = mem32[r_s0 + 48]
             if t0 ~= 0 then
-                goto .L836
+                goto .L839
             end
-        // @loc vm.hydro:5516
+        // @loc vm.hydro:5534
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5517
+        // @loc vm.hydro:5535
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5518
+        // @loc vm.hydro:5536
             a0 := r_s0
             invoke core.gc_collect
-        // @loc vm.hydro:5519
+        // @loc vm.hydro:5537
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -33602,58 +33654,58 @@ vm_eval_setup:
             invoke kbc1_load_proto
             t0 := r0
             r_s1 := t0
-            .L836:
+            .L839:
             else
-        // @loc vm.hydro:5522
+        // @loc vm.hydro:5540
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
             invoke comp.kahlua_compile
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:5523
+        // @loc vm.hydro:5541
             t0 := r_s1
             if t0 ~= 0 then
-                goto .L837
+                goto .L840
             end
             t0 = mem32[r_s0 + 52]
             if t0 ~= 4 then
-                goto .L837
+                goto .L840
             end
             t0 = mem32[r_s0 + 48]
             if t0 ~= 0 then
-                goto .L837
+                goto .L840
             end
-        // @loc vm.hydro:5524
+        // @loc vm.hydro:5542
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5525
+        // @loc vm.hydro:5543
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5526
+        // @loc vm.hydro:5544
             a0 := r_s0
             invoke core.gc_collect
-        // @loc vm.hydro:5527
+        // @loc vm.hydro:5545
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
             invoke comp.kahlua_compile
             t0 := r0
             r_s1 := t0
-            .L837:
+            .L840:
             end
-        // @loc vm.hydro:5530
+        // @loc vm.hydro:5548
             t0 := r_s1
             if t0 == 0 then
-        // @loc vm.hydro:5531
+        // @loc vm.hydro:5549
             t0 = mem32[r_s0 + 52]
             if t0 == 0 then
             t0 = 1
             mem32[r_s0 + 52] = t0
             end
-        // @loc vm.hydro:5532
+        // @loc vm.hydro:5550
             a0 := r_s0
             t0 := r_s0
             t0 += 152
@@ -33661,7 +33713,7 @@ vm_eval_setup:
             invoke core.kval_tostring
             t0 := r0
             r_s4 := t0
-        // @loc vm.hydro:5533
+        // @loc vm.hydro:5551
             t0 := r_s4
             if t0 ~= 0 then
             a0 := r_s0
@@ -33671,33 +33723,33 @@ vm_eval_setup:
             a2 := t0
             invoke core.vm_out_bytes
             end
-        // @loc vm.hydro:5534
+        // @loc vm.hydro:5552
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             r0 := t0
-            goto .L835
+            goto .L838
             end
-        // @loc vm.hydro:5537
+        // @loc vm.hydro:5555
             a0 := r_s0
             a1 := r_s1
             invoke vm_wrap_root_closure
             t0 := r0
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:5538
+        // @loc vm.hydro:5556
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:5539
+        // @loc vm.hydro:5557
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:5540
+        // @loc vm.hydro:5558
             t0 = 4
             t0 = sext32(t0)
             r0 := t0
-            goto .L835
+            goto .L838
             end
-        // @loc vm.hydro:5543
+        // @loc vm.hydro:5561
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -33710,10 +33762,10 @@ vm_eval_setup:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_closure
-        // @loc vm.hydro:5544
+        // @loc vm.hydro:5562
             t0 = 1
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5545
+        // @loc vm.hydro:5563
             a0 := r_s0
             a1 = 0
             a2 = 0
@@ -33737,9 +33789,9 @@ vm_eval_setup:
             invoke vm_do_call
             t0 := r0
             if t0 ~= 0 then
-                goto .L838
+                goto .L841
             end
-        // @loc vm.hydro:5546
+        // @loc vm.hydro:5564
             a0 := r_s0
             t0 := r_s0
             t0 += 152
@@ -33747,7 +33799,7 @@ vm_eval_setup:
             invoke core.kval_tostring
             t0 := r0
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:5547
+        // @loc vm.hydro:5565
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
             a0 := r_s0
@@ -33759,24 +33811,24 @@ vm_eval_setup:
             a2 := t0
             invoke core.vm_out_bytes
             end
-        // @loc vm.hydro:5548
+        // @loc vm.hydro:5566
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             r0 := t0
-            goto .L835
-            .L838:
-        // @loc vm.hydro:5550
+            goto .L838
+            .L841:
+        // @loc vm.hydro:5568
             t0 = 0
             r0 := t0
-        .L835:
+        .L838:
         end
         ret
     end
 
-// @hydro-local vm_eval_finish vm *core.VmState vm.hydro 5553 1 0 0 8 7
-// @hydro-local vm_eval_finish rc i32 vm.hydro 5553 1 2 0 4 7
-// @hydro-local vm_eval_finish co *core.KCoro vm.hydro 5555 1 1 0 8 6
-// @loc vm.hydro:5553
+// @hydro-local vm_eval_finish vm *core.VmState vm.hydro 5571 1 0 0 8 7
+// @hydro-local vm_eval_finish rc i32 vm.hydro 5571 1 2 0 4 7
+// @hydro-local vm_eval_finish co *core.KCoro vm.hydro 5573 1 1 0 8 6
+// @loc vm.hydro:5571
 align 4
 vm_eval_finish:
     do
@@ -33788,100 +33840,100 @@ vm_eval_finish:
             r_s0 := a0
             r_s2 := a1
             r_s2 = sext32(r_s2)
-        // @loc vm.hydro:5554
+        // @loc vm.hydro:5572
             if r_s2 == 2 then
-        // @loc vm.hydro:5555
+        // @loc vm.hydro:5573
             t0 = mem64[r_s0 + 248]
             r_s1 := t0
-        // @loc vm.hydro:5556
+        // @loc vm.hydro:5574
             t0 := r_s1
             if t0 ~= 0 then
-        // @loc vm.hydro:5557
+        // @loc vm.hydro:5575
             a0 := r_s0
             a1 := r_s1
             invoke core.vm_yield_queue_push
             t0 := r0
             if t0 <s 0 then
-        // @loc vm.hydro:5558
+        // @loc vm.hydro:5576
             a0 := r_s0
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:5559
+        // @loc vm.hydro:5577
             a0 := r_s0
             a1 = 0
             invoke vm_close_upvals
-        // @loc vm.hydro:5560
+        // @loc vm.hydro:5578
             a0 := r_s0
             invoke vm_detach_running_coro
-        // @loc vm.hydro:5561
+        // @loc vm.hydro:5579
             a0 := r_s0
             invoke vm_output_unhandled_err
-        // @loc vm.hydro:5562
+        // @loc vm.hydro:5580
             t0 = mem64[r_s0 + 112]
             mem64[stack + frame.e0] = t0
             t0 = 4
             t0 = sext32(t0)
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L839
+            goto .L842
             end
-        // @loc vm.hydro:5564
+        // @loc vm.hydro:5582
             t0 = mem32[r_s1 + 84]
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:5565
+        // @loc vm.hydro:5583
             t0 = 5
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5566
+        // @loc vm.hydro:5584
             t0 = mem64[r_s0 + 112]
             mem64[stack + frame.e0] = t0
             t0 = 5
             t0 = sext32(t0)
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L839
+            goto .L842
             end
             end
-        // @loc vm.hydro:5569
+        // @loc vm.hydro:5587
             a0 := r_s0
             a1 = 0
             invoke vm_close_upvals
-        // @loc vm.hydro:5570
+        // @loc vm.hydro:5588
             a0 := r_s0
             invoke vm_detach_running_coro
-        // @loc vm.hydro:5571
+        // @loc vm.hydro:5589
             if r_s2 ~= 0 then
-        // @loc vm.hydro:5572
+        // @loc vm.hydro:5590
             a0 := r_s0
             invoke vm_output_unhandled_err
-        // @loc vm.hydro:5573
+        // @loc vm.hydro:5591
             t0 = mem64[r_s0 + 112]
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L839
+            goto .L842
             end
-        // @loc vm.hydro:5575
+        // @loc vm.hydro:5593
             t0 = mem64[r_s0 + 112]
             mem64[stack + frame.e0] = t0
             t0 = 0
             r1 := t0
             r0 = mem64[stack + frame.e0]
-        .L839:
+        .L842:
         end
         ret
     end
 
-// @hydro-local vm_call_global_setup vm *core.VmState vm.hydro 5578 1 0 0 8 7
-// @hydro-local vm_call_global_setup name_ptr const*u8 vm.hydro 5578 1 2 0 8 7
-// @hydro-local vm_call_global_setup name_len u64 vm.hydro 5578 1 3 0 8 7
-// @hydro-local vm_call_global_setup args const*core.KVal vm.hydro 5578 1 4 0 8 7
-// @hydro-local vm_call_global_setup nargs u32 vm.hydro 5578 0 0 0 4 3
-// @hydro-local vm_call_global_setup fuel u64 vm.hydro 5578 1 1 0 8 7
-// @hydro-local vm_call_global_setup fn_val core.KVal vm.hydro 5579 0 0 8 16 2
-// @loc vm.hydro:5578
+// @hydro-local vm_call_global_setup vm *core.VmState vm.hydro 5596 1 0 0 8 7
+// @hydro-local vm_call_global_setup name_ptr const*u8 vm.hydro 5596 1 2 0 8 7
+// @hydro-local vm_call_global_setup name_len u64 vm.hydro 5596 1 3 0 8 7
+// @hydro-local vm_call_global_setup args const*core.KVal vm.hydro 5596 1 4 0 8 7
+// @hydro-local vm_call_global_setup nargs u32 vm.hydro 5596 0 0 0 4 3
+// @hydro-local vm_call_global_setup fuel u64 vm.hydro 5596 1 1 0 8 7
+// @hydro-local vm_call_global_setup fn_val core.KVal vm.hydro 5597 0 0 8 16 2
+// @loc vm.hydro:5596
 align 4
 vm_call_global_setup:
     do
@@ -33908,8 +33960,8 @@ vm_call_global_setup:
             r_s2 := a1
             r_s3 := a2
             r_s4 := a3
-        // @loc vm.hydro:5579
-        // @loc vm.hydro:5580
+        // @loc vm.hydro:5597
+        // @loc vm.hydro:5598
             t0 = mem64[r_s0 + 80]
             a0 := t0
             a1 := r_s2
@@ -33919,64 +33971,64 @@ vm_call_global_setup:
             invoke core.ktable_get_cstr
             t0 := r0
             if t0 ~= 0 then
-                goto .L841
+                goto .L844
             end
-        // @loc vm.hydro:5581
+        // @loc vm.hydro:5599
             t0 = 0
             mem64[r_s0 + 112] = t0
-        // @loc vm.hydro:5582
+        // @loc vm.hydro:5600
             t0 := r_s1
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5583
+        // @loc vm.hydro:5601
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5584
+        // @loc vm.hydro:5602
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5585
+        // @loc vm.hydro:5603
             t0 = 0
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5586
+        // @loc vm.hydro:5604
             t0 = 0
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:5587
+        // @loc vm.hydro:5605
             t0 = 0
             mem32[r_s0 + 144] = t0
-        // @loc vm.hydro:5588
+        // @loc vm.hydro:5606
             t0 = 0
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:5589
+        // @loc vm.hydro:5607
             t0 = 0
             mem64[r_s0 + 88] = t0
-        // @loc vm.hydro:5590
+        // @loc vm.hydro:5608
             t0 = 0
             mem64[r_s0 + 176] = t0
-        // @loc vm.hydro:5591
+        // @loc vm.hydro:5609
             t0 = 0
             mem32[r_s0 + 240] = t0
-        // @loc vm.hydro:5592
+        // @loc vm.hydro:5610
             t0 = 0
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:5593
+        // @loc vm.hydro:5611
             t0 = 0
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:5594
+        // @loc vm.hydro:5612
             a0 := r_s0
             invoke vm_detach_running_coro
-        // @loc vm.hydro:5595
+        // @loc vm.hydro:5613
             a0 := r_s0
             a1 = 2
             a2 = 45
             invoke vm_set_err_rt
-        // @loc vm.hydro:5596
+        // @loc vm.hydro:5614
             t0 = 2
             t0 = sext32(t0)
             r0 := t0
-            goto .L840
-            .L841:
-        // @loc vm.hydro:5598
+            goto .L843
+            .L844:
+        // @loc vm.hydro:5616
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -33991,37 +34043,37 @@ vm_call_global_setup:
                 mov x4, @t0
             end
             invoke vm_call_val_setup
-        .L840:
+        .L843:
         end
         ret
     end
 
-// @hydro-local vm_call_val_setup vm *core.VmState vm.hydro 5601 1 0 0 8 7
-// @hydro-local vm_call_val_setup fn_val const*core.KVal vm.hydro 5601 0 0 0 8 3
-// @hydro-local vm_call_val_setup args const*core.KVal vm.hydro 5601 0 0 8 8 3
-// @hydro-local vm_call_val_setup nargs u32 vm.hydro 5601 1 3 0 4 7
-// @hydro-local vm_call_val_setup fuel u64 vm.hydro 5601 0 0 16 8 3
-// @hydro-local vm_call_val_setup old_top u32 vm.hydro 5602 0 0 24 4 2
-// @hydro-local vm_call_val_setup lfn core.KVal vm.hydro 5603 0 0 32 16 2
-// @hydro-local vm_call_val_setup old_lo u64 vm.hydro 5635 0 0 48 8 2
-// @hydro-local vm_call_val_setup old_hi u64 vm.hydro 5636 0 0 56 8 2
-// @hydro-local vm_call_val_setup args_addr u64 vm.hydro 5637 0 0 64 8 2
-// @hydro-local vm_call_val_setup args_in_stack bool vm.hydro 5638 0 0 72 1 2
-// @hydro-local vm_call_val_setup args_off u64 vm.hydro 5639 0 0 80 8 2
-// @hydro-local vm_call_val_setup src_args const*core.KVal vm.hydro 5643 0 0 88 8 2
-// @hydro-local vm_call_val_setup pushed u32 vm.hydro 5646 1 4 0 4 6
-// @hydro-local vm_call_val_setup ok_es bool vm.hydro 5649 0 0 96 1 2
-// @hydro-local vm_call_val_setup paused_gc bool vm.hydro 5657 0 0 104 1 2
-// @hydro-local vm_call_val_setup prev_paused u32 vm.hydro 5658 0 0 112 4 2
-// @hydro-local vm_call_val_setup i u64 vm.hydro 5661 0 0 120 8 0
-// @hydro-local vm_call_val_setup src const*core.KVal vm.hydro 5662 0 0 128 8 2
-// @hydro-local vm_call_val_setup ok_es bool vm.hydro 5671 0 0 136 1 2
-// @hydro-local vm_call_val_setup ri i64 vm.hydro 5685 1 1 0 8 6
-// @hydro-local vm_call_val_setup src *core.KVal vm.hydro 5687 0 0 144 8 2
-// @hydro-local vm_call_val_setup i u64 vm.hydro 5692 1 2 0 8 4
-// @hydro-local vm_call_val_setup src *core.KVal vm.hydro 5693 0 0 152 8 2
-// @hydro-local vm_call_val_setup i u64 vm.hydro 5698 0 0 160 8 0
-// @loc vm.hydro:5601
+// @hydro-local vm_call_val_setup vm *core.VmState vm.hydro 5619 1 0 0 8 7
+// @hydro-local vm_call_val_setup fn_val const*core.KVal vm.hydro 5619 0 0 0 8 3
+// @hydro-local vm_call_val_setup args const*core.KVal vm.hydro 5619 0 0 8 8 3
+// @hydro-local vm_call_val_setup nargs u32 vm.hydro 5619 1 3 0 4 7
+// @hydro-local vm_call_val_setup fuel u64 vm.hydro 5619 0 0 16 8 3
+// @hydro-local vm_call_val_setup old_top u32 vm.hydro 5620 0 0 24 4 2
+// @hydro-local vm_call_val_setup lfn core.KVal vm.hydro 5621 0 0 32 16 2
+// @hydro-local vm_call_val_setup old_lo u64 vm.hydro 5653 0 0 48 8 2
+// @hydro-local vm_call_val_setup old_hi u64 vm.hydro 5654 0 0 56 8 2
+// @hydro-local vm_call_val_setup args_addr u64 vm.hydro 5655 0 0 64 8 2
+// @hydro-local vm_call_val_setup args_in_stack bool vm.hydro 5656 0 0 72 1 2
+// @hydro-local vm_call_val_setup args_off u64 vm.hydro 5657 0 0 80 8 2
+// @hydro-local vm_call_val_setup src_args const*core.KVal vm.hydro 5661 0 0 88 8 2
+// @hydro-local vm_call_val_setup pushed u32 vm.hydro 5664 1 4 0 4 6
+// @hydro-local vm_call_val_setup ok_es bool vm.hydro 5667 0 0 96 1 2
+// @hydro-local vm_call_val_setup paused_gc bool vm.hydro 5675 0 0 104 1 2
+// @hydro-local vm_call_val_setup prev_paused u32 vm.hydro 5676 0 0 112 4 2
+// @hydro-local vm_call_val_setup i u64 vm.hydro 5679 0 0 120 8 0
+// @hydro-local vm_call_val_setup src const*core.KVal vm.hydro 5680 0 0 128 8 2
+// @hydro-local vm_call_val_setup ok_es bool vm.hydro 5689 0 0 136 1 2
+// @hydro-local vm_call_val_setup ri i64 vm.hydro 5703 1 1 0 8 6
+// @hydro-local vm_call_val_setup src *core.KVal vm.hydro 5705 0 0 144 8 2
+// @hydro-local vm_call_val_setup i u64 vm.hydro 5710 1 2 0 8 4
+// @hydro-local vm_call_val_setup src *core.KVal vm.hydro 5711 0 0 152 8 2
+// @hydro-local vm_call_val_setup i u64 vm.hydro 5716 0 0 160 8 0
+// @loc vm.hydro:5619
 align 4
 vm_call_val_setup:
     do
@@ -34043,92 +34095,92 @@ vm_call_val_setup:
             mem64[stack + frame.l2] = a2
             r_s3 := a3
             r_s3:32 := r_s3:32
-        // @loc vm.hydro:5602
+        // @loc vm.hydro:5620
             t0 = mem32[r_s0 + 136]
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:5603
-        // @loc vm.hydro:5604
+        // @loc vm.hydro:5621
+        // @loc vm.hydro:5622
             t0 = mem64[stack + frame.l1]
             if t0 ~= 0 then
-        // @loc vm.hydro:5605
+        // @loc vm.hydro:5623
             addr_stack @t0, frame.l6
             a0 := t0
             t0 = mem64[stack + frame.l1]
             a1 := t0
             invoke core.kval_copy
             else
-        // @loc vm.hydro:5607
+        // @loc vm.hydro:5625
             addr_stack @t0, frame.l6
             a0 := t0
             invoke core.kval_set_nil
             end
-        // @loc vm.hydro:5610
+        // @loc vm.hydro:5628
             t0 = 0
             mem64[r_s0 + 112] = t0
-        // @loc vm.hydro:5611
+        // @loc vm.hydro:5629
             t0 = mem64[stack + frame.l4]
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5612
+        // @loc vm.hydro:5630
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5613
+        // @loc vm.hydro:5631
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5614
+        // @loc vm.hydro:5632
             t0 = 0
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5615
+        // @loc vm.hydro:5633
             t0 = 0
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:5616
+        // @loc vm.hydro:5634
             t0 = 0
             mem32[r_s0 + 144] = t0
-        // @loc vm.hydro:5617
+        // @loc vm.hydro:5635
             t0 = 0
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:5618
+        // @loc vm.hydro:5636
             t0 = 0
             mem64[r_s0 + 88] = t0
-        // @loc vm.hydro:5619
+        // @loc vm.hydro:5637
             t0 = 0
             mem64[r_s0 + 176] = t0
-        // @loc vm.hydro:5620
+        // @loc vm.hydro:5638
             t0 = 0
             mem32[r_s0 + 240] = t0
-        // @loc vm.hydro:5621
+        // @loc vm.hydro:5639
             t0 = 0
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:5622
+        // @loc vm.hydro:5640
             t0 = 0
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:5623
+        // @loc vm.hydro:5641
             a0 := r_s0
             invoke vm_detach_running_coro
-        // @loc vm.hydro:5625
+        // @loc vm.hydro:5643
             t0 = mem64[stack + frame.l1]
             if t0 == 0 then
-                goto .L844
+                goto .L847
             end
             addr_stack @t0, frame.l6
             t0 = mem32[t0]
             if t0 ~= 0 then
-                goto .L843
+                goto .L846
             end
-            .L844:
-        // @loc vm.hydro:5626
+            .L847:
+        // @loc vm.hydro:5644
             a0 := r_s0
             a1 = 2
             a2 = 45
             invoke vm_set_err_rt
-        // @loc vm.hydro:5627
+        // @loc vm.hydro:5645
             t0 = 2
             t0 = sext32(t0)
             r0 := t0
-            goto .L842
-            .L843:
-        // @loc vm.hydro:5630
+            goto .L845
+            .L846:
+        // @loc vm.hydro:5648
             t0 := r_s3
             t0 += 17
             mem64[stack + frame.e0] = t0
@@ -34138,21 +34190,21 @@ vm_call_val_setup:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:5631
+        // @loc vm.hydro:5649
             a0 := r_s0
             a1 = 2
             a2 = 51
             invoke vm_set_err_rt
-        // @loc vm.hydro:5632
+        // @loc vm.hydro:5650
             t0 = 2
             t0 = sext32(t0)
             r0 := t0
-            goto .L842
+            goto .L845
             end
-        // @loc vm.hydro:5635
+        // @loc vm.hydro:5653
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:5636
+        // @loc vm.hydro:5654
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 192]
@@ -34161,10 +34213,10 @@ vm_call_val_setup:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:5637
+        // @loc vm.hydro:5655
             t0 = mem64[stack + frame.l2]
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:5638
+        // @loc vm.hydro:5656
             t0 = mem64[stack + frame.l9]
             t1 = 0
             if_arch aarch64
@@ -34176,7 +34228,7 @@ vm_call_val_setup:
                 movzx @t0:32, r10b
             end
             if t0 == 0 then
-                goto .L846
+                goto .L849
             end
             t0 = mem64[stack + frame.l9]
             t1 = mem64[stack + frame.l7]
@@ -34188,9 +34240,9 @@ vm_call_val_setup:
                 setae r10b
                 movzx @t0:32, r10b
             end
-            .L846:
+            .L849:
             if t0 == 0 then
-                goto .L845
+                goto .L848
             end
             t0 = mem64[stack + frame.l9]
             t1 = mem64[stack + frame.l8]
@@ -34202,24 +34254,24 @@ vm_call_val_setup:
                 setb r10b
                 movzx @t0:32, r10b
             end
-            .L845:
+            .L848:
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:5639
+        // @loc vm.hydro:5657
             t0 = 0
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:5640
+        // @loc vm.hydro:5658
             t0 = mem64[stack + frame.l10]
             if t0 ~= 0 then
-        // @loc vm.hydro:5641
+        // @loc vm.hydro:5659
             t0 = mem64[stack + frame.l9]
             t1 = mem64[stack + frame.l7]
             t0 -= t1
             mem64[stack + frame.l11] = t0
             end
-        // @loc vm.hydro:5643
+        // @loc vm.hydro:5661
             t0 = mem64[stack + frame.l2]
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:5645
+        // @loc vm.hydro:5663
             t0 = mem32[r_s0 + 192]
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -34230,7 +34282,7 @@ vm_call_val_setup:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 <u t1 then
-        // @loc vm.hydro:5646
+        // @loc vm.hydro:5664
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -34238,13 +34290,13 @@ vm_call_val_setup:
             t0 := r0
             t0:32 := t0:32
             r_s4 := t0
-        // @loc vm.hydro:5647
+        // @loc vm.hydro:5665
             t0 = mem64[stack + frame.l10]
             if t0 ~= 0 then
-        // @loc vm.hydro:5648
+        // @loc vm.hydro:5666
             t0 = mem64[stack + frame.l5]
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5649
+        // @loc vm.hydro:5667
             a0 := r_s0
             t0 = 1
             t0 += r_s3
@@ -34255,60 +34307,60 @@ vm_call_val_setup:
             invoke core.vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:5650
+        // @loc vm.hydro:5668
             t0 = 0
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5651
+        // @loc vm.hydro:5669
             if r_s4 >u 0 then
             a0 := r_s0
             a1 := r_s4
             invoke core.gc_pop_roots
             end
-        // @loc vm.hydro:5652
+        // @loc vm.hydro:5670
             t0 = mem64[stack + frame.l14]
             if t0 ~= 0 then
-                goto .L847
+                goto .L850
             end
-        // @loc vm.hydro:5653
+        // @loc vm.hydro:5671
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             r0 := t0
-            goto .L842
-            .L847:
-        // @loc vm.hydro:5655
+            goto .L845
+            .L850:
+        // @loc vm.hydro:5673
             t0 = mem64[r_s0 + 56]
             t1 = mem64[stack + frame.l11]
             t0 += t1
             mem64[stack + frame.l12] = t0
             else
-        // @loc vm.hydro:5657
+        // @loc vm.hydro:5675
             t0 = 0
             mem64[stack + frame.l15] = t0
-        // @loc vm.hydro:5658
+        // @loc vm.hydro:5676
             t0 = 0
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:5659
+        // @loc vm.hydro:5677
             if r_s3 <=u 0 then
-                goto .L848
+                goto .L851
             end
             t0 = mem64[stack + frame.l9]
             if t0 == 0 then
-                goto .L848
+                goto .L851
             end
-        // @loc vm.hydro:5660
+        // @loc vm.hydro:5678
             if r_s3 <u 2048 then
-        // @loc vm.hydro:5661
+        // @loc vm.hydro:5679
             t0 = 0
             mem64[stack + frame.l17] = t0
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            .L849:
+            .L852:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l17]
             if t0 >=u t1 then
-                goto .L851
+                goto .L854
             end
-        // @loc vm.hydro:5662
+        // @loc vm.hydro:5680
             t0 = mem64[stack + frame.l9]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l17]
@@ -34317,7 +34369,7 @@ vm_call_val_setup:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l18] = t0
-        // @loc vm.hydro:5663
+        // @loc vm.hydro:5681
             a0 := r_s0
             a1 = mem64[stack + frame.l18]
             invoke core.gc_push_val_root
@@ -34325,25 +34377,25 @@ vm_call_val_setup:
             t0:32 := t0:32
             r_s4 += t0
             r_s4:32 := r_s4:32
-            .L850:
+            .L853:
             t0 = mem64[stack + frame.l17]
             t0 += 1
             mem64[stack + frame.l17] = t0
-            goto .L849
-            .L851:
+            goto .L852
+            .L854:
             else
-        // @loc vm.hydro:5666
+        // @loc vm.hydro:5684
             t0 = mem32[r_s0 + 48]
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:5667
+        // @loc vm.hydro:5685
             t0 = 1
             mem32[r_s0 + 48] = t0
-        // @loc vm.hydro:5668
+        // @loc vm.hydro:5686
             t0 = 1
             mem64[stack + frame.l15] = t0
             end
-            .L848:
-        // @loc vm.hydro:5671
+            .L851:
+        // @loc vm.hydro:5689
             a0 := r_s0
             t0 = 1
             t0 += r_s3
@@ -34354,50 +34406,50 @@ vm_call_val_setup:
             invoke core.vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l19] = t0
-        // @loc vm.hydro:5672
+        // @loc vm.hydro:5690
             t0 = mem64[stack + frame.l15]
             if t0 ~= 0 then
-        // @loc vm.hydro:5673
+        // @loc vm.hydro:5691
             t0 = mem64[stack + frame.l16]
             mem32[r_s0 + 48] = t0
             end
-        // @loc vm.hydro:5675
+        // @loc vm.hydro:5693
             if r_s4 >u 0 then
             a0 := r_s0
             a1 := r_s4
             invoke core.gc_pop_roots
             end
-        // @loc vm.hydro:5676
+        // @loc vm.hydro:5694
             t0 = mem64[stack + frame.l19]
             if t0 ~= 0 then
-                goto .L852
+                goto .L855
             end
-        // @loc vm.hydro:5677
+        // @loc vm.hydro:5695
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             r0 := t0
-            goto .L842
-            .L852:
+            goto .L845
+            .L855:
             end
             end
-        // @loc vm.hydro:5682
+        // @loc vm.hydro:5700
             if r_s3 >u 0 then
-        // @loc vm.hydro:5683
+        // @loc vm.hydro:5701
             t0 = mem64[stack + frame.l12]
             if t0 ~= 0 then
-        // @loc vm.hydro:5684
+        // @loc vm.hydro:5702
             t0 = mem64[stack + frame.l10]
             if t0 ~= 0 then
-        // @loc vm.hydro:5685
+        // @loc vm.hydro:5703
             t0 := r_s3
             t0 -= 1
             r_s1 := t0
-        // @loc vm.hydro:5686
-            .L853:
+        // @loc vm.hydro:5704
+            .L856:
             if r_s1 <s 0 then
-                goto .L854
+                goto .L857
             end
-        // @loc vm.hydro:5687
+        // @loc vm.hydro:5705
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -34406,7 +34458,7 @@ vm_call_val_setup:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.l21] = t0
-        // @loc vm.hydro:5688
+        // @loc vm.hydro:5706
             t0 := r_s1
             t0:32 := t0:32
             t1 = 1
@@ -34425,22 +34477,22 @@ vm_call_val_setup:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:5689
+        // @loc vm.hydro:5707
             r_s1 -= 1
-            goto .L853
-            .L854:
+            goto .L856
+            .L857:
             else
-        // @loc vm.hydro:5692
+        // @loc vm.hydro:5710
             t0 = 0
             r_s2 := t0
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            .L855:
+            .L858:
             t1 = mem64[stack + frame.e0]
             if r_s2 >=u t1 then
-                goto .L857
+                goto .L860
             end
-        // @loc vm.hydro:5693
+        // @loc vm.hydro:5711
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e1] = t0
             t0 := r_s2
@@ -34449,7 +34501,7 @@ vm_call_val_setup:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l23] = t0
-        // @loc vm.hydro:5694
+        // @loc vm.hydro:5712
             t0 := r_s2
             t0:32 := t0:32
             t1 = 1
@@ -34468,24 +34520,24 @@ vm_call_val_setup:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L856:
+            .L859:
             r_s2 += 1
-            goto .L855
-            .L857:
+            goto .L858
+            .L860:
             end
             else
-        // @loc vm.hydro:5698
+        // @loc vm.hydro:5716
             t0 = 0
             mem64[stack + frame.l24] = t0
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            .L858:
+            .L861:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l24]
             if t0 >=u t1 then
-                goto .L860
+                goto .L863
             end
-        // @loc vm.hydro:5699
+        // @loc vm.hydro:5717
             t0 = mem64[stack + frame.l24]
             t0:32 := t0:32
             t1 = 1
@@ -34501,15 +34553,15 @@ vm_call_val_setup:
             t0 += t1
             a0 := t0
             invoke core.kval_set_nil
-            .L859:
+            .L862:
             t0 = mem64[stack + frame.l24]
             t0 += 1
             mem64[stack + frame.l24] = t0
-            goto .L858
-            .L860:
+            goto .L861
+            .L863:
             end
             end
-        // @loc vm.hydro:5703
+        // @loc vm.hydro:5721
             t0 = mem64[r_s0 + 56]
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -34522,12 +34574,12 @@ vm_call_val_setup:
             a1 := t0
             a0 = mem64[stack + frame.e0]
             invoke core.kval_copy
-        // @loc vm.hydro:5704
+        // @loc vm.hydro:5722
             t0 = 1
             t0 += r_s3
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5706
+        // @loc vm.hydro:5724
             a0 := r_s0
             a1 = 0
             a2 := r_s3
@@ -34551,45 +34603,45 @@ vm_call_val_setup:
             invoke vm_do_call
             t0 := r0
             if t0 ~= 0 then
-                goto .L861
+                goto .L864
             end
-        // @loc vm.hydro:5707
+        // @loc vm.hydro:5725
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             r0 := t0
-            goto .L842
-            .L861:
-        // @loc vm.hydro:5709
+            goto .L845
+            .L864:
+        // @loc vm.hydro:5727
             t0 = mem64[r_s0 + 248]
             if t0 == 0 then
-                goto .L862
+                goto .L865
             end
             t0 = mem64[r_s0 + 248]
             t0 = mem8[t0 + 88]
             if t0 ~= 0 then
-                goto .L862
+                goto .L865
             end
-        // @loc vm.hydro:5710
+        // @loc vm.hydro:5728
             t0 = 5
             t0 = sext32(t0)
             r0 := t0
-            goto .L842
-            .L862:
-        // @loc vm.hydro:5712
+            goto .L845
+            .L865:
+        // @loc vm.hydro:5730
             t0 = 0
             r0 := t0
-        .L842:
+        .L845:
         end
         ret
     end
 
-// @hydro-local vm_call_ref_setup vm *core.VmState vm.hydro 5715 1 0 0 8 7
-// @hydro-local vm_call_ref_setup ref_id i64 vm.hydro 5715 1 2 0 8 7
-// @hydro-local vm_call_ref_setup args const*core.KVal vm.hydro 5715 1 3 0 8 7
-// @hydro-local vm_call_ref_setup nargs u32 vm.hydro 5715 1 4 0 4 7
-// @hydro-local vm_call_ref_setup fuel u64 vm.hydro 5715 1 1 0 8 7
-// @hydro-local vm_call_ref_setup fn_v core.KVal vm.hydro 5716 0 0 0 16 2
-// @loc vm.hydro:5715
+// @hydro-local vm_call_ref_setup vm *core.VmState vm.hydro 5733 1 0 0 8 7
+// @hydro-local vm_call_ref_setup ref_id i64 vm.hydro 5733 1 2 0 8 7
+// @hydro-local vm_call_ref_setup args const*core.KVal vm.hydro 5733 1 3 0 8 7
+// @hydro-local vm_call_ref_setup nargs u32 vm.hydro 5733 1 4 0 4 7
+// @hydro-local vm_call_ref_setup fuel u64 vm.hydro 5733 1 1 0 8 7
+// @hydro-local vm_call_ref_setup fn_v core.KVal vm.hydro 5734 0 0 0 16 2
+// @loc vm.hydro:5733
 align 4
 vm_call_ref_setup:
     do
@@ -34611,8 +34663,8 @@ vm_call_ref_setup:
             r_s3 := a2
             r_s4 := a3
             r_s4:32 := r_s4:32
-        // @loc vm.hydro:5716
-        // @loc vm.hydro:5717
+        // @loc vm.hydro:5734
+        // @loc vm.hydro:5735
             a0 := r_s0
             a1 := r_s2
             addr_stack @t0, frame.l5
@@ -34620,64 +34672,64 @@ vm_call_ref_setup:
             invoke core.kahlua_vm_get_ref
             t0 := r0
             if t0 ~= 0 then
-                goto .L864
+                goto .L867
             end
-        // @loc vm.hydro:5718
+        // @loc vm.hydro:5736
             t0 = 0
             mem64[r_s0 + 112] = t0
-        // @loc vm.hydro:5719
+        // @loc vm.hydro:5737
             t0 := r_s1
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5720
+        // @loc vm.hydro:5738
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5721
+        // @loc vm.hydro:5739
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5722
+        // @loc vm.hydro:5740
             t0 = 0
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5723
+        // @loc vm.hydro:5741
             t0 = 0
             mem32[r_s0 + 140] = t0
-        // @loc vm.hydro:5724
+        // @loc vm.hydro:5742
             t0 = 0
             mem32[r_s0 + 144] = t0
-        // @loc vm.hydro:5725
+        // @loc vm.hydro:5743
             t0 = 0
             mem32[r_s0 + 148] = t0
-        // @loc vm.hydro:5726
+        // @loc vm.hydro:5744
             t0 = 0
             mem64[r_s0 + 88] = t0
-        // @loc vm.hydro:5727
+        // @loc vm.hydro:5745
             t0 = 0
             mem64[r_s0 + 176] = t0
-        // @loc vm.hydro:5728
+        // @loc vm.hydro:5746
             t0 = 0
             mem32[r_s0 + 240] = t0
-        // @loc vm.hydro:5729
+        // @loc vm.hydro:5747
             t0 = 0
             mem16[r_s0 + 244] = t0
-        // @loc vm.hydro:5730
+        // @loc vm.hydro:5748
             t0 = 0
             mem16[r_s0 + 246] = t0
-        // @loc vm.hydro:5731
+        // @loc vm.hydro:5749
             a0 := r_s0
             invoke vm_detach_running_coro
-        // @loc vm.hydro:5732
+        // @loc vm.hydro:5750
             a0 := r_s0
             a1 = 2
             a2 = 45
             invoke vm_set_err_rt
-        // @loc vm.hydro:5733
+        // @loc vm.hydro:5751
             t0 = 2
             t0 = sext32(t0)
             r0 := t0
-            goto .L863
-            .L864:
-        // @loc vm.hydro:5735
+            goto .L866
+            .L867:
+        // @loc vm.hydro:5753
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -34692,25 +34744,25 @@ vm_call_ref_setup:
                 mov x4, @t0
             end
             invoke vm_call_val_setup
-        .L863:
+        .L866:
         end
         ret
     end
 
-// @hydro-local vm_deliver_resume_args vm *core.VmState vm.hydro 5740 1 1 0 8 7
-// @hydro-local vm_deliver_resume_args co *core.KCoro vm.hydro 5740 0 0 0 8 3
-// @hydro-local vm_deliver_resume_args args const*core.KVal vm.hydro 5740 1 2 0 8 7
-// @hydro-local vm_deliver_resume_args nargs u32 vm.hydro 5740 0 0 8 4 3
-// @hydro-local vm_deliver_resume_args y_dst u32 vm.hydro 5741 1 3 0 4 6
-// @hydro-local vm_deliver_resume_args y_extra u32 vm.hydro 5742 1 4 0 4 6
-// @hydro-local vm_deliver_resume_args need_u64 u64 vm.hydro 5747 0 0 16 8 2
-// @hydro-local vm_deliver_resume_args pushed u32 vm.hydro 5752 0 0 24 4 2
-// @hydro-local vm_deliver_resume_args i u64 vm.hydro 5754 0 0 32 8 0
-// @hydro-local vm_deliver_resume_args av *core.KVal vm.hydro 5755 0 0 40 8 2
-// @hydro-local vm_deliver_resume_args ok_st bool vm.hydro 5759 0 0 48 1 2
-// @hydro-local vm_deliver_resume_args i u64 vm.hydro 5767 1 0 0 8 4
-// @hydro-local vm_deliver_resume_args src *core.KVal vm.hydro 5769 0 0 56 8 2
-// @loc vm.hydro:5740
+// @hydro-local vm_deliver_resume_args vm *core.VmState vm.hydro 5758 1 1 0 8 7
+// @hydro-local vm_deliver_resume_args co *core.KCoro vm.hydro 5758 0 0 0 8 3
+// @hydro-local vm_deliver_resume_args args const*core.KVal vm.hydro 5758 1 2 0 8 7
+// @hydro-local vm_deliver_resume_args nargs u32 vm.hydro 5758 0 0 8 4 3
+// @hydro-local vm_deliver_resume_args y_dst u32 vm.hydro 5759 1 3 0 4 6
+// @hydro-local vm_deliver_resume_args y_extra u32 vm.hydro 5760 1 4 0 4 6
+// @hydro-local vm_deliver_resume_args need_u64 u64 vm.hydro 5765 0 0 16 8 2
+// @hydro-local vm_deliver_resume_args pushed u32 vm.hydro 5770 0 0 24 4 2
+// @hydro-local vm_deliver_resume_args i u64 vm.hydro 5772 0 0 32 8 0
+// @hydro-local vm_deliver_resume_args av *core.KVal vm.hydro 5773 0 0 40 8 2
+// @hydro-local vm_deliver_resume_args ok_st bool vm.hydro 5777 0 0 48 1 2
+// @hydro-local vm_deliver_resume_args i u64 vm.hydro 5785 1 0 0 8 4
+// @hydro-local vm_deliver_resume_args src *core.KVal vm.hydro 5787 0 0 56 8 2
+// @loc vm.hydro:5758
 align 4
 vm_deliver_resume_args:
     do
@@ -34725,26 +34777,26 @@ vm_deliver_resume_args:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:5741
+        // @loc vm.hydro:5759
             t0 = mem64[stack + frame.l1]
             t0 = mem32[t0 + 80]
             r_s3 := t0
-        // @loc vm.hydro:5742
+        // @loc vm.hydro:5760
             r_s4 = 0
-        // @loc vm.hydro:5743
+        // @loc vm.hydro:5761
             t0 = mem64[stack + frame.l1]
             t0 = mem8[t0 + 90]
             if t0 ~= 0 then
-        // @loc vm.hydro:5744
+        // @loc vm.hydro:5762
             t0 = mem64[stack + frame.l1]
             t0 = mem32[t0 + 80]
             t0 -= 1
             t0:32 := t0:32
             r_s3 := t0
-        // @loc vm.hydro:5745
+        // @loc vm.hydro:5763
             r_s4 = 1
             end
-        // @loc vm.hydro:5747
+        // @loc vm.hydro:5765
             t0 := r_s3
             mem64[stack + frame.e0] = t0
             t0 := r_s4
@@ -34758,7 +34810,7 @@ vm_deliver_resume_args:
             t0 += t1
             t0 += 16
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:5748
+        // @loc vm.hydro:5766
             t0 = mem64[stack + frame.l6]
             mem64[stack + frame.e0] = t0
             a0 := r_s1
@@ -34767,40 +34819,40 @@ vm_deliver_resume_args:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:5749
+        // @loc vm.hydro:5767
             a0 := r_s1
             a1 = 2
             a2 = 51
             invoke vm_set_err_rt
-        // @loc vm.hydro:5750
+        // @loc vm.hydro:5768
             t0 = 0
             r0 := t0
-            goto .L865
+            goto .L868
             end
-        // @loc vm.hydro:5752
+        // @loc vm.hydro:5770
             t0 = 0
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:5753
+        // @loc vm.hydro:5771
             t0 = mem64[stack + frame.l3]
             if t0 <=u 0 then
-                goto .L866
+                goto .L869
             end
             t0 := r_s2
             if t0 == 0 then
-                goto .L866
+                goto .L869
             end
-        // @loc vm.hydro:5754
+        // @loc vm.hydro:5772
             t0 = 0
             mem64[stack + frame.l8] = t0
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
-            .L867:
+            .L870:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l8]
             if t0 >=u t1 then
-                goto .L869
+                goto .L872
             end
-        // @loc vm.hydro:5755
+        // @loc vm.hydro:5773
             t0 := r_s2
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l8]
@@ -34809,7 +34861,7 @@ vm_deliver_resume_args:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:5756
+        // @loc vm.hydro:5774
             a0 := r_s1
             a1 = mem64[stack + frame.l9]
             invoke core.gc_push_val_root
@@ -34820,14 +34872,14 @@ vm_deliver_resume_args:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l7] = t0
-            .L868:
+            .L871:
             t0 = mem64[stack + frame.l8]
             t0 += 1
             mem64[stack + frame.l8] = t0
-            goto .L867
+            goto .L870
+            .L872:
             .L869:
-            .L866:
-        // @loc vm.hydro:5759
+        // @loc vm.hydro:5777
             a0 := r_s1
             t0 = mem64[stack + frame.l6]
             t0:32 := t0:32
@@ -34835,28 +34887,28 @@ vm_deliver_resume_args:
             invoke vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:5760
+        // @loc vm.hydro:5778
             t0 = mem64[stack + frame.l7]
             if t0 >u 0 then
             a0 := r_s1
             a1 = mem64[stack + frame.l7]
             invoke core.gc_pop_roots
             end
-        // @loc vm.hydro:5761
+        // @loc vm.hydro:5779
             t0 = mem64[stack + frame.l10]
             if t0 ~= 0 then
-                goto .L870
+                goto .L873
             end
-        // @loc vm.hydro:5762
+        // @loc vm.hydro:5780
             t0 = 0
             r0 := t0
-            goto .L865
-            .L870:
-        // @loc vm.hydro:5764
+            goto .L868
+            .L873:
+        // @loc vm.hydro:5782
             t0 = mem64[stack + frame.l1]
             t0 = mem8[t0 + 90]
             if t0 ~= 0 then
-        // @loc vm.hydro:5765
+        // @loc vm.hydro:5783
             t0 = mem64[r_s1 + 56]
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -34869,20 +34921,20 @@ vm_deliver_resume_args:
             a0 = mem64[stack + frame.e0]
             invoke core.kval_set_bool
             end
-        // @loc vm.hydro:5767
+        // @loc vm.hydro:5785
             t0 = 0
             r_s0 := t0
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
-            .L871:
+            .L874:
             t1 = mem64[stack + frame.e0]
             if r_s0 >=u t1 then
-                goto .L873
+                goto .L876
             end
-        // @loc vm.hydro:5768
+        // @loc vm.hydro:5786
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:5769
+        // @loc vm.hydro:5787
             t0 := r_s2
             mem64[stack + frame.e1] = t0
             t0 := r_s0
@@ -34891,7 +34943,7 @@ vm_deliver_resume_args:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l12] = t0
-        // @loc vm.hydro:5770
+        // @loc vm.hydro:5788
             t0 := r_s3
             t0 += r_s4
             t0:32 := t0:32
@@ -34916,7 +34968,7 @@ vm_deliver_resume_args:
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
             else
-        // @loc vm.hydro:5772
+        // @loc vm.hydro:5790
             t0 := r_s3
             t0 += r_s4
             t0:32 := t0:32
@@ -34938,11 +34990,11 @@ vm_deliver_resume_args:
             a0 := t0
             invoke core.kval_set_nil
             end
-            .L872:
+            .L875:
             r_s0 += 1
-            goto .L871
-            .L873:
-        // @loc vm.hydro:5775
+            goto .L874
+            .L876:
+        // @loc vm.hydro:5793
             a0 := r_s1
             a1 := r_s3
             t0 = mem64[stack + frame.l3]
@@ -34953,24 +35005,24 @@ vm_deliver_resume_args:
             t0 = mem32[t0 + 92]
             a3 := t0
             invoke adjust_results
-        // @loc vm.hydro:5776
+        // @loc vm.hydro:5794
             t0 = 1
             r0 := t0
-        .L865:
+        .L868:
         end
         ret
     end
 
-// @hydro-local vm_resume_setup vm *core.VmState vm.hydro 5780 1 0 0 8 7
-// @hydro-local vm_resume_setup yield_id i64 vm.hydro 5780 0 0 0 8 3
-// @hydro-local vm_resume_setup args const*core.KVal vm.hydro 5780 1 4 0 8 7
-// @hydro-local vm_resume_setup nargs u32 vm.hydro 5780 0 0 8 4 3
-// @hydro-local vm_resume_setup fuel u64 vm.hydro 5780 0 0 16 8 3
-// @hydro-local vm_resume_setup co *core.KCoro vm.hydro 5781 1 1 0 8 6
-// @hydro-local vm_resume_setup pushed u32 vm.hydro 5793 1 3 0 4 6
-// @hydro-local vm_resume_setup i u64 vm.hydro 5796 1 2 0 8 4
-// @hydro-local vm_resume_setup caller *core.KCoro vm.hydro 5800 0 0 24 8 2
-// @loc vm.hydro:5780
+// @hydro-local vm_resume_setup vm *core.VmState vm.hydro 5798 1 0 0 8 7
+// @hydro-local vm_resume_setup yield_id i64 vm.hydro 5798 0 0 0 8 3
+// @hydro-local vm_resume_setup args const*core.KVal vm.hydro 5798 1 4 0 8 7
+// @hydro-local vm_resume_setup nargs u32 vm.hydro 5798 0 0 8 4 3
+// @hydro-local vm_resume_setup fuel u64 vm.hydro 5798 0 0 16 8 3
+// @hydro-local vm_resume_setup co *core.KCoro vm.hydro 5799 1 1 0 8 6
+// @hydro-local vm_resume_setup pushed u32 vm.hydro 5811 1 3 0 4 6
+// @hydro-local vm_resume_setup i u64 vm.hydro 5814 1 2 0 8 4
+// @hydro-local vm_resume_setup caller *core.KCoro vm.hydro 5818 0 0 24 8 2
+// @loc vm.hydro:5798
 align 4
 vm_resume_setup:
     do
@@ -34993,87 +35045,87 @@ vm_resume_setup:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:5781
+        // @loc vm.hydro:5799
             a0 := r_s0
             a1 = mem64[stack + frame.l1]
             invoke core.vm_yield_queue_pop
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:5782
+        // @loc vm.hydro:5800
             t0 := r_s1
             if t0 == 0 then
-                goto .L876
+                goto .L879
             end
             t0 = mem8[r_s1 + 88]
             if t0 == 0 then
-                goto .L875
+                goto .L878
             end
-            .L876:
-        // @loc vm.hydro:5783
+            .L879:
+        // @loc vm.hydro:5801
             a0 := r_s0
             a1 = 2
             a2 = 164
             invoke vm_set_err_rt
-        // @loc vm.hydro:5784
+        // @loc vm.hydro:5802
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L874
-            .L875:
-        // @loc vm.hydro:5786
+            goto .L877
+            .L878:
+        // @loc vm.hydro:5804
             t0 = mem8[r_s1 + 91]
             if t0 ~= 0 then
-        // @loc vm.hydro:5787
+        // @loc vm.hydro:5805
             t0 = mem64[r_s0 + 248]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 ~= t1 then
-        // @loc vm.hydro:5788
+        // @loc vm.hydro:5806
             a0 := r_s0
             a1 = 2
             a2 = 163
             invoke vm_set_err_rt
-        // @loc vm.hydro:5789
+        // @loc vm.hydro:5807
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L874
+            goto .L877
             end
-        // @loc vm.hydro:5791
+        // @loc vm.hydro:5809
             t0 = 1
             mem8[r_s1 + 88] = t0
             else
-        // @loc vm.hydro:5793
+        // @loc vm.hydro:5811
             r_s3 = 1
-        // @loc vm.hydro:5794
+        // @loc vm.hydro:5812
             a0 := r_s0
             t0 := r_s1
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:5795
+        // @loc vm.hydro:5813
             t0 = mem64[stack + frame.l3]
             if t0 <=u 0 then
-                goto .L877
+                goto .L880
             end
             t0 := r_s4
             if t0 == 0 then
-                goto .L877
+                goto .L880
             end
-        // @loc vm.hydro:5796
+        // @loc vm.hydro:5814
             t0 = 0
             r_s2 := t0
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
-            .L878:
+            .L881:
             t1 = mem64[stack + frame.e0]
             if r_s2 >=u t1 then
-                goto .L880
+                goto .L883
             end
-        // @loc vm.hydro:5797
+        // @loc vm.hydro:5815
             a0 := r_s0
             t0 := r_s4
             mem64[stack + frame.e1] = t0
@@ -35088,64 +35140,64 @@ vm_resume_setup:
             t0:32 := t0:32
             r_s3 += t0
             r_s3:32 := r_s3:32
-            .L879:
+            .L882:
             r_s2 += 1
-            goto .L878
+            goto .L881
+            .L883:
             .L880:
-            .L877:
-        // @loc vm.hydro:5800
+        // @loc vm.hydro:5818
             a0 := r_s0
             invoke vm_ensure_main_coro
             t0 := r0
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:5801
+        // @loc vm.hydro:5819
             a0 := r_s0
             a1 := r_s3
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5802
+        // @loc vm.hydro:5820
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:5803
+        // @loc vm.hydro:5821
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L874
+            goto .L877
             end
-        // @loc vm.hydro:5805
+        // @loc vm.hydro:5823
             t0 = mem64[stack + frame.l8]
             t0 += 88
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:5806
+        // @loc vm.hydro:5824
             t0 = mem64[stack + frame.l8]
             mem64[r_s1 + 40] = t0
-        // @loc vm.hydro:5807
+        // @loc vm.hydro:5825
             t0 = 1
             mem8[r_s1 + 88] = t0
-        // @loc vm.hydro:5808
+        // @loc vm.hydro:5826
             a0 := r_s0
             a1 = mem64[stack + frame.l8]
             a2 := r_s1
             invoke vm_swap_coro
-        // @loc vm.hydro:5809
+        // @loc vm.hydro:5827
             t0 := r_s1
             mem64[r_s0 + 248] = t0
             end
-        // @loc vm.hydro:5811
+        // @loc vm.hydro:5829
             t0 = mem64[stack + frame.l4]
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5812
+        // @loc vm.hydro:5830
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5813
+        // @loc vm.hydro:5831
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5814
+        // @loc vm.hydro:5832
             a0 := r_s0
             a1 := r_s1
             a2 := r_s4
@@ -35153,32 +35205,32 @@ vm_resume_setup:
             invoke vm_deliver_resume_args
             t0 := r0
             if t0 ~= 0 then
-                goto .L881
+                goto .L884
             end
-        // @loc vm.hydro:5815
+        // @loc vm.hydro:5833
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L874
-            .L881:
-        // @loc vm.hydro:5817
+            goto .L877
+            .L884:
+        // @loc vm.hydro:5835
             t0 = 0
             r0 := t0
-        .L874:
+        .L877:
         end
         ret
     end
 
-// @hydro-local vm_resume_err_setup vm *core.VmState vm.hydro 5820 1 0 0 8 7
-// @hydro-local vm_resume_err_setup yield_id i64 vm.hydro 5820 0 0 0 8 3
-// @hydro-local vm_resume_err_setup err_val const*core.KVal vm.hydro 5820 1 4 0 8 7
-// @hydro-local vm_resume_err_setup fuel u64 vm.hydro 5820 0 0 8 8 3
-// @hydro-local vm_resume_err_setup co *core.KCoro vm.hydro 5821 1 1 0 8 6
-// @hydro-local vm_resume_err_setup lev core.KVal vm.hydro 5826 0 0 16 16 2
-// @hydro-local vm_resume_err_setup pushed u32 vm.hydro 5839 1 3 0 4 6
-// @hydro-local vm_resume_err_setup caller *core.KCoro vm.hydro 5842 1 2 0 8 6
-// @loc vm.hydro:5820
+// @hydro-local vm_resume_err_setup vm *core.VmState vm.hydro 5838 1 0 0 8 7
+// @hydro-local vm_resume_err_setup yield_id i64 vm.hydro 5838 0 0 0 8 3
+// @hydro-local vm_resume_err_setup err_val const*core.KVal vm.hydro 5838 1 4 0 8 7
+// @hydro-local vm_resume_err_setup fuel u64 vm.hydro 5838 0 0 8 8 3
+// @hydro-local vm_resume_err_setup co *core.KCoro vm.hydro 5839 1 1 0 8 6
+// @hydro-local vm_resume_err_setup lev core.KVal vm.hydro 5844 0 0 16 16 2
+// @hydro-local vm_resume_err_setup pushed u32 vm.hydro 5857 1 3 0 4 6
+// @hydro-local vm_resume_err_setup caller *core.KCoro vm.hydro 5860 1 2 0 8 6
+// @loc vm.hydro:5838
 align 4
 vm_resume_err_setup:
     do
@@ -35191,84 +35243,84 @@ vm_resume_err_setup:
             mem64[stack + frame.l1] = a1
             r_s4 := a2
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:5821
+        // @loc vm.hydro:5839
             a0 := r_s0
             a1 = mem64[stack + frame.l1]
             invoke core.vm_yield_queue_pop
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:5822
+        // @loc vm.hydro:5840
             t0 := r_s1
             if t0 == 0 then
-                goto .L884
+                goto .L887
             end
             t0 = mem8[r_s1 + 88]
             if t0 == 0 then
-                goto .L883
+                goto .L886
             end
-            .L884:
-        // @loc vm.hydro:5823
+            .L887:
+        // @loc vm.hydro:5841
             a0 := r_s0
             a1 = 2
             a2 = 164
             invoke vm_set_err_rt
-        // @loc vm.hydro:5824
+        // @loc vm.hydro:5842
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L882
-            .L883:
-        // @loc vm.hydro:5826
-        // @loc vm.hydro:5827
+            goto .L885
+            .L886:
+        // @loc vm.hydro:5844
+        // @loc vm.hydro:5845
             t0 := r_s4
             if t0 ~= 0 then
-        // @loc vm.hydro:5828
+        // @loc vm.hydro:5846
             addr_stack @t0, frame.l5
             a0 := t0
             t0 := r_s4
             a1 := t0
             invoke core.kval_copy
             else
-        // @loc vm.hydro:5830
+        // @loc vm.hydro:5848
             addr_stack @t0, frame.l5
             a0 := t0
             invoke core.kval_set_nil
             end
-        // @loc vm.hydro:5832
+        // @loc vm.hydro:5850
             t0 = mem8[r_s1 + 91]
             if t0 ~= 0 then
-        // @loc vm.hydro:5833
+        // @loc vm.hydro:5851
             t0 = mem64[r_s0 + 248]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 ~= t1 then
-        // @loc vm.hydro:5834
+        // @loc vm.hydro:5852
             a0 := r_s0
             a1 = 2
             a2 = 163
             invoke vm_set_err_rt
-        // @loc vm.hydro:5835
+        // @loc vm.hydro:5853
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L882
+            goto .L885
             end
-        // @loc vm.hydro:5837
+        // @loc vm.hydro:5855
             t0 = 1
             mem8[r_s1 + 88] = t0
             else
-        // @loc vm.hydro:5839
+        // @loc vm.hydro:5857
             r_s3 = 1
-        // @loc vm.hydro:5840
+        // @loc vm.hydro:5858
             a0 := r_s0
             t0 := r_s1
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:5841
+        // @loc vm.hydro:5859
             a0 := r_s0
             addr_stack @t0, frame.l5
             a1 := t0
@@ -35277,60 +35329,60 @@ vm_resume_err_setup:
             t0:32 := t0:32
             r_s3 += t0
             r_s3:32 := r_s3:32
-        // @loc vm.hydro:5842
+        // @loc vm.hydro:5860
             a0 := r_s0
             invoke vm_ensure_main_coro
             t0 := r0
             r_s2 := t0
-        // @loc vm.hydro:5843
+        // @loc vm.hydro:5861
             a0 := r_s0
             a1 := r_s3
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5844
+        // @loc vm.hydro:5862
             t0 := r_s2
             if t0 == 0 then
-        // @loc vm.hydro:5845
+        // @loc vm.hydro:5863
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L882
+            goto .L885
             end
-        // @loc vm.hydro:5847
+        // @loc vm.hydro:5865
             t0 = 2
             mem8[r_s2 + 88] = t0
-        // @loc vm.hydro:5848
+        // @loc vm.hydro:5866
             t0 := r_s2
             mem64[r_s1 + 40] = t0
-        // @loc vm.hydro:5849
+        // @loc vm.hydro:5867
             t0 = 1
             mem8[r_s1 + 88] = t0
-        // @loc vm.hydro:5850
+        // @loc vm.hydro:5868
             a0 := r_s0
             a1 := r_s2
             a2 := r_s1
             invoke vm_swap_coro
-        // @loc vm.hydro:5851
+        // @loc vm.hydro:5869
             t0 := r_s1
             mem64[r_s0 + 248] = t0
             end
-        // @loc vm.hydro:5853
+        // @loc vm.hydro:5871
             t0 = mem64[stack + frame.l3]
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5854
+        // @loc vm.hydro:5872
             t0 = 2
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5855
+        // @loc vm.hydro:5873
             t0 := r_s0
             t0 += 152
             a0 := t0
             addr_stack @t0, frame.l5
             a1 := t0
             invoke core.kval_copy
-        // @loc vm.hydro:5856
+        // @loc vm.hydro:5874
             t0 = mem8[r_s1 + 90]
             if t0 ~= 0 then
-        // @loc vm.hydro:5857
+        // @loc vm.hydro:5875
             a0 := r_s0
             t0 = mem8[r_s1 + 90]
             t0:32 := t0:32
@@ -35344,58 +35396,58 @@ vm_resume_err_setup:
             invoke vm_finish_pcall_err
             t0 := r0
             if t0 ~= 0 then
-                goto .L885
+                goto .L888
             end
-        // @loc vm.hydro:5858
+        // @loc vm.hydro:5876
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L882
-            .L885:
-        // @loc vm.hydro:5860
+            goto .L885
+            .L888:
+        // @loc vm.hydro:5878
             t0 = 0
             r0 := t0
-            goto .L882
+            goto .L885
             end
-        // @loc vm.hydro:5862
+        // @loc vm.hydro:5880
             a0 := r_s0
             invoke vm_handle_error
             t0 := r0
             if t0 ~= 0 then
-                goto .L886
+                goto .L889
             end
-        // @loc vm.hydro:5863
+        // @loc vm.hydro:5881
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L882
-            .L886:
-        // @loc vm.hydro:5865
+            goto .L885
+            .L889:
+        // @loc vm.hydro:5883
             t0 = 0
             r0 := t0
-        .L882:
+        .L885:
         end
         ret
     end
 
-// @hydro-local vm_coro_resume_host_setup vm *core.VmState vm.hydro 5868 1 0 0 8 7
-// @hydro-local vm_coro_resume_host_setup coro_val const*core.KVal vm.hydro 5868 0 0 0 8 3
-// @hydro-local vm_coro_resume_host_setup args const*core.KVal vm.hydro 5868 1 1 0 8 7
-// @hydro-local vm_coro_resume_host_setup nargs u32 vm.hydro 5868 0 0 8 4 3
-// @hydro-local vm_coro_resume_host_setup fuel u64 vm.hydro 5868 0 0 16 8 3
-// @hydro-local vm_coro_resume_host_setup co *core.KCoro vm.hydro 5873 1 3 0 8 6
-// @hydro-local vm_coro_resume_host_setup sid u32 vm.hydro 5875 0 0 24 4 2
-// @hydro-local vm_coro_resume_host_setup pushed u32 vm.hydro 5880 0 0 32 4 2
-// @hydro-local vm_coro_resume_host_setup i u64 vm.hydro 5883 1 4 0 8 4
-// @hydro-local vm_coro_resume_host_setup caller *core.KCoro vm.hydro 5887 0 0 40 8 2
-// @hydro-local vm_coro_resume_host_setup need_c u64 vm.hydro 5903 0 0 48 8 2
-// @hydro-local vm_coro_resume_host_setup p2 u32 vm.hydro 5908 0 0 56 4 2
-// @hydro-local vm_coro_resume_host_setup i u64 vm.hydro 5910 0 0 64 8 0
-// @hydro-local vm_coro_resume_host_setup ok_es bool vm.hydro 5914 0 0 72 1 2
-// @hydro-local vm_coro_resume_host_setup i u64 vm.hydro 5919 1 2 0 8 4
-// @loc vm.hydro:5868
+// @hydro-local vm_coro_resume_host_setup vm *core.VmState vm.hydro 5886 1 0 0 8 7
+// @hydro-local vm_coro_resume_host_setup coro_val const*core.KVal vm.hydro 5886 0 0 0 8 3
+// @hydro-local vm_coro_resume_host_setup args const*core.KVal vm.hydro 5886 1 1 0 8 7
+// @hydro-local vm_coro_resume_host_setup nargs u32 vm.hydro 5886 0 0 8 4 3
+// @hydro-local vm_coro_resume_host_setup fuel u64 vm.hydro 5886 0 0 16 8 3
+// @hydro-local vm_coro_resume_host_setup co *core.KCoro vm.hydro 5891 1 3 0 8 6
+// @hydro-local vm_coro_resume_host_setup sid u32 vm.hydro 5893 0 0 24 4 2
+// @hydro-local vm_coro_resume_host_setup pushed u32 vm.hydro 5898 0 0 32 4 2
+// @hydro-local vm_coro_resume_host_setup i u64 vm.hydro 5901 1 4 0 8 4
+// @hydro-local vm_coro_resume_host_setup caller *core.KCoro vm.hydro 5905 0 0 40 8 2
+// @hydro-local vm_coro_resume_host_setup need_c u64 vm.hydro 5921 0 0 48 8 2
+// @hydro-local vm_coro_resume_host_setup p2 u32 vm.hydro 5926 0 0 56 4 2
+// @hydro-local vm_coro_resume_host_setup i u64 vm.hydro 5928 0 0 64 8 0
+// @hydro-local vm_coro_resume_host_setup ok_es bool vm.hydro 5932 0 0 72 1 2
+// @hydro-local vm_coro_resume_host_setup i u64 vm.hydro 5937 1 2 0 8 4
+// @loc vm.hydro:5886
 align 4
 vm_coro_resume_host_setup:
     do
@@ -35418,97 +35470,97 @@ vm_coro_resume_host_setup:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
-        // @loc vm.hydro:5869
+        // @loc vm.hydro:5887
             t0 = mem64[stack + frame.l1]
             if t0 == 0 then
-                goto .L889
+                goto .L892
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem32[t0]
             if t0 ~= 9 then
-                goto .L889
+                goto .L892
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 8]
             if t0 ~= 0 then
-                goto .L888
+                goto .L891
             end
-            .L889:
-        // @loc vm.hydro:5870
+            .L892:
+        // @loc vm.hydro:5888
             a0 := r_s0
             a1 = 2
             a2 = 53
             invoke vm_set_err_rt
-        // @loc vm.hydro:5871
+        // @loc vm.hydro:5889
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
-            .L888:
-        // @loc vm.hydro:5873
+            goto .L890
+            .L891:
+        // @loc vm.hydro:5891
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 8]
             r_s3 := t0
-        // @loc vm.hydro:5874
+        // @loc vm.hydro:5892
             t0 = mem8[r_s3 + 91]
             if t0 ~= 0 then
-                goto .L891
+                goto .L894
             end
             t0 = mem8[r_s3 + 88]
             if t0 == 0 then
-                goto .L890
+                goto .L893
             end
-            .L891:
-        // @loc vm.hydro:5875
+            .L894:
+        // @loc vm.hydro:5893
             t0 = 164
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:5876
+        // @loc vm.hydro:5894
             t0 = mem8[r_s3 + 88]
             if t0 == 3 then
             t0 = 163
             mem64[stack + frame.l6] = t0
             end
-        // @loc vm.hydro:5877
+        // @loc vm.hydro:5895
             a0 := r_s0
             a1 = 2
             a2 = mem64[stack + frame.l6]
             invoke vm_set_err_rt
-        // @loc vm.hydro:5878
+        // @loc vm.hydro:5896
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
-            .L890:
-        // @loc vm.hydro:5880
+            goto .L890
+            .L893:
+        // @loc vm.hydro:5898
             t0 = 1
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:5881
+        // @loc vm.hydro:5899
             a0 := r_s0
             t0 := r_s3
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:5882
+        // @loc vm.hydro:5900
             t0 = mem64[stack + frame.l3]
             if t0 <=u 0 then
-                goto .L892
+                goto .L895
             end
             t0 := r_s1
             if t0 == 0 then
-                goto .L892
+                goto .L895
             end
-        // @loc vm.hydro:5883
+        // @loc vm.hydro:5901
             t0 = 0
             r_s4 := t0
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
-            .L893:
+            .L896:
             t1 = mem64[stack + frame.e0]
             if r_s4 >=u t1 then
-                goto .L895
+                goto .L898
             end
-        // @loc vm.hydro:5884
+        // @loc vm.hydro:5902
             a0 := r_s0
             t0 := r_s1
             mem64[stack + frame.e1] = t0
@@ -35526,75 +35578,75 @@ vm_coro_resume_host_setup:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l7] = t0
-            .L894:
+            .L897:
             r_s4 += 1
-            goto .L893
+            goto .L896
+            .L898:
             .L895:
-            .L892:
-        // @loc vm.hydro:5887
+        // @loc vm.hydro:5905
             a0 := r_s0
             invoke vm_ensure_main_coro
             t0 := r0
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:5888
+        // @loc vm.hydro:5906
             a0 := r_s0
             a1 = mem64[stack + frame.l7]
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5889
+        // @loc vm.hydro:5907
             t0 = mem64[stack + frame.l9]
             if t0 == 0 then
-        // @loc vm.hydro:5890
+        // @loc vm.hydro:5908
             t0 = 2
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
+            goto .L890
             end
-        // @loc vm.hydro:5892
+        // @loc vm.hydro:5910
             t0 = mem64[stack + frame.l9]
             t0 += 88
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc vm.hydro:5893
+        // @loc vm.hydro:5911
             t0 = mem64[stack + frame.l9]
             mem64[r_s3 + 40] = t0
-        // @loc vm.hydro:5894
+        // @loc vm.hydro:5912
             t0 = 1
             mem8[r_s3 + 88] = t0
-        // @loc vm.hydro:5895
+        // @loc vm.hydro:5913
             a0 := r_s0
             a1 = mem64[stack + frame.l9]
             a2 := r_s3
             invoke vm_swap_coro
-        // @loc vm.hydro:5896
+        // @loc vm.hydro:5914
             t0 := r_s3
             mem64[r_s0 + 248] = t0
-        // @loc vm.hydro:5897
+        // @loc vm.hydro:5915
             t0 = mem64[stack + frame.l4]
             mem64[r_s0 + 120] = t0
-        // @loc vm.hydro:5898
+        // @loc vm.hydro:5916
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:5899
+        // @loc vm.hydro:5917
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:5901
+        // @loc vm.hydro:5919
             t0 = mem8[r_s3 + 89]
             if t0 == 0 then
-        // @loc vm.hydro:5902
+        // @loc vm.hydro:5920
             t0 = 1
             mem8[r_s3 + 89] = t0
-        // @loc vm.hydro:5903
+        // @loc vm.hydro:5921
             t0 = mem64[stack + frame.l3]
             t1 = 1
             t0 += t1
             t0 += 16
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:5904
+        // @loc vm.hydro:5922
             t0 = mem64[stack + frame.l10]
             mem64[stack + frame.e0] = t0
             a0 := r_s0
@@ -35603,42 +35655,42 @@ vm_coro_resume_host_setup:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >u t1 then
-        // @loc vm.hydro:5905
+        // @loc vm.hydro:5923
             a0 := r_s0
             a1 = 2
             a2 = 51
             invoke vm_set_err_rt
-        // @loc vm.hydro:5906
+        // @loc vm.hydro:5924
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
+            goto .L890
             end
-        // @loc vm.hydro:5908
+        // @loc vm.hydro:5926
             t0 = 0
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:5909
+        // @loc vm.hydro:5927
             t0 = mem64[stack + frame.l3]
             if t0 <=u 0 then
-                goto .L896
+                goto .L899
             end
             t0 := r_s1
             if t0 == 0 then
-                goto .L896
+                goto .L899
             end
-        // @loc vm.hydro:5910
+        // @loc vm.hydro:5928
             t0 = 0
             mem64[stack + frame.l12] = t0
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
-            .L897:
+            .L900:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l12]
             if t0 >=u t1 then
-                goto .L899
+                goto .L902
             end
-        // @loc vm.hydro:5911
+        // @loc vm.hydro:5929
             a0 := r_s0
             t0 := r_s1
             mem64[stack + frame.e1] = t0
@@ -35656,14 +35708,14 @@ vm_coro_resume_host_setup:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l11] = t0
-            .L898:
+            .L901:
             t0 = mem64[stack + frame.l12]
             t0 += 1
             mem64[stack + frame.l12] = t0
-            goto .L897
+            goto .L900
+            .L902:
             .L899:
-            .L896:
-        // @loc vm.hydro:5914
+        // @loc vm.hydro:5932
             a0 := r_s0
             t0 = mem64[stack + frame.l10]
             t0:32 := t0:32
@@ -35671,39 +35723,39 @@ vm_coro_resume_host_setup:
             invoke vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:5915
+        // @loc vm.hydro:5933
             t0 = mem64[stack + frame.l11]
             if t0 >u 0 then
             a0 := r_s0
             a1 = mem64[stack + frame.l11]
             invoke core.gc_pop_roots
             end
-        // @loc vm.hydro:5916
+        // @loc vm.hydro:5934
             t0 = mem64[stack + frame.l13]
             if t0 ~= 0 then
-                goto .L900
+                goto .L903
             end
-        // @loc vm.hydro:5917
+        // @loc vm.hydro:5935
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
-            .L900:
-        // @loc vm.hydro:5919
+            goto .L890
+            .L903:
+        // @loc vm.hydro:5937
             t0 = 0
             r_s2 := t0
             t0 = mem64[stack + frame.l3]
             mem64[stack + frame.e0] = t0
-            .L901:
+            .L904:
             t1 = mem64[stack + frame.e0]
             if r_s2 >=u t1 then
-                goto .L903
+                goto .L906
             end
-        // @loc vm.hydro:5920
+        // @loc vm.hydro:5938
             t0 := r_s1
             if t0 ~= 0 then
-        // @loc vm.hydro:5921
+        // @loc vm.hydro:5939
             t0 := r_s2
             t0:32 := t0:32
             t1 = 1
@@ -35729,7 +35781,7 @@ vm_coro_resume_host_setup:
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
             else
-        // @loc vm.hydro:5923
+        // @loc vm.hydro:5941
             t0 := r_s2
             t0:32 := t0:32
             t1 = 1
@@ -35746,17 +35798,17 @@ vm_coro_resume_host_setup:
             a0 := t0
             invoke core.kval_set_nil
             end
-            .L902:
+            .L905:
             r_s2 += 1
-            goto .L901
-            .L903:
-        // @loc vm.hydro:5926
+            goto .L904
+            .L906:
+        // @loc vm.hydro:5944
             t0 = 1
             t1 = mem64[stack + frame.l3]
             t0 += t1
             t0:32 := t0:32
             mem32[r_s0 + 136] = t0
-        // @loc vm.hydro:5927
+        // @loc vm.hydro:5945
             a0 := r_s0
             a1 = 0
             a2 = mem64[stack + frame.l3]
@@ -35780,29 +35832,29 @@ vm_coro_resume_host_setup:
             invoke vm_do_call
             t0 := r0
             if t0 ~= 0 then
-                goto .L904
+                goto .L907
             end
-        // @loc vm.hydro:5928
+        // @loc vm.hydro:5946
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
-            .L904:
-        // @loc vm.hydro:5930
+            goto .L890
+            .L907:
+        // @loc vm.hydro:5948
             t0 = mem8[r_s3 + 88]
             if t0 == 0 then
-        // @loc vm.hydro:5931
+        // @loc vm.hydro:5949
             t0 = 1
             r0 := t0
-            goto .L887
+            goto .L890
             end
-        // @loc vm.hydro:5933
+        // @loc vm.hydro:5951
             t0 = 0
             r0 := t0
-            goto .L887
+            goto .L890
             end
-        // @loc vm.hydro:5935
+        // @loc vm.hydro:5953
             a0 := r_s0
             a1 := r_s3
             a2 := r_s1
@@ -35810,41 +35862,41 @@ vm_coro_resume_host_setup:
             invoke vm_deliver_resume_args
             t0 := r0
             if t0 ~= 0 then
-                goto .L905
+                goto .L908
             end
-        // @loc vm.hydro:5936
+        // @loc vm.hydro:5954
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L887
-            .L905:
-        // @loc vm.hydro:5938
+            goto .L890
+            .L908:
+        // @loc vm.hydro:5956
             t0 = 0
             r0 := t0
-        .L887:
+        .L890:
         end
         ret
     end
 
-// @hydro-local vm_resume_finish vm *core.VmState vm.hydro 5941 1 1 0 8 7
-// @hydro-local vm_resume_finish rc i32 vm.hydro 5941 0 0 0 4 3
-// @hydro-local vm_resume_finish co *core.KCoro vm.hydro 5942 1 0 0 8 6
-// @hydro-local vm_resume_finish caller *core.KCoro vm.hydro 5944 1 4 0 8 6
-// @hydro-local vm_resume_finish y_base u32 vm.hydro 5947 0 0 8 4 2
-// @hydro-local vm_resume_finish y_nret u32 vm.hydro 5948 0 0 16 4 2
-// @hydro-local vm_resume_finish ok_st bool vm.hydro 5954 0 0 24 1 2
-// @hydro-local vm_resume_finish yid i64 vm.hydro 5955 0 0 32 8 2
-// @hydro-local vm_resume_finish i u64 vm.hydro 5964 1 2 0 8 4
-// @hydro-local vm_resume_finish src *core.KVal vm.hydro 5965 0 0 40 8 2
-// @hydro-local vm_resume_finish nret u32 vm.hydro 5975 0 0 48 4 2
-// @hydro-local vm_resume_finish ok_st bool vm.hydro 5982 0 0 56 1 2
-// @hydro-local vm_resume_finish i u64 vm.hydro 5990 1 3 0 8 4
-// @hydro-local vm_resume_finish src *core.KVal vm.hydro 5991 0 0 64 8 2
-// @hydro-local vm_resume_finish ek u32 vm.hydro 6005 0 0 72 4 2
-// @hydro-local vm_resume_finish ev core.KVal vm.hydro 6006 0 0 80 16 2
-// @hydro-local vm_resume_finish ek2 i32 vm.hydro 6020 0 0 96 4 2
-// @loc vm.hydro:5941
+// @hydro-local vm_resume_finish vm *core.VmState vm.hydro 5959 1 1 0 8 7
+// @hydro-local vm_resume_finish rc i32 vm.hydro 5959 0 0 0 4 3
+// @hydro-local vm_resume_finish co *core.KCoro vm.hydro 5960 1 0 0 8 6
+// @hydro-local vm_resume_finish caller *core.KCoro vm.hydro 5962 1 4 0 8 6
+// @hydro-local vm_resume_finish y_base u32 vm.hydro 5965 0 0 8 4 2
+// @hydro-local vm_resume_finish y_nret u32 vm.hydro 5966 0 0 16 4 2
+// @hydro-local vm_resume_finish ok_st bool vm.hydro 5972 0 0 24 1 2
+// @hydro-local vm_resume_finish yid i64 vm.hydro 5973 0 0 32 8 2
+// @hydro-local vm_resume_finish i u64 vm.hydro 5982 1 2 0 8 4
+// @hydro-local vm_resume_finish src *core.KVal vm.hydro 5983 0 0 40 8 2
+// @hydro-local vm_resume_finish nret u32 vm.hydro 5993 0 0 48 4 2
+// @hydro-local vm_resume_finish ok_st bool vm.hydro 6000 0 0 56 1 2
+// @hydro-local vm_resume_finish i u64 vm.hydro 6008 1 3 0 8 4
+// @hydro-local vm_resume_finish src *core.KVal vm.hydro 6009 0 0 64 8 2
+// @hydro-local vm_resume_finish ek u32 vm.hydro 6023 0 0 72 4 2
+// @hydro-local vm_resume_finish ev core.KVal vm.hydro 6024 0 0 80 16 2
+// @hydro-local vm_resume_finish ek2 i32 vm.hydro 6038 0 0 96 4 2
+// @loc vm.hydro:5959
 align 4
 vm_resume_finish:
     do
@@ -35857,57 +35909,57 @@ vm_resume_finish:
             t0 := a1
             t0 = sext32(t0)
             mem64[stack + frame.l1] = t0
-        // @loc vm.hydro:5942
+        // @loc vm.hydro:5960
             t0 = mem64[r_s1 + 248]
             r_s0 := t0
-        // @loc vm.hydro:5943
+        // @loc vm.hydro:5961
             t0 := r_s0
             if t0 == 0 then
-                goto .L907
+                goto .L910
             end
             t0 = mem8[r_s0 + 91]
             if t0 ~= 0 then
-                goto .L907
+                goto .L910
             end
             t0 = mem64[r_s0 + 40]
             if t0 == 0 then
-                goto .L907
+                goto .L910
             end
-        // @loc vm.hydro:5944
+        // @loc vm.hydro:5962
             t0 = mem64[r_s0 + 40]
             r_s4 := t0
-        // @loc vm.hydro:5945
+        // @loc vm.hydro:5963
             t0 = mem64[stack + frame.l1]
             if t0 == 2 then
-        // @loc vm.hydro:5946
+        // @loc vm.hydro:5964
             t0 = 0
             mem8[r_s0 + 88] = t0
-        // @loc vm.hydro:5947
+        // @loc vm.hydro:5965
             t0 = mem32[r_s0 + 80]
             mem64[stack + frame.l4] = t0
-        // @loc vm.hydro:5948
+        // @loc vm.hydro:5966
             t0 = mem32[r_s0 + 84]
             mem64[stack + frame.l5] = t0
-        // @loc vm.hydro:5949
+        // @loc vm.hydro:5967
             a0 := r_s1
             a1 := r_s0
             a2 := r_s4
             invoke vm_swap_coro
-        // @loc vm.hydro:5950
+        // @loc vm.hydro:5968
             t0 := r_s4
             mem64[r_s1 + 248] = t0
-        // @loc vm.hydro:5951
+        // @loc vm.hydro:5969
             t0 = 1
             mem8[r_s4 + 88] = t0
-        // @loc vm.hydro:5952
+        // @loc vm.hydro:5970
             t0 = 0
             mem64[r_s0 + 40] = t0
-        // @loc vm.hydro:5953
+        // @loc vm.hydro:5971
             a0 := r_s1
             t0 := r_s0
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:5954
+        // @loc vm.hydro:5972
             a0 := r_s1
             t0 = mem64[stack + frame.l5]
             t0 += 2
@@ -35916,56 +35968,56 @@ vm_resume_finish:
             invoke vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:5955
+        // @loc vm.hydro:5973
             t0 = 1
             t0 = -t0
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:5956
+        // @loc vm.hydro:5974
             t0 = mem64[stack + frame.l6]
             if t0 ~= 0 then
-        // @loc vm.hydro:5957
+        // @loc vm.hydro:5975
             a0 := r_s1
             a1 := r_s0
             invoke core.vm_yield_queue_push
             t0 := r0
             mem64[stack + frame.l7] = t0
             end
-        // @loc vm.hydro:5959
+        // @loc vm.hydro:5977
             a0 := r_s1
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5960
+        // @loc vm.hydro:5978
             t0 = mem64[stack + frame.l6]
             if t0 == 0 then
-                goto .L909
+                goto .L912
             end
             t0 = mem64[stack + frame.l7]
             if t0 >=s 0 then
-                goto .L908
+                goto .L911
             end
-            .L909:
-        // @loc vm.hydro:5961
+            .L912:
+        // @loc vm.hydro:5979
             a0 := r_s1
             a1 = 4
             a2 = 50
             invoke vm_set_err_rt
-        // @loc vm.hydro:5962
+        // @loc vm.hydro:5980
             t0 = 4
             t0 = sext32(t0)
             r0 := t0
-            goto .L906
-            .L908:
-        // @loc vm.hydro:5964
+            goto .L909
+            .L911:
+        // @loc vm.hydro:5982
             t0 = 0
             r_s2 := t0
             t0 = mem64[stack + frame.l5]
             mem64[stack + frame.e0] = t0
-            .L910:
+            .L913:
             t1 = mem64[stack + frame.e0]
             if r_s2 >=u t1 then
-                goto .L912
+                goto .L915
             end
-        // @loc vm.hydro:5965
+        // @loc vm.hydro:5983
             t0 = mem64[r_s0 + 16]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l4]
@@ -35983,7 +36035,7 @@ vm_resume_finish:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:5966
+        // @loc vm.hydro:5984
             t0 := r_s2
             t0:32 := t0:32
             mem64[stack + frame.e1] = t0
@@ -35999,58 +36051,58 @@ vm_resume_finish:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L911:
+            .L914:
             r_s2 += 1
-            goto .L910
-            .L912:
-        // @loc vm.hydro:5968
+            goto .L913
+            .L915:
+        // @loc vm.hydro:5986
             t0 = mem64[stack + frame.l5]
             mem32[r_s1 + 148] = t0
-        // @loc vm.hydro:5969
+        // @loc vm.hydro:5987
             t0 = mem64[stack + frame.l5]
             mem32[r_s1 + 136] = t0
-        // @loc vm.hydro:5970
+        // @loc vm.hydro:5988
             t0 = 5
             mem32[r_s1 + 52] = t0
-        // @loc vm.hydro:5971
+        // @loc vm.hydro:5989
             t0 = 5
             t0 = sext32(t0)
             r0 := t0
-            goto .L906
+            goto .L909
             end
-        // @loc vm.hydro:5973
+        // @loc vm.hydro:5991
             t0 = mem64[stack + frame.l1]
             if t0 == 0 then
-        // @loc vm.hydro:5974
+        // @loc vm.hydro:5992
             a0 := r_s1
             a1 = 0
             invoke vm_close_upvals
-        // @loc vm.hydro:5975
+        // @loc vm.hydro:5993
             t0 = mem32[r_s1 + 148]
             mem64[stack + frame.l10] = t0
-        // @loc vm.hydro:5976
+        // @loc vm.hydro:5994
             a0 := r_s1
             a1 := r_s0
             a2 := r_s4
             invoke vm_swap_coro
-        // @loc vm.hydro:5977
+        // @loc vm.hydro:5995
             t0 := r_s4
             mem64[r_s1 + 248] = t0
-        // @loc vm.hydro:5978
+        // @loc vm.hydro:5996
             t0 = 1
             mem8[r_s4 + 88] = t0
-        // @loc vm.hydro:5979
+        // @loc vm.hydro:5997
             t0 = 0
             mem64[r_s0 + 40] = t0
-        // @loc vm.hydro:5980
+        // @loc vm.hydro:5998
             t0 = 3
             mem8[r_s0 + 88] = t0
-        // @loc vm.hydro:5981
+        // @loc vm.hydro:5999
             a0 := r_s1
             t0 := r_s0
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:5982
+        // @loc vm.hydro:6000
             a0 := r_s1
             t0 = mem64[stack + frame.l10]
             t0 += 2
@@ -36059,26 +36111,26 @@ vm_resume_finish:
             invoke vm_ensure_stack
             t0 := r0
             mem64[stack + frame.l11] = t0
-        // @loc vm.hydro:5983
+        // @loc vm.hydro:6001
             a0 := r_s1
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:5984
+        // @loc vm.hydro:6002
             t0 = mem64[stack + frame.l11]
             if t0 ~= 0 then
-                goto .L913
+                goto .L916
             end
-        // @loc vm.hydro:5985
+        // @loc vm.hydro:6003
             a0 := r_s1
             t0 = mem64[r_s0 + 16]
             a1 := t0
             invoke core.heap_free_raw
-        // @loc vm.hydro:5986
+        // @loc vm.hydro:6004
             a0 := r_s1
             t0 = mem64[r_s0 + 24]
             a1 := t0
             invoke core.heap_free_raw
-        // @loc vm.hydro:5987
+        // @loc vm.hydro:6005
             t0 = 0
             mem64[r_s0 + 16] = t0
             t0 = 0
@@ -36091,23 +36143,23 @@ vm_resume_finish:
             mem32[r_s0 + 68] = t0
             t0 = 0
             mem32[r_s0 + 64] = t0
-        // @loc vm.hydro:5988
+        // @loc vm.hydro:6006
             t0 = 4
             t0 = sext32(t0)
             r0 := t0
-            goto .L906
-            .L913:
-        // @loc vm.hydro:5990
+            goto .L909
+            .L916:
+        // @loc vm.hydro:6008
             t0 = 0
             r_s3 := t0
             t0 = mem64[stack + frame.l10]
             mem64[stack + frame.e0] = t0
-            .L914:
+            .L917:
             t1 = mem64[stack + frame.e0]
             if r_s3 >=u t1 then
-                goto .L916
+                goto .L919
             end
-        // @loc vm.hydro:5991
+        // @loc vm.hydro:6009
             t0 = mem64[r_s0 + 16]
             mem64[stack + frame.e1] = t0
             t0 := r_s3
@@ -36116,7 +36168,7 @@ vm_resume_finish:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l13] = t0
-        // @loc vm.hydro:5992
+        // @loc vm.hydro:6010
             t0 := r_s3
             t0:32 := t0:32
             mem64[stack + frame.e1] = t0
@@ -36132,21 +36184,21 @@ vm_resume_finish:
             a1 := t0
             a0 = mem64[stack + frame.e1]
             invoke core.kval_copy
-            .L915:
+            .L918:
             r_s3 += 1
-            goto .L914
-            .L916:
-        // @loc vm.hydro:5994
+            goto .L917
+            .L919:
+        // @loc vm.hydro:6012
             a0 := r_s1
             t0 = mem64[r_s0 + 16]
             a1 := t0
             invoke core.heap_free_raw
-        // @loc vm.hydro:5995
+        // @loc vm.hydro:6013
             a0 := r_s1
             t0 = mem64[r_s0 + 24]
             a1 := t0
             invoke core.heap_free_raw
-        // @loc vm.hydro:5996
+        // @loc vm.hydro:6014
             t0 = 0
             mem64[r_s0 + 16] = t0
             t0 = 0
@@ -36159,66 +36211,66 @@ vm_resume_finish:
             mem32[r_s0 + 68] = t0
             t0 = 0
             mem32[r_s0 + 64] = t0
-        // @loc vm.hydro:5997
+        // @loc vm.hydro:6015
             t0 = mem64[stack + frame.l10]
             mem32[r_s1 + 148] = t0
-        // @loc vm.hydro:5998
+        // @loc vm.hydro:6016
             t0 = mem64[stack + frame.l10]
             mem32[r_s1 + 136] = t0
-        // @loc vm.hydro:5999
+        // @loc vm.hydro:6017
             t0 = 0
             mem32[r_s1 + 52] = t0
-        // @loc vm.hydro:6000
+        // @loc vm.hydro:6018
             t0 = 0
             r0 := t0
-            goto .L906
+            goto .L909
             end
-        // @loc vm.hydro:6003
+        // @loc vm.hydro:6021
             a0 := r_s1
             a1 = 0
             invoke vm_close_upvals
-        // @loc vm.hydro:6004
+        // @loc vm.hydro:6022
             a0 := r_s1
             invoke vm_output_unhandled_err
-        // @loc vm.hydro:6005
+        // @loc vm.hydro:6023
             t0 = mem32[r_s1 + 52]
             mem64[stack + frame.l14] = t0
-        // @loc vm.hydro:6006
-        // @loc vm.hydro:6007
+        // @loc vm.hydro:6024
+        // @loc vm.hydro:6025
             addr_stack @t0, frame.l15
             a0 := t0
             t0 := r_s1
             t0 += 152
             a1 := t0
             invoke core.kval_copy
-        // @loc vm.hydro:6008
+        // @loc vm.hydro:6026
             a0 := r_s1
             a1 := r_s0
             a2 := r_s4
             invoke vm_swap_coro
-        // @loc vm.hydro:6009
+        // @loc vm.hydro:6027
             t0 := r_s4
             mem64[r_s1 + 248] = t0
-        // @loc vm.hydro:6010
+        // @loc vm.hydro:6028
             t0 = 1
             mem8[r_s4 + 88] = t0
-        // @loc vm.hydro:6011
+        // @loc vm.hydro:6029
             t0 = 0
             mem64[r_s0 + 40] = t0
-        // @loc vm.hydro:6012
+        // @loc vm.hydro:6030
             t0 = 3
             mem8[r_s0 + 88] = t0
-        // @loc vm.hydro:6013
+        // @loc vm.hydro:6031
             a0 := r_s1
             t0 = mem64[r_s0 + 16]
             a1 := t0
             invoke core.heap_free_raw
-        // @loc vm.hydro:6014
+        // @loc vm.hydro:6032
             a0 := r_s1
             t0 = mem64[r_s0 + 24]
             a1 := t0
             invoke core.heap_free_raw
-        // @loc vm.hydro:6015
+        // @loc vm.hydro:6033
             t0 = 0
             mem64[r_s0 + 16] = t0
             t0 = 0
@@ -36231,47 +36283,47 @@ vm_resume_finish:
             mem32[r_s0 + 68] = t0
             t0 = 0
             mem32[r_s0 + 64] = t0
-        // @loc vm.hydro:6016
+        // @loc vm.hydro:6034
             t0 = mem64[stack + frame.l14]
             mem32[r_s1 + 52] = t0
-        // @loc vm.hydro:6017
+        // @loc vm.hydro:6035
             t0 := r_s1
             t0 += 152
             a0 := t0
             addr_stack @t0, frame.l15
             a1 := t0
             invoke core.kval_copy
-        // @loc vm.hydro:6018
+        // @loc vm.hydro:6036
             t0 = mem64[stack + frame.l14]
             t0 = sext32(t0)
             r0 := t0
-            goto .L906
-            .L907:
-        // @loc vm.hydro:6020
+            goto .L909
+            .L910:
+        // @loc vm.hydro:6038
             a0 := r_s1
             a1 = mem64[stack + frame.l1]
             invoke vm_eval_finish
             t0 := r1
             t0 = sext32(t0)
             mem64[stack + frame.l16] = t0
-        // @loc vm.hydro:6021
+        // @loc vm.hydro:6039
             t0 = mem64[stack + frame.l16]
             r0 := t0
-        .L906:
+        .L909:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_load_buffer vm *core.VmState vm.hydro 6024 1 0 0 8 7
-// @hydro-local kahlua_vm_load_buffer src_ptr const*u8 vm.hydro 6024 1 3 0 8 7
-// @hydro-local kahlua_vm_load_buffer src_len u64 vm.hydro 6024 1 4 0 8 7
-// @hydro-local kahlua_vm_load_buffer name_ptr const*u8 vm.hydro 6024 0 0 0 8 3
-// @hydro-local kahlua_vm_load_buffer name_len u64 vm.hydro 6024 0 0 8 8 3
-// @hydro-local kahlua_vm_load_buffer out_val *core.KVal vm.hydro 6024 1 2 0 8 7
-// @hydro-local kahlua_vm_load_buffer proto *core.KProto vm.hydro 6027 1 1 0 8 6
-// @hydro-local kahlua_vm_load_buffer ek i32 vm.hydro 6046 0 0 16 4 2
-// @hydro-local kahlua_vm_load_buffer cl *core.KClosure vm.hydro 6059 0 0 24 8 2
-// @loc vm.hydro:6024
+// @hydro-local kahlua_vm_load_buffer vm *core.VmState vm.hydro 6042 1 0 0 8 7
+// @hydro-local kahlua_vm_load_buffer src_ptr const*u8 vm.hydro 6042 1 3 0 8 7
+// @hydro-local kahlua_vm_load_buffer src_len u64 vm.hydro 6042 1 4 0 8 7
+// @hydro-local kahlua_vm_load_buffer name_ptr const*u8 vm.hydro 6042 0 0 0 8 3
+// @hydro-local kahlua_vm_load_buffer name_len u64 vm.hydro 6042 0 0 8 8 3
+// @hydro-local kahlua_vm_load_buffer out_val *core.KVal vm.hydro 6042 1 2 0 8 7
+// @hydro-local kahlua_vm_load_buffer proto *core.KProto vm.hydro 6045 1 1 0 8 6
+// @hydro-local kahlua_vm_load_buffer ek i32 vm.hydro 6064 0 0 16 4 2
+// @hydro-local kahlua_vm_load_buffer cl *core.KClosure vm.hydro 6077 0 0 24 8 2
+// @loc vm.hydro:6042
 align 4
 kahlua_vm_load_buffer:
     do
@@ -36297,23 +36349,23 @@ kahlua_vm_load_buffer:
             r_s3 := a1
             r_s4 := a2
             mem64[stack + frame.l3] = a3
-        // @loc vm.hydro:6025
+        // @loc vm.hydro:6043
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:6026
+        // @loc vm.hydro:6044
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:6027
+        // @loc vm.hydro:6045
             r_s1 = 0
-        // @loc vm.hydro:6028
+        // @loc vm.hydro:6046
             a0 := r_s3
             a1 := r_s4
             invoke kbc_is_magic
             t0 := r0
             if t0 ~= 0 then
-        // @loc vm.hydro:6029
+        // @loc vm.hydro:6047
             a0 := r_s0
             a1 := r_s3
             a2 := r_s4
@@ -36321,31 +36373,31 @@ kahlua_vm_load_buffer:
             invoke kbc1_load_proto
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:6030
+        // @loc vm.hydro:6048
             t0 := r_s1
             if t0 ~= 0 then
-                goto .L918
+                goto .L921
             end
             t0 = mem32[r_s0 + 52]
             if t0 ~= 4 then
-                goto .L918
+                goto .L921
             end
             t0 = mem32[r_s0 + 48]
             if t0 ~= 0 then
-                goto .L918
+                goto .L921
             end
-        // @loc vm.hydro:6031
+        // @loc vm.hydro:6049
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:6032
+        // @loc vm.hydro:6050
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:6033
+        // @loc vm.hydro:6051
             a0 := r_s0
             invoke core.gc_collect
-        // @loc vm.hydro:6034
+        // @loc vm.hydro:6052
             a0 := r_s0
             a1 := r_s3
             a2 := r_s4
@@ -36353,9 +36405,9 @@ kahlua_vm_load_buffer:
             invoke kbc1_load_proto
             t0 := r0
             r_s1 := t0
-            .L918:
+            .L921:
             else
-        // @loc vm.hydro:6037
+        // @loc vm.hydro:6055
             a0 := r_s0
             a1 := r_s3
             a2 := r_s4
@@ -36371,31 +36423,31 @@ kahlua_vm_load_buffer:
             invoke comp.kahlua_compile_named
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:6038
+        // @loc vm.hydro:6056
             t0 := r_s1
             if t0 ~= 0 then
-                goto .L919
+                goto .L922
             end
             t0 = mem32[r_s0 + 52]
             if t0 ~= 4 then
-                goto .L919
+                goto .L922
             end
             t0 = mem32[r_s0 + 48]
             if t0 ~= 0 then
-                goto .L919
+                goto .L922
             end
-        // @loc vm.hydro:6039
+        // @loc vm.hydro:6057
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:6040
+        // @loc vm.hydro:6058
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:6041
+        // @loc vm.hydro:6059
             a0 := r_s0
             invoke core.gc_collect
-        // @loc vm.hydro:6042
+        // @loc vm.hydro:6060
             a0 := r_s0
             a1 := r_s3
             a2 := r_s4
@@ -36411,16 +36463,16 @@ kahlua_vm_load_buffer:
             invoke comp.kahlua_compile_named
             t0 := r0
             r_s1 := t0
-            .L919:
+            .L922:
             end
-        // @loc vm.hydro:6045
+        // @loc vm.hydro:6063
             t0 := r_s1
             if t0 == 0 then
-        // @loc vm.hydro:6046
+        // @loc vm.hydro:6064
             t0 = mem32[r_s0 + 52]
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:6047
+        // @loc vm.hydro:6065
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -36428,22 +36480,22 @@ kahlua_vm_load_buffer:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 == t1 then
-        // @loc vm.hydro:6048
+        // @loc vm.hydro:6066
             t0 = 1
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
             end
-        // @loc vm.hydro:6050
+        // @loc vm.hydro:6068
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:6051
+        // @loc vm.hydro:6069
             a0 := r_s2
             t0 := r_s0
             t0 += 152
             a1 := t0
             invoke core.kval_copy
             end
-        // @loc vm.hydro:6053
+        // @loc vm.hydro:6071
             t0 = mem64[stack + frame.l7]
             mem64[stack + frame.e0] = t0
             t0 = 4
@@ -36451,73 +36503,73 @@ kahlua_vm_load_buffer:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 ~= t1 then
-        // @loc vm.hydro:6054
+        // @loc vm.hydro:6072
             t0 = 0
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:6055
+        // @loc vm.hydro:6073
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
             end
-        // @loc vm.hydro:6057
+        // @loc vm.hydro:6075
             t0 = mem64[stack + frame.l7]
             r0 := t0
-            goto .L917
+            goto .L920
             end
-        // @loc vm.hydro:6059
+        // @loc vm.hydro:6077
             a0 := r_s0
             a1 := r_s1
             invoke vm_wrap_root_closure
             t0 := r0
             mem64[stack + frame.l8] = t0
-        // @loc vm.hydro:6060
+        // @loc vm.hydro:6078
             t0 = mem64[stack + frame.l8]
             if t0 == 0 then
-        // @loc vm.hydro:6061
+        // @loc vm.hydro:6079
             t0 = 4
             mem32[r_s0 + 52] = t0
-        // @loc vm.hydro:6062
+        // @loc vm.hydro:6080
             t0 := r_s0
             t0 += 152
             a0 := t0
             invoke core.kval_set_nil
-        // @loc vm.hydro:6063
+        // @loc vm.hydro:6081
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:6064
+        // @loc vm.hydro:6082
             a0 := r_s2
             invoke core.kval_set_nil
             end
-        // @loc vm.hydro:6066
+        // @loc vm.hydro:6084
             t0 = 4
             t0 = sext32(t0)
             r0 := t0
-            goto .L917
+            goto .L920
             end
-        // @loc vm.hydro:6068
+        // @loc vm.hydro:6086
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:6069
+        // @loc vm.hydro:6087
             a0 := r_s2
             a1 = mem64[stack + frame.l8]
             invoke core.kval_set_closure
             end
-        // @loc vm.hydro:6071
+        // @loc vm.hydro:6089
             t0 = 0
             r0 := t0
-        .L917:
+        .L920:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_init_seeded vm *core.VmState vm.hydro 6076 1 0 0 8 7
-// @hydro-local kahlua_vm_init_seeded heap_ptr *u8 vm.hydro 6076 1 2 0 8 7
-// @hydro-local kahlua_vm_init_seeded heap_bytes u64 vm.hydro 6076 1 3 0 8 7
-// @hydro-local kahlua_vm_init_seeded k0 u64 vm.hydro 6076 1 4 0 8 7
-// @hydro-local kahlua_vm_init_seeded k1 u64 vm.hydro 6076 0 0 0 8 3
-// @hydro-local kahlua_vm_init_seeded rc i32 vm.hydro 6077 1 1 0 4 6
-// @loc vm.hydro:6076
+// @hydro-local kahlua_vm_init_seeded vm *core.VmState vm.hydro 6094 1 0 0 8 7
+// @hydro-local kahlua_vm_init_seeded heap_ptr *u8 vm.hydro 6094 1 2 0 8 7
+// @hydro-local kahlua_vm_init_seeded heap_bytes u64 vm.hydro 6094 1 3 0 8 7
+// @hydro-local kahlua_vm_init_seeded k0 u64 vm.hydro 6094 1 4 0 8 7
+// @hydro-local kahlua_vm_init_seeded k1 u64 vm.hydro 6094 0 0 0 8 3
+// @hydro-local kahlua_vm_init_seeded rc i32 vm.hydro 6095 1 1 0 4 6
+// @loc vm.hydro:6094
 align 4
 kahlua_vm_init_seeded:
     do
@@ -36538,7 +36590,7 @@ kahlua_vm_init_seeded:
             r_s2 := a1
             r_s3 := a2
             r_s4 := a3
-        // @loc vm.hydro:6077
+        // @loc vm.hydro:6095
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -36555,29 +36607,29 @@ kahlua_vm_init_seeded:
             t0 := r0
             t0 = sext32(t0)
             r_s1 := t0
-        // @loc vm.hydro:6078
+        // @loc vm.hydro:6096
             if r_s1 ~= 0 then
-        // @loc vm.hydro:6079
+        // @loc vm.hydro:6097
             t0 := r_s1
             r0 := t0
-            goto .L920
+            goto .L923
             end
-        // @loc vm.hydro:6081
+        // @loc vm.hydro:6099
             a0 := r_s0
             invoke std.kahlua_open_stdlib
-        // @loc vm.hydro:6082
+        // @loc vm.hydro:6100
             t0 = 0
             r0 := t0
-        .L920:
+        .L923:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_init vm *core.VmState vm.hydro 6085 1 0 0 8 7
-// @hydro-local kahlua_vm_init heap_ptr *u8 vm.hydro 6085 1 2 0 8 7
-// @hydro-local kahlua_vm_init heap_bytes u64 vm.hydro 6085 1 3 0 8 7
-// @hydro-local kahlua_vm_init rc i32 vm.hydro 6086 1 1 0 4 6
-// @loc vm.hydro:6085
+// @hydro-local kahlua_vm_init vm *core.VmState vm.hydro 6103 1 0 0 8 7
+// @hydro-local kahlua_vm_init heap_ptr *u8 vm.hydro 6103 1 2 0 8 7
+// @hydro-local kahlua_vm_init heap_bytes u64 vm.hydro 6103 1 3 0 8 7
+// @hydro-local kahlua_vm_init rc i32 vm.hydro 6104 1 1 0 4 6
+// @loc vm.hydro:6103
 align 4
 kahlua_vm_init:
     do
@@ -36589,7 +36641,7 @@ kahlua_vm_init:
             r_s0 := a0
             r_s2 := a1
             r_s3 := a2
-        // @loc vm.hydro:6086
+        // @loc vm.hydro:6104
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -36597,35 +36649,35 @@ kahlua_vm_init:
             t0 := r0
             t0 = sext32(t0)
             r_s1 := t0
-        // @loc vm.hydro:6087
+        // @loc vm.hydro:6105
             if r_s1 ~= 0 then
-        // @loc vm.hydro:6088
+        // @loc vm.hydro:6106
             t0 := r_s1
             r0 := t0
-            goto .L921
+            goto .L924
             end
-        // @loc vm.hydro:6090
+        // @loc vm.hydro:6108
             a0 := r_s0
             invoke std.kahlua_open_stdlib
-        // @loc vm.hydro:6091
+        // @loc vm.hydro:6109
             t0 = 0
             r0 := t0
-        .L921:
+        .L924:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_eval vm *core.VmState vm.hydro 6094 1 0 0 8 7
-// @hydro-local kahlua_vm_eval src_ptr const*u8 vm.hydro 6094 1 2 0 8 7
-// @hydro-local kahlua_vm_eval src_len u64 vm.hydro 6094 1 3 0 8 7
-// @hydro-local kahlua_vm_eval fuel u64 vm.hydro 6094 1 4 0 8 7
-// @hydro-local kahlua_vm_eval out_buf *u8 vm.hydro 6094 0 0 0 8 3
-// @hydro-local kahlua_vm_eval out_cap u64 vm.hydro 6094 0 0 8 8 3
-// @hydro-local kahlua_vm_eval sc i32 vm.hydro 6095 1 1 0 4 6
-// @hydro-local kahlua_vm_eval rc i32 vm.hydro 6099 0 0 16 4 2
-// @hydro-local kahlua_vm_eval olen u64 vm.hydro 6100 0 0 24 8 2
-// @hydro-local kahlua_vm_eval ek i32 vm.hydro 6100 0 0 32 4 2
-// @loc vm.hydro:6094
+// @hydro-local kahlua_vm_eval vm *core.VmState vm.hydro 6112 1 0 0 8 7
+// @hydro-local kahlua_vm_eval src_ptr const*u8 vm.hydro 6112 1 2 0 8 7
+// @hydro-local kahlua_vm_eval src_len u64 vm.hydro 6112 1 3 0 8 7
+// @hydro-local kahlua_vm_eval fuel u64 vm.hydro 6112 1 4 0 8 7
+// @hydro-local kahlua_vm_eval out_buf *u8 vm.hydro 6112 0 0 0 8 3
+// @hydro-local kahlua_vm_eval out_cap u64 vm.hydro 6112 0 0 8 8 3
+// @hydro-local kahlua_vm_eval sc i32 vm.hydro 6113 1 1 0 4 6
+// @hydro-local kahlua_vm_eval rc i32 vm.hydro 6117 0 0 16 4 2
+// @hydro-local kahlua_vm_eval olen u64 vm.hydro 6118 0 0 24 8 2
+// @hydro-local kahlua_vm_eval ek i32 vm.hydro 6118 0 0 32 4 2
+// @loc vm.hydro:6112
 align 4
 kahlua_vm_eval:
     do
@@ -36651,7 +36703,7 @@ kahlua_vm_eval:
             r_s2 := a1
             r_s3 := a2
             r_s4 := a3
-        // @loc vm.hydro:6095
+        // @loc vm.hydro:6113
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
@@ -36676,24 +36728,24 @@ kahlua_vm_eval:
             t0 := r0
             t0 = sext32(t0)
             r_s1 := t0
-        // @loc vm.hydro:6096
+        // @loc vm.hydro:6114
             if r_s1 ~= 0 then
-        // @loc vm.hydro:6097
+        // @loc vm.hydro:6115
             t0 = mem64[r_s0 + 112]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L922
+            goto .L925
             end
-        // @loc vm.hydro:6099
+        // @loc vm.hydro:6117
             a0 := r_s0
             a1 = 0
             invoke vm_run
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:6100
+        // @loc vm.hydro:6118
             a0 := r_s0
             a1 = mem64[stack + frame.l7]
             invoke vm_eval_finish
@@ -36701,25 +36753,25 @@ kahlua_vm_eval:
             t0 := r1
             t0 = sext32(t0)
             mem64[stack + frame.l9] = t0
-        // @loc vm.hydro:6101
+        // @loc vm.hydro:6119
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l9]
             r1 := t0
             r0 = mem64[stack + frame.e0]
-        .L922:
+        .L925:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_register_native vm *core.VmState vm.hydro 6104 1 0 0 8 7
-// @hydro-local kahlua_vm_register_native name_ptr const*u8 vm.hydro 6104 1 2 0 8 7
-// @hydro-local kahlua_vm_register_native name_len u64 vm.hydro 6104 1 3 0 8 7
-// @hydro-local kahlua_vm_register_native native_id u32 vm.hydro 6104 1 4 0 4 7
-// @hydro-local kahlua_vm_register_native s *core.KStr vm.hydro 6105 1 1 0 8 6
-// @hydro-local kahlua_vm_register_native v core.KVal vm.hydro 6110 0 0 0 16 2
-// @hydro-local kahlua_vm_register_native rc i32 vm.hydro 6112 0 0 16 4 2
-// @loc vm.hydro:6104
+// @hydro-local kahlua_vm_register_native vm *core.VmState vm.hydro 6122 1 0 0 8 7
+// @hydro-local kahlua_vm_register_native name_ptr const*u8 vm.hydro 6122 1 2 0 8 7
+// @hydro-local kahlua_vm_register_native name_len u64 vm.hydro 6122 1 3 0 8 7
+// @hydro-local kahlua_vm_register_native native_id u32 vm.hydro 6122 1 4 0 4 7
+// @hydro-local kahlua_vm_register_native s *core.KStr vm.hydro 6123 1 1 0 8 6
+// @hydro-local kahlua_vm_register_native v core.KVal vm.hydro 6128 0 0 0 16 2
+// @hydro-local kahlua_vm_register_native rc i32 vm.hydro 6130 0 0 16 4 2
+// @loc vm.hydro:6122
 align 4
 kahlua_vm_register_native:
     do
@@ -36733,35 +36785,35 @@ kahlua_vm_register_native:
             r_s3 := a2
             r_s4 := a3
             r_s4:32 := r_s4:32
-        // @loc vm.hydro:6105
+        // @loc vm.hydro:6123
             a0 := r_s0
             a1 := r_s2
             a2 := r_s3
             invoke core.kstr_new
             t0 := r0
             r_s1 := t0
-        // @loc vm.hydro:6106
+        // @loc vm.hydro:6124
             t0 := r_s1
             if t0 == 0 then
-        // @loc vm.hydro:6107
+        // @loc vm.hydro:6125
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L923
+            goto .L926
             end
-        // @loc vm.hydro:6109
+        // @loc vm.hydro:6127
             a0 := r_s0
             t0 := r_s1
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:6110
-        // @loc vm.hydro:6111
+        // @loc vm.hydro:6128
+        // @loc vm.hydro:6129
             addr_stack @t0, frame.l5
             a0 := t0
             a1 := r_s4
             invoke core.kval_set_native
-        // @loc vm.hydro:6112
+        // @loc vm.hydro:6130
             a0 := r_s0
             t0 = mem64[r_s0 + 80]
             a1 := t0
@@ -36772,21 +36824,21 @@ kahlua_vm_register_native:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l6] = t0
-        // @loc vm.hydro:6113
+        // @loc vm.hydro:6131
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:6114
+        // @loc vm.hydro:6132
             t0 = mem64[stack + frame.l6]
             r0 := t0
-        .L923:
+        .L926:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_set_host_dispatch vm *core.VmState vm.hydro 6117 1 0 0 8 7
-// @hydro-local kahlua_vm_set_host_dispatch dispatch_fn u64 vm.hydro 6117 1 1 0 8 7
-// @loc vm.hydro:6117
+// @hydro-local kahlua_vm_set_host_dispatch vm *core.VmState vm.hydro 6135 1 0 0 8 7
+// @hydro-local kahlua_vm_set_host_dispatch dispatch_fn u64 vm.hydro 6135 1 1 0 8 7
+// @loc vm.hydro:6135
 align 4
 kahlua_vm_set_host_dispatch:
     do
@@ -36797,20 +36849,20 @@ kahlua_vm_set_host_dispatch:
         frame save abi.s0, abi.s1, align 16
             r_s0 := a0
             r_s1 := a1
-        // @loc vm.hydro:6118
+        // @loc vm.hydro:6136
             t0 := r_s1
             mem64[r_s0 + 128] = t0
-        .L924:
+        .L927:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_set_jit_hooks vm *core.VmState vm.hydro 6121 1 0 0 8 7
-// @hydro-local kahlua_vm_set_jit_hooks alloc_rw_fn u64 vm.hydro 6121 1 1 0 8 7
-// @hydro-local kahlua_vm_set_jit_hooks seal_exec_fn u64 vm.hydro 6121 1 2 0 8 7
-// @hydro-local kahlua_vm_set_jit_hooks free_fn u64 vm.hydro 6121 1 3 0 8 7
-// @hydro-local kahlua_vm_set_jit_hooks prev_paused u32 vm.hydro 6125 1 4 0 4 6
-// @loc vm.hydro:6121
+// @hydro-local kahlua_vm_set_jit_hooks vm *core.VmState vm.hydro 6139 1 0 0 8 7
+// @hydro-local kahlua_vm_set_jit_hooks alloc_rw_fn u64 vm.hydro 6139 1 1 0 8 7
+// @hydro-local kahlua_vm_set_jit_hooks seal_exec_fn u64 vm.hydro 6139 1 2 0 8 7
+// @hydro-local kahlua_vm_set_jit_hooks free_fn u64 vm.hydro 6139 1 3 0 8 7
+// @hydro-local kahlua_vm_set_jit_hooks prev_paused u32 vm.hydro 6143 1 4 0 4 6
+// @loc vm.hydro:6139
 align 4
 kahlua_vm_set_jit_hooks:
     do
@@ -36823,45 +36875,45 @@ kahlua_vm_set_jit_hooks:
             r_s1 := a1
             r_s2 := a2
             r_s3 := a3
-        // @loc vm.hydro:6122
+        // @loc vm.hydro:6140
             t0 := r_s0
             if t0 == 0 then
-        // @loc vm.hydro:6123
-            goto .L925
+        // @loc vm.hydro:6141
+            goto .L928
             end
-        // @loc vm.hydro:6125
+        // @loc vm.hydro:6143
             t0 = mem32[r_s0 + 48]
             r_s4 := t0
-        // @loc vm.hydro:6126
+        // @loc vm.hydro:6144
             t0 = 1
             mem32[r_s0 + 48] = t0
-        // @loc vm.hydro:6127
+        // @loc vm.hydro:6145
             a0 := r_s0
             invoke core.jit_flush_all
-        // @loc vm.hydro:6128
+        // @loc vm.hydro:6146
             a0 := r_s0
             invoke core.jit_slab_destroy
-        // @loc vm.hydro:6129
+        // @loc vm.hydro:6147
             t0 := r_s1
             mem64[r_s0 + 208] = t0
-        // @loc vm.hydro:6130
+        // @loc vm.hydro:6148
             t0 := r_s2
             mem64[r_s0 + 216] = t0
-        // @loc vm.hydro:6131
+        // @loc vm.hydro:6149
             t0 := r_s3
             mem64[r_s0 + 224] = t0
-        // @loc vm.hydro:6132
+        // @loc vm.hydro:6150
             t0 := r_s4
             mem32[r_s0 + 48] = t0
-        .L925:
+        .L928:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_new_ext_str vm *core.VmState vm.hydro 6135 1 0 0 8 7
-// @hydro-local kahlua_vm_new_ext_str ptr const*u8 vm.hydro 6135 1 1 0 8 7
-// @hydro-local kahlua_vm_new_ext_str len u64 vm.hydro 6135 1 2 0 8 7
-// @loc vm.hydro:6135
+// @hydro-local kahlua_vm_new_ext_str vm *core.VmState vm.hydro 6153 1 0 0 8 7
+// @hydro-local kahlua_vm_new_ext_str ptr const*u8 vm.hydro 6153 1 1 0 8 7
+// @hydro-local kahlua_vm_new_ext_str len u64 vm.hydro 6153 1 2 0 8 7
+// @loc vm.hydro:6153
 align 4
 kahlua_vm_new_ext_str:
     do
@@ -36873,27 +36925,27 @@ kahlua_vm_new_ext_str:
             r_s0 := a0
             r_s1 := a1
             r_s2 := a2
-        // @loc vm.hydro:6136
+        // @loc vm.hydro:6154
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
             invoke core.kstr_new_ext
             t0 := r0
             r0 := t0
-        .L926:
+        .L929:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_set_global_str vm *core.VmState vm.hydro 6139 1 0 0 8 7
-// @hydro-local kahlua_vm_set_global_str name_ptr const*u8 vm.hydro 6139 1 4 0 8 7
-// @hydro-local kahlua_vm_set_global_str name_len u64 vm.hydro 6139 0 0 0 8 3
-// @hydro-local kahlua_vm_set_global_str kstr_ptr *u8 vm.hydro 6139 1 2 0 8 7
-// @hydro-local kahlua_vm_set_global_str pushed u32 vm.hydro 6140 1 1 0 4 6
-// @hydro-local kahlua_vm_set_global_str ns *core.KStr vm.hydro 6145 1 3 0 8 6
-// @hydro-local kahlua_vm_set_global_str v core.KVal vm.hydro 6152 0 0 8 16 2
-// @hydro-local kahlua_vm_set_global_str rc i32 vm.hydro 6154 0 0 24 4 2
-// @loc vm.hydro:6139
+// @hydro-local kahlua_vm_set_global_str vm *core.VmState vm.hydro 6157 1 0 0 8 7
+// @hydro-local kahlua_vm_set_global_str name_ptr const*u8 vm.hydro 6157 1 4 0 8 7
+// @hydro-local kahlua_vm_set_global_str name_len u64 vm.hydro 6157 0 0 0 8 3
+// @hydro-local kahlua_vm_set_global_str kstr_ptr *u8 vm.hydro 6157 1 2 0 8 7
+// @hydro-local kahlua_vm_set_global_str pushed u32 vm.hydro 6158 1 1 0 4 6
+// @hydro-local kahlua_vm_set_global_str ns *core.KStr vm.hydro 6163 1 3 0 8 6
+// @hydro-local kahlua_vm_set_global_str v core.KVal vm.hydro 6170 0 0 8 16 2
+// @hydro-local kahlua_vm_set_global_str rc i32 vm.hydro 6172 0 0 24 4 2
+// @loc vm.hydro:6157
 align 4
 kahlua_vm_set_global_str:
     do
@@ -36906,58 +36958,58 @@ kahlua_vm_set_global_str:
             r_s4 := a1
             mem64[stack + frame.l2] = a2
             r_s2 := a3
-        // @loc vm.hydro:6140
+        // @loc vm.hydro:6158
             r_s1 = 0
-        // @loc vm.hydro:6141
+        // @loc vm.hydro:6159
             t0 := r_s2
             if t0 ~= 0 then
-        // @loc vm.hydro:6142
+        // @loc vm.hydro:6160
             a0 := r_s0
             t0 := r_s2
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:6143
+        // @loc vm.hydro:6161
             r_s1 = 1
             end
-        // @loc vm.hydro:6145
+        // @loc vm.hydro:6163
             a0 := r_s0
             a1 := r_s4
             a2 = mem64[stack + frame.l2]
             invoke core.kstr_new
             t0 := r0
             r_s3 := t0
-        // @loc vm.hydro:6146
+        // @loc vm.hydro:6164
             t0 := r_s3
             if t0 == 0 then
-        // @loc vm.hydro:6147
+        // @loc vm.hydro:6165
             if r_s1 ~= 0 then
             a0 := r_s0
             a1 = 1
             invoke core.gc_pop_roots
             end
-        // @loc vm.hydro:6148
+        // @loc vm.hydro:6166
             t0 = 1
             t0 = -t0
             t0 = sext32(t0)
             r0 := t0
-            goto .L927
+            goto .L930
             end
-        // @loc vm.hydro:6150
+        // @loc vm.hydro:6168
             a0 := r_s0
             t0 := r_s3
             a1 := t0
             invoke core.gc_push_root
-        // @loc vm.hydro:6151
+        // @loc vm.hydro:6169
             r_s1 += 1
             r_s1:32 := r_s1:32
-        // @loc vm.hydro:6152
-        // @loc vm.hydro:6153
+        // @loc vm.hydro:6170
+        // @loc vm.hydro:6171
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s2
             a1 := t0
             invoke core.kval_set_str
-        // @loc vm.hydro:6154
+        // @loc vm.hydro:6172
             a0 := r_s0
             t0 = mem64[r_s0 + 80]
             a1 := t0
@@ -36968,14 +37020,14 @@ kahlua_vm_set_global_str:
             t0 := r0
             t0 = sext32(t0)
             mem64[stack + frame.l7] = t0
-        // @loc vm.hydro:6155
+        // @loc vm.hydro:6173
             a0 := r_s0
             a1 := r_s1
             invoke core.gc_pop_roots
-        // @loc vm.hydro:6156
+        // @loc vm.hydro:6174
             t0 = mem64[stack + frame.l7]
             r0 := t0
-        .L927:
+        .L930:
         end
         ret
     end
@@ -36984,9 +37036,6 @@ end
 
 region rodata, align=4
 vm_step_slow__jt_1:
-    dword _L691 - vm_step_slow__jt_1
-    dword _L692 - vm_step_slow__jt_1
-    dword _L693 - vm_step_slow__jt_1
     dword _L694 - vm_step_slow__jt_1
     dword _L695 - vm_step_slow__jt_1
     dword _L696 - vm_step_slow__jt_1
@@ -37004,31 +37053,31 @@ vm_step_slow__jt_1:
     dword _L708 - vm_step_slow__jt_1
     dword _L709 - vm_step_slow__jt_1
     dword _L710 - vm_step_slow__jt_1
+    dword _L711 - vm_step_slow__jt_1
     dword _L712 - vm_step_slow__jt_1
     dword _L713 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L714 - vm_step_slow__jt_1
     dword _L715 - vm_step_slow__jt_1
-    dword _L715 - vm_step_slow__jt_1
-    dword _L715 - vm_step_slow__jt_1
-    dword _L715 - vm_step_slow__jt_1
-    dword _L715 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
     dword _L716 - vm_step_slow__jt_1
     dword _L716 - vm_step_slow__jt_1
     dword _L717 - vm_step_slow__jt_1
     dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
     dword _L719 - vm_step_slow__jt_1
-    dword _L721 - vm_step_slow__jt_1
-    dword _L721 - vm_step_slow__jt_1
-    dword _L721 - vm_step_slow__jt_1
+    dword _L719 - vm_step_slow__jt_1
+    dword _L720 - vm_step_slow__jt_1
     dword _L721 - vm_step_slow__jt_1
     dword _L722 - vm_step_slow__jt_1
-    dword _L723 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
     dword _L724 - vm_step_slow__jt_1
     dword _L725 - vm_step_slow__jt_1
     dword _L726 - vm_step_slow__jt_1
@@ -37039,19 +37088,22 @@ vm_step_slow__jt_1:
     dword _L731 - vm_step_slow__jt_1
     dword _L732 - vm_step_slow__jt_1
     dword _L733 - vm_step_slow__jt_1
-    dword _L711 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L732 - vm_step_slow__jt_1
-    dword _L720 - vm_step_slow__jt_1
+    dword _L734 - vm_step_slow__jt_1
+    dword _L735 - vm_step_slow__jt_1
+    dword _L736 - vm_step_slow__jt_1
+    dword _L714 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L735 - vm_step_slow__jt_1
+    dword _L723 - vm_step_slow__jt_1
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=3f718e923a9c4512503a472a16393c1b49038a42187a1bfd998bb4cee6df5ab6 target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=24a0adffb8986bf983de2f7ae7ebed4bf440f6587678d3ea3d3212cad264c653
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=1ea2e09f0dd42f6fc662121de269f263538d03c74caff188aec79e8d5ccd5cb3
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=c5232c92ef7de83322def0e9256825f01cbc58caa247cb177c42d4ec543d5931
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=1141f1dec11d3bcbb30a5328ec51810b7960830d917ed5cb777ff87d25fa643b
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=04084f42591402957bcad3fd9620f60c6ccb4cb8df18fed1f5c4ebff0dd055ac
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=33eebf63938bf377e686791b0e11eaaa471230aaf6a2da1d6679490e6185f150
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=224e7b6f48404ae8a7a1e55f969a09d4bf482a21d8b71e74f251928362d2bd4b
 // @hydro-input kind=asm path=std/simd/mem.asm ver=1.0.0 blake3=92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b
 // @hydro-input kind=asm path=std/simd/scan.asm ver=1.0.0 blake3=f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e
-// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=dcbfb3b9018f07ae940d543729de3f94f01476df5815a42df53f56c951058d0f
+// @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=ef789d27d51a550f9e45c4aefaad1e05f4610040ab90a9c798cbaf6145bfbfdf
 // @hydro-provenance-end

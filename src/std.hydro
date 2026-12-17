@@ -1399,8 +1399,8 @@ end
 
 function pat_consume_fuel(ms: *PatMatchState): bool
     if ms.vm.fuel == 0 then
-        ms.vm.err_kind = ERR_FUEL
         set_err_rt(ms.vm, RT_STR_ERR_FUEL)
+        ms.vm.err_kind = ERR_FUEL
         ms.err = 2
         return false
     end
@@ -1930,6 +1930,7 @@ export function simd_scan_byte_fueled(vm: *core.VmState, ptr: *const u8, rem_len
         return 0, 0
     end
     if vm.fuel == 0 then
+        set_err_rt(vm, RT_STR_ERR_FUEL)
         vm.err_kind = ERR_FUEL
         return 0, -1
     end
@@ -1955,6 +1956,7 @@ export function simd_scan_byte_fueled(vm: *core.VmState, ptr: *const u8, rem_len
     end
     if capped then
         vm.fuel = 0
+        set_err_rt(vm, RT_STR_ERR_FUEL)
         vm.err_kind = ERR_FUEL
         return 0, -1
     end
@@ -1963,29 +1965,62 @@ export function simd_scan_byte_fueled(vm: *core.VmState, ptr: *const u8, rem_len
 end
 
 function simd_scan_mem_fueled(vm: *core.VmState, hay: *const u8, hay_len: u64, needle: *const u8, needle_len: u64): (u64, i32)
+    if needle_len == 0 or hay_len < needle_len then
+        return hay_len, 0
+    end
     if needle_len == 1 then
         local i1, s1 = simd_scan_byte_fueled(vm, hay, hay_len, needle[0])
         return i1, s1
     end
     if vm.fuel == 0 then
+        set_err_rt(vm, RT_STR_ERR_FUEL)
         vm.err_kind = ERR_FUEL
         return 0, -1
     end
     local max_starts: u64 = hay_len - needle_len + 1
-    local needed: u64 = (max_starts >> 6) + 1
     local slice_len: u64 = hay_len
     local capped: bool = false
-    if vm.fuel < needed then
-        local cap_starts: u64 = vm.fuel << 6
-        slice_len = cap_starts + needle_len - 1
-        if slice_len > hay_len then
-            slice_len = hay_len
+    local needed: u64 = 0
+    if needle_len <= 64 then
+        needed = (max_starts >> 6) + 1
+        if vm.fuel < needed then
+            local cap_starts: u64 = vm.fuel << 6
+            slice_len = cap_starts + needle_len - 1
+            if slice_len > hay_len then
+                slice_len = hay_len
+            end
+            capped = true
         end
-        capped = true
+    else
+        // Long needle (> 64B): bound worst-case verification comparisons strictly by 64 * vm.fuel!
+        local unit: u64 = (needle_len + 63) >> 6
+        if vm.fuel < unit then
+            vm.fuel = 0
+            set_err_rt(vm, RT_STR_ERR_FUEL)
+            vm.err_kind = ERR_FUEL
+            return 0, -1
+        end
+        local max_allowed: u64 = vm.fuel / unit
+        if max_allowed < max_starts then
+            slice_len = max_allowed + needle_len - 1
+            if slice_len > hay_len then
+                slice_len = hay_len
+            end
+            capped = true
+            needed = vm.fuel
+        else
+            needed = max_starts * unit
+        end
     end
     local idx, found = rt.rt_find_mem(hay, slice_len, needle, needle_len)
     if found then
-        local cost: u64 = (idx >> 6) + 1
+        local cost: u64 = 0
+        if needle_len <= 64 then
+            cost = (idx >> 6) + 1
+        else
+            local unit: u64 = (needle_len + 63) >> 6
+            cost = (idx + 1) * unit
+        end
         if cost > vm.fuel then
             vm.fuel = 0
         else
@@ -1995,6 +2030,7 @@ function simd_scan_mem_fueled(vm: *core.VmState, hay: *const u8, hay_len: u64, n
     end
     if capped then
         vm.fuel = 0
+        set_err_rt(vm, RT_STR_ERR_FUEL)
         vm.err_kind = ERR_FUEL
         return 0, -1
     end
@@ -2572,7 +2608,10 @@ function nat_string_gsub(vm: *core.VmState, base: u32, nargs: u32): i64
                     end
                 elseif val.tag == KVAL_STR then
                     local vs: *core.KStr = val.data as *core.KStr
-                    if not fmt_buf_append(vm, &fb, vs.ptr, vs.len as u64) then
+                    core.gc_push_root(vm, vs as *core.GCHdr)
+                    local ok_vs: bool = fmt_buf_append(vm, &fb, vs.ptr, vs.len as u64)
+                    core.gc_pop_roots(vm, 1)
+                    if not ok_vs then
                         fmt_buf_free(vm, &fb)
                         return -1
                     end
@@ -2583,7 +2622,10 @@ function nat_string_gsub(vm: *core.VmState, base: u32, nargs: u32): i64
                         vm.err_kind = ERR_OOM
                         return -1
                     end
-                    if not fmt_buf_append(vm, &fb, ns.ptr, ns.len as u64) then
+                    core.gc_push_root(vm, ns as *core.GCHdr)
+                    local ok_ns: bool = fmt_buf_append(vm, &fb, ns.ptr, ns.len as u64)
+                    core.gc_pop_roots(vm, 1)
+                    if not ok_ns then
                         fmt_buf_free(vm, &fb)
                         return -1
                     end

@@ -1359,6 +1359,10 @@ export function kstr_hash(vm: *const VmState, ptr: *const u8, len: u32): u32
 end
 
 export function kstr_alloc_uninit(vm: *VmState, len: u64): *KStr
+    if len > 0xFFFFFFBF then
+        vm.err_kind = ERR_OOM
+        return nil
+    end
     local total: u64 = 32 + len + 1
     local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, total, 0)
     if (h as u64) == 0 then
@@ -1375,6 +1379,10 @@ export function kstr_alloc_uninit(vm: *VmState, len: u64): *KStr
 end
 
 export function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
+    if len > 0xFFFFFFBF then
+        vm.err_kind = ERR_OOM
+        return nil
+    end
     local total: u64 = 32 + len + 1
     local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_STR, total, 0)
     if (h as u64) == 0 then
