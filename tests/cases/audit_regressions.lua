@@ -393,6 +393,22 @@ do
         assert(ml == 10 and math.type(ml) == "integer")
         assert(unm_int_zero(1) == math.huge)
     end
+
+    -- (j) Wave 3 adversarial audit regressions: tonumber double-sign, overflow w/ neg exp, DBL_MAX, escaped \r\n & raw \r
+    assert(tonumber("+-42") == nil and tonumber("++42") == nil and tonumber("+-1.5") == nil and tonumber("++.5") == nil)
+    assert(tonumber("1" .. string.rep("0", 310) .. "e-1") == math.huge)
+    assert(tonumber("-1" .. string.rep("0", 310) .. "e-1") == -math.huge)
+    assert(tonumber("0e999999999") == 0.0 and 1.0 / tonumber("0e999999999") == math.huge)
+    local dbl_max = tonumber("1.7976931348623157e+308")
+    assert(dbl_max < math.huge and string.unpack("<I8", string.pack("<d", dbl_max)) == 0x7FEFFFFFFFFFFFFF)
+    local dbl_m1 = tonumber("1.7976931348623155e+308")
+    assert(dbl_m1 < math.huge and dbl_m1 > 1.7976931348623e+308)
+    assert(tonumber("\v 42 \f") == 42 and math.type(tonumber("\v 42 \f")) == "integer")
+    local s_crlf = assert(load('return "a\\\r\nb"'))()
+    assert(#s_crlf == 3 and string.byte(s_crlf, 1, 3) == 97 and select(2, string.byte(s_crlf, 1, 3)) == 10)
+    local s_cr = assert(load('return "a\\\rb"'))()
+    assert(#s_cr == 3 and select(2, string.byte(s_cr, 1, 3)) == 10)
+    assert(load('return "a\rb"') == nil)
 end
 
 print("ok-self-assign")

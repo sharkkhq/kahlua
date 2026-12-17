@@ -933,6 +933,14 @@ function lex_next(c: *Compiler, out: *Tok)
                 comp_err(c, RT_STR_ERR_SYNTAX)
                 return
             end
+            // Reject unescaped raw '\r' (13) in the skipped span per Lua 5.5 short-string rules
+            if off > 0 then
+                local _, has_cr = rt.rt_find_byte(sub, off, 13)
+                if has_cr then
+                    comp_err(c, RT_STR_ERR_SYNTAX)
+                    return
+                end
+            end
             c.pos += off
             local hit: u8 = c.src[c.pos]
             if hit == quote then
@@ -957,9 +965,12 @@ function lex_next(c: *Compiler, out: *Tok)
                             break
                         end
                     end
-                elseif esc == 10 then // escaped '\n'
+                elseif esc == 10 then // escaped '\n' or '\n\r'
                     c.line += 1
                     c.pos += 2
+                    if c.pos < c.src_len and c.src[c.pos] == 13 then
+                        c.pos += 1
+                    end
                 elseif esc == 13 then // escaped '\r' or '\r\n'
                     c.line += 1
                     c.pos += 2
@@ -1120,6 +1131,14 @@ function decode_str_tok(c: *Compiler, tok: *Tok): u32
             if e == 110 then c.str_buf[out_i] = 10; out_i += 1; i += 1
             elseif e == 114 then c.str_buf[out_i] = 13; out_i += 1; i += 1
             elseif e == 116 then c.str_buf[out_i] = 9; out_i += 1; i += 1
+            elseif e == 118 then c.str_buf[out_i] = 11; out_i += 1; i += 1 // '\v'
+            elseif e == 102 then c.str_buf[out_i] = 12; out_i += 1; i += 1 // '\f'
+            elseif e == 10 then // escaped '\n' or '\n\r' -> single '\n'
+                c.str_buf[out_i] = 10; out_i += 1; i += 1
+                if i < n and p[i] == 13 then i += 1 end
+            elseif e == 13 then // escaped '\r' or '\r\n' -> single '\n'
+                c.str_buf[out_i] = 10; out_i += 1; i += 1
+                if i < n and p[i] == 10 then i += 1 end
             elseif e == 92 then c.str_buf[out_i] = 92; out_i += 1; i += 1
             elseif e == 34 then c.str_buf[out_i] = 34; out_i += 1; i += 1
             elseif e == 39 then c.str_buf[out_i] = 39; out_i += 1; i += 1

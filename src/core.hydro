@@ -2682,6 +2682,11 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
     end
 
     // Decimal int or float via Sapphire std/parse.asm (O(log exp) binary pow10 table + exact i64!)
+    // Reject double-signed inputs like "+-42", "++42", "+-1.5", "++.5" before calling scan_f64_bits!
+    local ch0: u8 = ptr[i]
+    if not ((ch0 >= 48 and ch0 <= 57) or ch0 == 46) then
+        return false
+    end
     local end_ptr: *const u8 = ((ptr as u64) + len) as *const u8
     local sign_pos: u64 = i
     if neg then
@@ -2689,7 +2694,7 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
     end
     local scan_start: *const u8 = ((ptr as u64) + sign_pos) as *const u8
     // 1. Try exact i64 first (handles -0, INT64_MIN, and rejects decimal '.' / 'e' / i64 overflow)
-    if ptr[i] >= 48 and ptr[i] <= 57 then
+    if ch0 >= 48 and ch0 <= 57 then
         local ni, iv = rt.rt_scan_i64(scan_start, end_ptr)
         if (ni as u64) ~= 0 then
             local tail: u64 = (ni as u64) - (ptr as u64)
@@ -2702,7 +2707,7 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
             end
         end
     end
-    // 2. Decimal float via std/parse.asm:scan_f64_bits (with Lua 5.5 overflow -> +-Inf / 0e9999 -> +-0.0)
+    // 2. Decimal float via std/parse.asm:scan_f64_bits
     local nf, bits = rt.rt_scan_f64_bits(scan_start, end_ptr)
     if (nf as u64) ~= 0 then
         local tail: u64 = (nf as u64) - (ptr as u64)
@@ -2715,19 +2720,40 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
         kval_set_float(out, bits)
         return true
     end
-    // scan_f64_bits returns 0 on IEEE-754 overflow (> DBL_MAX) OR syntax error: validate syntax
+    // 3. scan_f64_bits returns 0 on > DBL_MAX overflow (or near-DBL_MAX 1.7976931348623157e+308) OR syntax error:
+    //    validate strict Lua decimal float syntax and compute exact DBL_MAX / +-Inf / +-0.0.
     local k: u64 = i
     local any: bool = false
-    local nz: bool = false
+    local sig: u64 = 0
+    local sig_cnt: u32 = 0
+    local int_nz_pos: i64 = -1
+    local int_digits: i64 = 0
     while k < len and ptr[k] >= 48 and ptr[k] <= 57 do
-        if ptr[k] ~= 48 then nz = true end
+        local d: u64 = (ptr[k] - 48) as u64
+        if sig_cnt > 0 or d ~= 0 then
+            if int_nz_pos < 0 then int_nz_pos = int_digits end
+            if sig_cnt < 17 then
+                sig = sig * 10 + d
+                sig_cnt += 1
+            end
+        end
+        int_digits += 1
         any = true
         k += 1
     end
+    local frac_lead_zeros: i64 = 0
     if k < len and ptr[k] == 46 then // '.'
         k += 1
         while k < len and ptr[k] >= 48 and ptr[k] <= 57 do
-            if ptr[k] ~= 48 then nz = true end
+            local d: u64 = (ptr[k] - 48) as u64
+            if sig_cnt > 0 or d ~= 0 then
+                if sig_cnt < 17 then
+                    sig = sig * 10 + d
+                    sig_cnt += 1
+                end
+            else
+                frac_lead_zeros += 1
+            end
             any = true
             k += 1
         end
@@ -2735,9 +2761,10 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
     if not any then
         return false
     end
+    local exp_v: i64 = 0
+    local eneg: bool = false
     if k < len and (ptr[k] == 101 or ptr[k] == 69) then // 'e'/'E'
         k += 1
-        local eneg: bool = false
         if k < len and ptr[k] == 45 then
             eneg = true
             k += 1
@@ -2746,27 +2773,16 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
         end
         local eany: bool = false
         while k < len and ptr[k] >= 48 and ptr[k] <= 57 do
+            if exp_v < 100000000 then
+                exp_v = exp_v * 10 + ((ptr[k] - 48) as i64)
+            end
             eany = true
             k += 1
         end
         if not eany then
             return false
         end
-        while k < len and is_space(ptr[k]) do
-            k += 1
-        end
-        if k ~= len then
-            return false
-        end
-        local res_bits: u64 = 0
-        if nz and (not eneg) then
-            res_bits = F64_EXP_MASK // +Inf
-        end
-        if neg then
-            res_bits = res_bits | F64_SIGN_MASK
-        end
-        kval_set_float(out, res_bits)
-        return true
+        if eneg then exp_v = 0 - exp_v end
     end
     while k < len and is_space(ptr[k]) do
         k += 1
@@ -2774,11 +2790,38 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
     if k ~= len then
         return false
     end
-    // Pure mantissa overflow (> 308 digits)
-    local ov_bits: u64 = 0
-    if nz then ov_bits = F64_EXP_MASK end
-    if neg then ov_bits = ov_bits | F64_SIGN_MASK end
-    kval_set_float(out, ov_bits)
+    local res_bits: u64 = 0
+    if sig_cnt > 0 then
+        local eff_exp: i64 = exp_v
+        if int_nz_pos >= 0 then
+            eff_exp += (int_digits - 1 - int_nz_pos)
+        else
+            eff_exp -= (frac_lead_zeros + 1)
+        end
+        if eff_exp > 308 then
+            res_bits = F64_EXP_MASK // +Inf
+        elseif eff_exp == 308 then
+            while sig_cnt < 17 do
+                sig = sig * 10
+                sig_cnt += 1
+            end
+            if sig > 17976931348623157 then
+                res_bits = F64_EXP_MASK // +Inf
+            else
+                // Exact DBL_MAX-safe two-step scale: (sig * 1e276) * 1e16 (1e16 exact in f64!)
+                local sf: u64 = rt.rt_i64_to_f64(sig as i64)
+                res_bits = rt.rt_f64_mul(rt.rt_f64_mul(sf, 0x793CE2137F743382), 0x4341C37937E08000)
+            end
+        elseif eff_exp < -324 then
+            res_bits = 0
+        else
+            res_bits = F64_EXP_MASK
+        end
+    end
+    if neg then
+        res_bits = res_bits | F64_SIGN_MASK
+    end
+    kval_set_float(out, res_bits)
     return true
 end
 
