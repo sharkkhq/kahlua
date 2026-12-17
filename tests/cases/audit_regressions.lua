@@ -531,6 +531,29 @@ do
     for r = 1, 5 do assert(sum_pa(tpa) == 8) end
     tpa.c = 1.5 -- mid-loop non-int bailout on pairs with prev_key reconstruction!
     assert(sum_pa(tpa) == 6.5)
+
+    -- (p) Milestone 3B guarded leaf-callee inlining (varargs, upval mut, method self, pcall error fallback)
+    local up_acc = 0
+    local function up_step(n) up_acc = up_acc + n; return up_acc end
+    local us = 0
+    for i = 1, 20 do us = up_step(i) end
+    assert(us == 210 and up_acc == 210)
+    assert(up_step(0.5) == 210.5) -- non-int arg must cleanly fall through to standard call!
+    local function va_sum3(...) local a, b, c = ...; return a + b + c end
+    local vs = 0
+    for i = 1, 20 do vs = vs + va_sum3(i, i + 1, i + 2) end
+    assert(vs == 690)
+    assert(va_sum3(1.5, 2.5, 3) == 7.0)
+    local function pc_add1(x) return x + 1 end
+    local ps = 0
+    for i = 1, 20 do
+        local ok, v = pcall(pc_add1, i)
+        assert(ok == true)
+        ps = ps + v
+    end
+    assert(ps == 230)
+    local ok_err, msg_err = pcall(pc_add1, "bad") -- must cleanly deopt so pcall catches real error!
+    assert(ok_err == false and type(msg_err) == "string")
 end
 
 print("ok-self-assign")
