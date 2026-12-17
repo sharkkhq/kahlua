@@ -510,6 +510,27 @@ do
     local saved_rfib = rfib
     rfib = function(k) return k * 100 end
     assert(saved_rfib(5) == 700) -- upvalue mutated: must fail self_closure guard and call new rfib!
+
+    -- (o) Milestone 3A pinned ipairs/pairs TFOR_CALL loops + mid-loop non-int bailout + soft-delete skip
+    local function sum_ip(t)
+        local s = 0
+        for i, v in ipairs(t) do s = s + v + i end
+        return s
+    end
+    local function sum_pa(t)
+        local s = 0
+        for k, v in pairs(t) do s = s + v end
+        return s
+    end
+    local tip = { 10, 20, 30, 40 }
+    for r = 1, 5 do assert(sum_ip(tip) == 110) end
+    tip[3] = 2.5 -- mid-loop non-int bailout on ipairs!
+    assert(sum_ip(tip) == 82.5)
+    local tpa = { a = 1, b = 2, c = 3, d = 4 }
+    tpa.b = nil -- soft-deleted slot must be skipped cleanly!
+    for r = 1, 5 do assert(sum_pa(tpa) == 8) end
+    tpa.c = 1.5 -- mid-loop non-int bailout on pairs with prev_key reconstruction!
+    assert(sum_pa(tpa) == 6.5)
 end
 
 print("ok-self-assign")

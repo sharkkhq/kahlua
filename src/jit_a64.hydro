@@ -32,6 +32,10 @@ const KVAL_CLOSURE: u32 = 6
 const KVAL_NATIVE:  u32 = 7
 const KVAL_TOMB:    u32 = 0xFFFFFFFF
 
+const NATIVE_PAIRS:        u32 = 5
+const NATIVE_IPAIRS:       u32 = 6
+const NATIVE_IPAIRS_ITER:  u32 = 7
+const NATIVE_NEXT:         u32 = 8
 const NATIVE_TABLE_INSERT: u32 = 21
 const NATIVE_TABLE_REMOVE: u32 = 22
 const NATIVE_MATH_ABS:   u32 = 40
@@ -82,6 +86,7 @@ const OP_TAILCALL:     u32 = 49
 const OP_RETURN:       u32 = 50
 const OP_FOR_PREP:     u32 = 52
 const OP_FOR_LOOP:     u32 = 53
+const OP_TFOR_CALL:    u32 = 54
 const OP_FOR_LOOP_I1:  u32 = 57
 
 const PROTO_VARARG: u32 = 1
@@ -604,6 +609,69 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
         pin_loop_end[zi] = 0
     end
     if p.imm.proto_len ~= 0 then return end
+    for tpc in 0 ..< (p.imm.code_len as u64) do
+        local ti: u32 = p.imm.code[tpc]
+        if (ti & 0xFF) == OP_TFOR_CALL and ((ti >> 16) & 0xFF) == 2 and (tpc + 3) < (p.imm.code_len as u64) then
+            local j1: u32 = p.imm.code[tpc + 1]
+            if (j1 & 0xFF) == OP_JMP then
+                local sj1: i32 = ((j1 as i32) >> 8)
+                local exit_i: i32 = ((tpc + 2) as i32) + sj1
+                if sj1 >= 2 and exit_i > ((tpc + 2) as i32) and (exit_i as u32) <= p.imm.code_len then
+                    local bpc: u32 = (exit_i as u32) - 1
+                    local j2: u32 = p.imm.code[bpc as u64]
+                    if (j2 & 0xFF) == OP_JMP and (((bpc as i32) + 1 + ((j2 as i32) >> 8)) == (tpc as i32)) then
+                        local tok: bool = true
+                        for tk in (tpc + 1) ..< ((bpc + 1) as u64) do
+                            if is_target[tk] ~= 0 then tok = false; break end
+                        end
+                        local ta: u32 = (ti >> 8) & 0xFF
+                        local k_reg: u32 = ta + 3
+                        local v_reg: u32 = ta + 4
+                        local tregs: [3]u32
+                        local tcnt: u32 = 0
+                        local uses_k: bool = false
+                        for kpc in (tpc + 2) ..< (bpc as u64) do
+                            if not tok then break end
+                            local ki: u32 = p.imm.code[kpc]
+                            local kop: u32 = ki & 0xFF
+                            local ka: u32 = (ki >> 8) & 0xFF
+                            local kb: u32 = (ki >> 16) & 0xFF
+                            local kc: u32 = (ki >> 24) & 0xFF
+                            if kop == OP_NOP then
+                                // ok
+                            elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I then
+                                if ka >= ta and ka <= v_reg then
+                                    tok = false
+                                else
+                                    if pin_find_or_add_n(&tregs[0], &tcnt, ka, 3) >= 3 then tok = false end
+                                end
+                                if tok and (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR) then
+                                    if (kb >= ta and kb < k_reg) or (kc >= ta and kc < k_reg) then tok = false
+                                    else
+                                        if kb == k_reg or kc == k_reg then uses_k = true end
+                                        if kb ~= k_reg and kb ~= v_reg and pin_find_or_add_n(&tregs[0], &tcnt, kb, 3) >= 3 then tok = false end
+                                        if kc ~= k_reg and kc ~= v_reg and pin_find_or_add_n(&tregs[0], &tcnt, kc, 3) >= 3 then tok = false end
+                                    end
+                                elseif tok and (kop == OP_ADDI or kop == OP_MOVE) then
+                                    if kb >= ta and kb < k_reg then tok = false
+                                    else
+                                        if kb == k_reg then uses_k = true end
+                                        if kb ~= k_reg and kb ~= v_reg and pin_find_or_add_n(&tregs[0], &tcnt, kb, 3) >= 3 then tok = false end
+                                    end
+                                end
+                            else
+                                tok = false
+                            end
+                        end
+                        if tok and ((uses_k and tcnt > 2) or (tcnt > 3)) then tok = false end
+                        if tok then
+                            pin_loop_end[tpc] = bpc | 0x40000000
+                        end
+                    end
+                end
+            end
+        end
+    end
     for lpc in 0 ..< (p.imm.code_len as u64) do
         local linstr: u32 = p.imm.code[lpc]
         local lop: u32 = linstr & 0xFF
@@ -892,6 +960,312 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
             end
         end
     end
+end
+
+function tfor_slot_gpr(slot: u32): u32
+    return 11 + slot // x11, x12, x13
+end
+
+function tfor_lookup_gpr(regs: *u32, cnt: u32, k_reg: u32, v_reg: u32, r: u32): u32
+    if r == v_reg then return 15 end // x15
+    if r == k_reg then return 13 end // x13
+    for q in 0 ..< (cnt as u64) do
+        if regs[q] == r then return tfor_slot_gpr(q as u32) end
+    end
+    return 16
+end
+
+function emit_tfor_body_ops(jb: *JitBuf, p: *core.KProto, tfor_pc: u32, back_pc: u32, regs: *u32, cnt: u32)
+    local ta: u32 = (p.imm.code[tfor_pc as u64] >> 8) & 0xFF
+    local k_reg: u32 = ta + 3
+    local v_reg: u32 = ta + 4
+    for kpc in ((tfor_pc + 2) as u64) ..< (back_pc as u64) do
+        local ki: u32 = p.imm.code[kpc]
+        local kop: u32 = ki & 0xFF
+        local ka: u32 = (ki >> 8) & 0xFF
+        local kb: u32 = (ki >> 16) & 0xFF
+        local kc: u32 = (ki >> 24) & 0xFF
+        local kbx: u32 = (ki >> 16) & 0xFFFF
+        local ksbx: i32 = (((kbx as i32) << 16) >> 16)
+        if kop == OP_NOP then
+            // skip
+        elseif kop == OP_MOVE then
+            emit_mov_rr(jb, tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb))
+        elseif kop == OP_LOAD_I then
+            emit_mov_i64(jb, tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka), ksbx as i64)
+        elseif kop == OP_ADDI then
+            local ga: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka)
+            local gb: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb)
+            local simm8: i32 = (((kc as i32) << 24) >> 24)
+            if simm8 >= 0 then emit_add_x_u32(jb, ga, gb, simm8 as u32)
+            else emit_sub_x_u32(jb, ga, gb, (0 - simm8) as u32) end
+        elseif kop == OP_ADD then
+            emit_add_x_rr(jb, tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kc))
+        elseif kop == OP_SUB then
+            emit_sub_x_rr(jb, tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kc))
+        elseif kop == OP_MUL then
+            emit_mul_x_rr(jb, tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb), tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kc))
+        elseif kop == OP_BAND then
+            local ga: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka)
+            local gb: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb)
+            local gc: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kc)
+            jb_u32(jb, 0x8A000000 | ((gc & 31) << 16) | ((gb & 31) << 5) | (ga & 31))
+        elseif kop == OP_BOR then
+            local ga: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka)
+            local gb: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb)
+            local gc: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kc)
+            jb_u32(jb, 0xAA000000 | ((gc & 31) << 16) | ((gb & 31) << 5) | (ga & 31))
+        elseif kop == OP_BXOR then
+            local ga: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, ka)
+            local gb: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kb)
+            local gc: u32 = tfor_lookup_gpr(regs, cnt, k_reg, v_reg, kc)
+            jb_u32(jb, 0xCA000000 | ((gc & 31) << 16) | ((gb & 31) << 5) | (ga & 31))
+        end
+    end
+end
+
+function jit_emit_pinned_tfor_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, tfor_pc: u32, back_pc: u32)
+    local epi_sent: u32 = p.imm.code_len
+    local ti: u32 = p.imm.code[tfor_pc as u64]
+    local ta: u32 = (ti >> 8) & 0xFF
+    local k_reg: u32 = ta + 3
+    local v_reg: u32 = ta + 4
+    local da: u32 = ta * 16
+
+    local tregs: [3]u32
+    local tlive: [3]u8
+    local twrit: [3]u8
+    local tcnt: u32 = 0
+    local uses_k: bool = false
+    for z in 0 ..< 3 do tregs[z] = 0; tlive[z] = 0; twrit[z] = 0 end
+    for kpc in ((tfor_pc + 2) as u64) ..< (back_pc as u64) do
+        local ki: u32 = p.imm.code[kpc]
+        local kop: u32 = ki & 0xFF
+        local ka: u32 = (ki >> 8) & 0xFF
+        local kb: u32 = (ki >> 16) & 0xFF
+        local kc: u32 = (ki >> 24) & 0xFF
+        if kop ~= OP_NOP then
+            if kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR then
+                if kb == k_reg or kc == k_reg then uses_k = true end
+                if kb ~= k_reg and kb ~= v_reg then
+                    local sb: u32 = pin_find_or_add_n(&tregs[0], &tcnt, kb, 3)
+                    if twrit[sb as u64] == 0 then tlive[sb as u64] = 1 end
+                end
+                if kc ~= k_reg and kc ~= v_reg then
+                    local sc: u32 = pin_find_or_add_n(&tregs[0], &tcnt, kc, 3)
+                    if twrit[sc as u64] == 0 then tlive[sc as u64] = 1 end
+                end
+            elseif kop == OP_ADDI or kop == OP_MOVE then
+                if kb == k_reg then uses_k = true end
+                if kb ~= k_reg and kb ~= v_reg then
+                    local sb: u32 = pin_find_or_add_n(&tregs[0], &tcnt, kb, 3)
+                    if twrit[sb as u64] == 0 then tlive[sb as u64] = 1 end
+                end
+            end
+            local sa: u32 = pin_find_or_add_n(&tregs[0], &tcnt, ka, 3)
+            twrit[sa as u64] = 1
+        end
+    end
+    for z in 0 ..< (tcnt as u64) do
+        if tregs[z] < ta then tlive[z] = 1 end
+    end
+
+    pc_off[tfor_pc as u64] = jb.len
+    for kpc in ((tfor_pc + 1) as u64) ..< ((back_pc + 1) as u64) do
+        pc_off[kpc] = jb.len
+    end
+    emit_guard_tag(jb, da, KVAL_NATIVE, tfor_pc, epi_sent)
+    emit_guard_tag(jb, da + 16, KVAL_TABLE, tfor_pc, epi_sent)
+    for z in 0 ..< (tcnt as u64) do
+        if tlive[z] ~= 0 then
+            emit_guard_tag(jb, tregs[z] * 16, KVAL_INT, tfor_pc, epi_sent)
+        end
+    end
+
+    emit_ldr_w(jb, 16, 20, da + 4) // w16 = nat_id
+    emit_cmp_w_imm(jb, 16, NATIVE_IPAIRS_ITER)
+    local j_try_next: u32 = emit_bcond_placeholder(jb, CC_NE)
+
+    // ==== FAST PATH 1: NATIVE_IPAIRS_ITER (7) ====
+    emit_guard_tag(jb, da + 32, KVAL_INT, tfor_pc, epi_sent)
+    emit_ldr_x(jb, 0, 20, da + 24)       // x0 = tbl
+    emit_ldr_x(jb, 17, 0, 56)            // metatable
+    emit_cmp_x_imm(jb, 17, 0)
+    emit_guard_deopt(jb, CC_EQ, tfor_pc, epi_sent)
+    emit_ldr_w(jb, 17, 0, 36)            // hash_cap
+    emit_cmp_w_imm(jb, 17, 0)
+    emit_guard_deopt(jb, CC_EQ, tfor_pc, epi_sent)
+    emit_ldr_w(jb, 16, 0, 32)            // x16 = arr_cap
+    emit_ldr_x(jb, 10, 20, da + 40)      // x10 = ctrl
+    emit_cmp_x_imm(jb, 10, 0)
+    emit_guard_deopt(jb, CC_GE, tfor_pc, epi_sent)
+    emit_cmp_x_rr(jb, 10, 16)
+    emit_guard_deopt(jb, CC_LS, tfor_pc, epi_sent)
+    // fuel x21 >= 2*(arr_cap - ctrl) + 1
+    emit_sub_x_rr(jb, 17, 16, 10)
+    emit_add_x_rr(jb, 17, 17, 17)
+    emit_add_x_u32(jb, 17, 17, 1)
+    emit_cmp_x_rr(jb, 17, 21)
+    emit_guard_deopt(jb, CC_LS, tfor_pc, epi_sent)
+    emit_ldr_x(jb, 14, 0, 16)            // x14 = tbl.arr
+    emit_mov_rr(jb, 1, 10)               // x1 = ctrl
+    emit_add_x_lsl(jb, 10, 14, 16, 4)    // x10 = end_ptr = tbl.arr + arr_cap*16
+    emit_add_x_lsl(jb, 14, 14, 1, 4)     // x14 = cursor = tbl.arr + ctrl*16
+    emit_movz_x(jb, 9, 0, 0)             // x9 = 0 (live cnt)
+    for z in 0 ..< (tcnt as u64) do
+        if tlive[z] ~= 0 then
+            emit_ldr_x(jb, tfor_slot_gpr(z as u32), 20, tregs[z] * 16 + 8)
+        end
+    end
+    if uses_k then emit_mov_rr(jb, 13, 1) end // x13 = ctrl
+    local ip_top: u32 = jb.len
+    emit_cmp_x_rr(jb, 14, 10)
+    local j_ip_done1: u32 = emit_bcond_placeholder(jb, CC_HS)
+    emit_ldr_w(jb, 16, 14, 0)
+    emit_cmp_w_imm(jb, 16, KVAL_INT)
+    local j_ip_nonint: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 14, 8)            // x15 = v
+    if uses_k then emit_add_x_u32(jb, 13, 13, 1) end
+    emit_tfor_body_ops(jb, p, tfor_pc, back_pc, &tregs[0], tcnt)
+    emit_add_x_u32(jb, 9, 9, 1)
+    emit_add_x_u32(jb, 14, 14, 16)
+    local j_ip_back: u32 = emit_b_placeholder(jb)
+    jb_patch_b26(jb, j_ip_back, ip_top)
+    jb_patch_b19(jb, j_ip_nonint, jb.len)
+    local j_ip_done2: u32 = emit_cbz_placeholder(jb, false, 16)
+    // .ip_bail:
+    emit_add_x_rr(jb, 16, 9, 9)
+    emit_sub_x_rr(jb, 21, 21, 16)
+    emit_ldr_x(jb, 16, 20, da + 40)
+    emit_add_x_rr(jb, 16, 16, 9)
+    emit_str_x(jb, 16, 20, da + 40)
+    emit_movz_x(jb, 17, KVAL_INT, 0)
+    for z in 0 ..< (tcnt as u64) do
+        if tlive[z] ~= 0 then
+            emit_str_x(jb, 17, 20, tregs[z] * 16)
+            emit_str_x(jb, tfor_slot_gpr(z as u32), 20, tregs[z] * 16 + 8)
+        end
+    end
+    emit_deopt(jb, tfor_pc, epi_sent)
+    // .ip_done:
+    jb_patch_b19(jb, j_ip_done1, jb.len)
+    jb_patch_b19(jb, j_ip_done2, jb.len)
+    emit_add_x_rr(jb, 16, 9, 9)
+    emit_add_x_u32(jb, 16, 16, 1)
+    emit_sub_x_rr(jb, 21, 21, 16)
+    emit_ldr_x(jb, 16, 20, da + 40)
+    emit_add_x_rr(jb, 16, 16, 9)
+    emit_str_x(jb, 16, 20, da + 40)
+    local j_ip_exit: u32 = emit_b_placeholder(jb)
+
+    // ==== FAST PATH 2: NATIVE_NEXT (8) ====
+    jb_patch_b19(jb, j_try_next, jb.len)
+    emit_cmp_w_imm(jb, 16, NATIVE_NEXT)
+    emit_guard_deopt(jb, CC_EQ, tfor_pc, epi_sent)
+    emit_guard_tag(jb, da + 32, KVAL_NIL, tfor_pc, epi_sent)
+    emit_ldr_x(jb, 0, 20, da + 24)       // x0 = tbl
+    emit_ldr_w(jb, 17, 0, 32)            // arr_cap
+    emit_cmp_w_imm(jb, 17, 0)
+    emit_guard_deopt(jb, CC_EQ, tfor_pc, epi_sent)
+    emit_ldr_w(jb, 16, 0, 36)            // x16 = hash_cap
+    emit_add_x_rr(jb, 17, 16, 16)
+    emit_add_x_u32(jb, 17, 17, 1)
+    emit_cmp_x_rr(jb, 17, 21)
+    emit_guard_deopt(jb, CC_LS, tfor_pc, epi_sent)
+    emit_ldr_x(jb, 14, 0, 24)            // x14 = entries
+    emit_add_x_lsl(jb, 10, 14, 16, 5)    // x10 = end_ptr = entries + hash_cap*32
+    emit_movz_x(jb, 9, 0, 0)             // x9 = 0
+    for z in 0 ..< (tcnt as u64) do
+        if tlive[z] ~= 0 then
+            emit_ldr_x(jb, tfor_slot_gpr(z as u32), 20, tregs[z] * 16 + 8)
+        end
+    end
+    emit_cmp_x_rr(jb, 14, 10)
+    local j_pa_empty: u32 = emit_bcond_placeholder(jb, CC_HS)
+    local pa_top: u32 = jb.len
+    emit_ldr_w(jb, 16, 14, 0)            // w16 = ent.key.tag
+    local j_pa_sk1: u32 = emit_cbz_placeholder(jb, false, 16)
+    jb_u32(jb, 0x3100061F)               // cmn w16, #1 (KVAL_TOMB == 0xFFFFFFFF)
+    local j_pa_sk2: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    emit_ldr_w(jb, 17, 14, 16)           // w17 = ent.val.tag
+    local j_pa_sk3: u32 = emit_cbz_placeholder(jb, false, 17)
+    emit_cmp_w_imm(jb, 17, KVAL_INT)
+    local j_pa_b1: u32 = emit_bcond_placeholder(jb, CC_NE)
+    local j_pa_b2: u32 = 0
+    if uses_k then
+        emit_cmp_w_imm(jb, 16, KVAL_INT)
+        j_pa_b2 = emit_bcond_placeholder(jb, CC_NE)
+        emit_ldr_x(jb, 13, 14, 8)
+    end
+    emit_ldr_x(jb, 15, 14, 24)           // x15 = v
+    emit_tfor_body_ops(jb, p, tfor_pc, back_pc, &tregs[0], tcnt)
+    emit_add_x_u32(jb, 9, 9, 1)
+    jb_patch_b19(jb, j_pa_sk1, jb.len)
+    jb_patch_b19(jb, j_pa_sk2, jb.len)
+    jb_patch_b19(jb, j_pa_sk3, jb.len)
+    emit_add_x_u32(jb, 14, 14, 32)
+    emit_cmp_x_rr(jb, 14, 10)
+    local j_pa_back: u32 = emit_bcond_placeholder(jb, CC_LO)
+    jb_patch_b19(jb, j_pa_back, pa_top)
+    jb_patch_b19(jb, j_pa_empty, jb.len)
+    emit_add_x_rr(jb, 16, 9, 9)
+    emit_add_x_u32(jb, 16, 16, 1)
+    emit_sub_x_rr(jb, 21, 21, 16)
+
+    // Shared clean exit:
+    jb_patch_b26(jb, j_ip_exit, jb.len)
+    emit_str_x(jb, 31, 20, da + 48)
+    emit_str_x(jb, 31, 20, da + 56)
+    emit_str_x(jb, 31, 20, da + 64)
+    emit_str_x(jb, 31, 20, da + 72)
+    emit_movz_x(jb, 17, KVAL_INT, 0)
+    for z in 0 ..< (tcnt as u64) do
+        if twrit[z] ~= 0 then
+            emit_str_x(jb, 17, 20, tregs[z] * 16)
+            emit_str_x(jb, tfor_slot_gpr(z as u32), 20, tregs[z] * 16 + 8)
+        end
+    end
+    local j_tfor_after: u32 = emit_b_placeholder(jb)
+
+    // .pa_bail: reconstruct prev_key by scanning backwards from x14-32 to tbl.entries
+    jb_patch_b19(jb, j_pa_b1, jb.len)
+    if uses_k then jb_patch_b19(jb, j_pa_b2, jb.len) end
+    emit_add_x_rr(jb, 16, 9, 9)
+    emit_sub_x_rr(jb, 21, 21, 16)
+    emit_ldr_x(jb, 0, 20, da + 24)
+    emit_ldr_x(jb, 0, 0, 24)             // x0 = tbl.entries
+    local pb_scan: u32 = jb.len
+    emit_cmp_x_rr(jb, 14, 0)
+    local j_pb_none: u32 = emit_bcond_placeholder(jb, CC_LS)
+    emit_sub_x_u32(jb, 14, 14, 32)
+    emit_ldr_w(jb, 16, 14, 0)
+    local j_pb_c1: u32 = emit_cbz_placeholder(jb, false, 16)
+    jb_patch_b19(jb, j_pb_c1, pb_scan)
+    jb_u32(jb, 0x3100061F)               // cmn w16, #1
+    local j_pb_c2: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    jb_patch_b19(jb, j_pb_c2, pb_scan)
+    emit_ldr_w(jb, 17, 14, 16)
+    local j_pb_c3: u32 = emit_cbz_placeholder(jb, false, 17)
+    jb_patch_b19(jb, j_pb_c3, pb_scan)
+    emit_ldr_x(jb, 16, 14, 0)
+    emit_ldr_x(jb, 17, 14, 8)
+    emit_str_x(jb, 16, 20, da + 32)
+    emit_str_x(jb, 17, 20, da + 40)
+    local j_pb_sp: u32 = emit_b_placeholder(jb)
+    jb_patch_b19(jb, j_pb_none, jb.len)
+    emit_str_x(jb, 31, 20, da + 32)
+    emit_str_x(jb, 31, 20, da + 40)
+    jb_patch_b26(jb, j_pb_sp, jb.len)
+    emit_movz_x(jb, 17, KVAL_INT, 0)
+    for z in 0 ..< (tcnt as u64) do
+        if tlive[z] ~= 0 then
+            emit_str_x(jb, 17, 20, tregs[z] * 16)
+            emit_str_x(jb, tfor_slot_gpr(z as u32), 20, tregs[z] * 16 + 8)
+        end
+    end
+    emit_deopt(jb, tfor_pc, epi_sent)
+
+    jb_patch_b26(jb, j_tfor_after, jb.len)
 end
 
 // Emit unboxed GPR-pinned code for an eligible counted integer inner loop [body_pc .. loop_pc]
@@ -3328,9 +3702,11 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
 
         if pin_loop_end[pci] ~= 0 then
             local raw_end: u32 = pin_loop_end[pci]
-            local loop_pc: u32 = raw_end & 0x7FFFFFFF
+            local loop_pc: u32 = raw_end & 0x3FFFFFFF
             if (raw_end & 0x80000000) ~= 0 then
                 jit_emit_pinned_flt_loop(&jb, p, pc_off, pc, loop_pc)
+            elseif (raw_end & 0x40000000) ~= 0 then
+                jit_emit_pinned_tfor_loop(&jb, p, pc_off, pc, loop_pc)
             else
                 jit_emit_pinned_loop(&jb, p, pc_off, pc, loop_pc)
             end
@@ -3682,6 +4058,34 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                     emit_guard_deopt(&jb, CC_EQ, pc, epi_sent)
                     jit_emit_trem_a64(&jb, da, 1, pc, epi_sent, fuel_sent)
                 end
+                known_int = 0
+                known_flt = 0
+            elseif op == OP_CALL and b == 2 and cc == 4 then
+                // Fast inline ipairs(t) / pairs(t) setup when tbl.metatable == 0
+                emit_guard_tag(&jb, da, KVAL_NATIVE, pc, epi_sent)
+                emit_guard_tag(&jb, da + 16, KVAL_TABLE, pc, epi_sent)
+                emit_ldr_x(&jb, 16, 20, da + 24)
+                emit_ldr_x(&jb, 15, 16, 56)
+                emit_cmp_x_imm(&jb, 15, 0)
+                emit_guard_deopt(&jb, CC_EQ, pc, epi_sent)
+                emit_ldr_w(&jb, 15, 20, da + 4)
+                emit_cmp_w_imm(&jb, 15, NATIVE_IPAIRS)
+                local j_is_p: u32 = emit_bcond_placeholder(&jb, CC_NE)
+                emit_fuel_check(&jb, fuel_sent)
+                emit_movz_x(&jb, 16, NATIVE_IPAIRS_ITER, 0)
+                emit_str_w(&jb, 16, 20, da + 4)
+                emit_st_tag(&jb, da + 32, KVAL_INT)
+                emit_str_x(&jb, 31, 20, da + 40)
+                local j_ip_set_done: u32 = emit_b_placeholder(&jb)
+                jb_patch_b19(&jb, j_is_p, jb.len)
+                emit_cmp_w_imm(&jb, 15, NATIVE_PAIRS)
+                emit_guard_deopt(&jb, CC_EQ, pc, epi_sent)
+                emit_fuel_check(&jb, fuel_sent)
+                emit_movz_x(&jb, 16, NATIVE_NEXT, 0)
+                emit_str_w(&jb, 16, 20, da + 4)
+                emit_str_x(&jb, 31, 20, da + 32)
+                emit_str_x(&jb, 31, 20, da + 40)
+                jb_patch_b26(&jb, j_ip_set_done, jb.len)
                 known_int = 0
                 known_flt = 0
             elseif op == OP_TAILCALL and can_self_rec and b == (p.imm.num_params + 1) then

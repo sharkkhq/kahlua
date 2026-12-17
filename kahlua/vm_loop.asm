@@ -3359,7 +3359,7 @@ vm_run_fast:
             a5 >>>= 16
             a5 <<= 2
             s_pc += a5
-            // Tier 1 JIT OSR re-entry (safe with 3-strike deopt blacklist)
+            // Tier 1 JIT OSR re-entry (per-entry_pc 8-strike + 64-total blacklist)
             t0 = mem64[s_vm + 216]          // vm.jit_seal_fn
             if t0 ~= 0 then
                 a4 = mem64[s_fr + 0]        // cl
@@ -3368,26 +3368,45 @@ vm_run_fast:
                 t0 = -1
                 t0 >>= 32                   // 0xFFFFFFFF
                 if t1 ~= t0 then
-                    a1 = mem64[a4 + 64]     // p.jit_code
-                    if a1 == 0 then
-                        t0 := t1
-                        t0 &= 0xFFFF
-                        if t0 <=u 1 then
-                            t1 += 2
-                            mem32[a4 + 72] = t1
-                            mem64[s_vm + 120] = s_fuel
-                            a0 := s_vm
-                            a1 := a4
-                            invoke vm_jit_compile
-                            a1 := r0
+                    a5 = mem64[stack + frame.code_base]
+                    a2 := s_pc
+                    a2 -= a5
+                    a5 := a2
+                    a5 >>= 2                // entry_pc = loop body PC
+                    a2 := t1
+                    a2 >>= 16
+                    a2 &= 0xF               // pc_strikes
+                    a3 = 0                  // skip_flag = 0
+                    if a2 >=u 8 then
+                        a2 := t1
+                        a2 >>= 2
+                        a2 &= 0x3FFF        // bad_pc
+                        t0 := a5
+                        t0 &= 0x3FFF
+                        if a2 == t0 then
+                            a3 = 1          // this specific entry_pc is blacklisted; other loops still JIT!
                         end
                     end
-                    if a1 ~= 0 then
-                        t1 = mem64[stack + frame.code_base]
-                        a5 := s_pc
-                        a5 -= t1
-                        a5 >>= 2            // entry_pc = loop body PC
-                        goto _vrf_enter_jit
+                    if a3 == 0 then
+                        a1 = mem64[a4 + 64] // p.jit_code
+                        if a1 == 0 then
+                            t0 := t1
+                            t0 &= 3
+                            if t0 <=u 1 then
+                                t1 += 2
+                                mem32[a4 + 72] = t1
+                                mem64[s_vm + 120] = s_fuel
+                                mem64[stack + frame.nat_slot] = a5
+                                a0 := s_vm
+                                a1 := a4
+                                invoke vm_jit_compile
+                                a1 := r0
+                                a5 = mem64[stack + frame.nat_slot]
+                            end
+                        end
+                        if a1 ~= 0 then
+                            goto _vrf_enter_jit
+                        end
                     end
                 end
             end
@@ -4695,6 +4714,7 @@ vm_run_fast:
         // ---- Tier 1 JIT Invocation & OSR Deopt Handoff (a1=jit_code, a5=entry_pc) ----
         _vrf_enter_jit:
             mem64[stack + frame.entry_fuel] = s_fuel
+            mem64[stack + frame.nat_slot] = a5 // save entry_pc for per-loop strike tracking
             mem64[s_vm + 120] = s_fuel      // sync vm.fuel for 4-arg jit_invoke
             // O(1) LRU touch when bounded code-cache slab is active
             t0 = mem64[s_vm + 232]          // vm.small_bins
@@ -4766,20 +4786,28 @@ vm_run_fast:
             if t0 >u 2 then
                 goto _vrf_reload_frame
             end
-            // 8-strike OSR deopt blacklist in upper 16 bits of p.hot_count
+            // Per-entry_pc 8-strike + 64-total OSR deopt blacklist in p.hot_count:
+            //   bits 0..1: compile state | bits 2..15: bad_pc | bits 16..19: pc_strikes | bits 20..27: tot_strikes
             a1 = mem64[s_fr + 0]            // cl
             a1 = mem64[a1 + 16]             // p = cl.proto
             a2 = mem32[a1 + 72]             // hc = p.hot_count
             t0 = -1
             t0 >>= 32                       // 0xFFFFFFFF
             if a2 ~= t0 then
-                t1 = 1
-                t1 <<= 16                   // 0x10000
-                a2 += t1
-                t1 = 8
-                t1 <<= 16                   // 0x80000
-                if a2 >=u t1 then
-                    mem32[a1 + 72] = t0     // blacklisted; demote LRU to 0 so slab reclaims it first
+                a3 = mem64[stack + frame.nat_slot] // entry_pc
+                a3 &= 0x3FFF
+                a4 := a2
+                a4 >>= 2
+                a4 &= 0x3FFF                // old bad_pc
+                a5 := a2
+                a5 >>= 16
+                a5 &= 0xF                   // pc_strikes
+                t1 := a2
+                t1 >>= 20
+                t1 &= 0xFF                  // tot_strikes
+                t1 += 1
+                if t1 >=u 64 then
+                    mem32[a1 + 72] = t0     // hard global blacklist; demote LRU to 0 so slab reclaims it first
                     t0 = mem64[s_vm + 232]
                     if t0 ~= 0 then
                         t0 = mem64[t0 + 264]
@@ -4802,6 +4830,20 @@ vm_run_fast:
                         end
                     end
                 else
+                    if a3 == a4 then
+                        if a5 <u 15 then
+                            a5 += 1
+                        end
+                    else
+                        a5 = 1
+                    end
+                    a2 &= 3
+                    a3 <<= 2
+                    a2 |= a3
+                    a5 <<= 16
+                    a2 |= a5
+                    t1 <<= 20
+                    a2 |= t1
                     mem32[a1 + 72] = a2
                 end
             end
