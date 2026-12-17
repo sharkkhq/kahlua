@@ -102,6 +102,8 @@ const VM_EXT_MAX_JIT_CODE:    u64 = 38
 const VM_EXT_MAX_JIT_BYTES:   u64 = 39
 const VM_EXT_RUN_FAST_FN:     u64 = 40
 const VM_EXT_MM_HASH_BASE:    u64 = 41 // 41..52: 24 cached u32 SipHash values for RT_STR_MM_* (91..113)
+const VM_EXT_GC_GRAYAGAIN:    u64 = 53 // *GCHdr grayagain list (re-mutated tables deferred until GC_ATOMIC)
+const GC_FLAG_SEEN:           u16 = 2  // GCHdr.flags bit 1: GC_TABLE already traced once this GC cycle
 const MM_STR_ID_FIRST:        u32 = 91
 const MM_STR_ID_LAST:         u32 = 113
 
@@ -758,17 +760,25 @@ function gc_mark_roots(vm: *VmState): u64
     return work
 end
 
-function gc_propagate_one(vm: *VmState): u64
+function gc_propagate_one(vm: *VmState, is_atomic: bool): u64
     local obj: *GCHdr = vm.gc_gray
     if (obj as u64) == 0 then
         return 0
     end
     local k: u8 = obj.kind
     local work: u64 = 1
-    obj.marked = GC_BLACK
     if k == GC_TABLE then
         local t: *KTable = obj as *KTable
         vm.gc_gray = t.gray_next
+        if (not is_atomic) and (obj.flags & GC_FLAG_SEEN) ~= 0 and (vm.small_bins as u64) ~= 0 then
+            // Already traced once this cycle (re-queued by backward write barrier): park on grayagain until GC_ATOMIC!
+            // Keeping obj.marked == GC_GRAY prevents further write barriers from re-linking t (O(1) instead of O(N^2)).
+            t.gray_next = vm.small_bins[VM_EXT_GC_GRAYAGAIN] as *GCHdr
+            vm.small_bins[VM_EXT_GC_GRAYAGAIN] = obj as u64
+            return 1
+        end
+        obj.marked = GC_BLACK
+        obj.flags = obj.flags | GC_FLAG_SEEN
         t.gray_next = nil
         if (t.metatable as u64) ~= 0 then
             gc_mark_obj(vm, t.metatable as *GCHdr)
@@ -792,7 +802,9 @@ function gc_propagate_one(vm: *VmState): u64
             end
             work += (t.hash_cap as u64)
         end
-    elseif k == GC_CLOSURE then
+    else
+        obj.marked = GC_BLACK
+        if k == GC_CLOSURE then
         local cl: *KClosure = obj as *KClosure
         vm.gc_gray = cl.gray_next
         cl.gray_next = nil
@@ -893,16 +905,29 @@ function gc_propagate_one(vm: *VmState): u64
                 work += 1
             end
         end
-    else
-        vm.gc_gray = nil
+        else
+            vm.gc_gray = nil
+        end
     end
     return work
 end
 
 function gc_atomic(vm: *VmState): u64
     local work: u64 = gc_mark_roots(vm)
+    // Splice deferred grayagain tables back onto vm.gc_gray for single atomic re-scan
+    if (vm.small_bins as u64) ~= 0 then
+        local ga: *GCHdr = vm.small_bins[VM_EXT_GC_GRAYAGAIN] as *GCHdr
+        vm.small_bins[VM_EXT_GC_GRAYAGAIN] = 0
+        while (ga as u64) ~= 0 do
+            local t: *KTable = ga as *KTable
+            local nxt: *GCHdr = t.gray_next
+            t.gray_next = vm.gc_gray
+            vm.gc_gray = ga
+            ga = nxt
+        end
+    end
     while (vm.gc_gray as u64) ~= 0 do
-        work += gc_propagate_one(vm)
+        work += gc_propagate_one(vm, true)
     end
     // Flip current white: old_white (vm.gc_white ^ 1) is now dead; new allocs get new vm.gc_white.
     vm.gc_white = vm.gc_white ^ 1
@@ -1036,6 +1061,7 @@ function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
         local nxt: *GCHdr = cur.next_gc
         if cur.marked ~= dead_white then
             cur.marked = vm.gc_white
+            cur.flags = cur.flags & (~GC_FLAG_SEEN)
             pp_addr = (&cur.next_gc) as u64
         else
             pp[0] = nxt as u64
@@ -1101,13 +1127,16 @@ function gc_step_unguarded(vm: *VmState, work_budget: u64): i32
         local ph: u8 = vm.gc_phase
         if ph == GC_PAUSE then
             vm.gc_gray = nil
+            if (vm.small_bins as u64) ~= 0 then
+                vm.small_bins[VM_EXT_GC_GRAYAGAIN] = 0
+            end
             done += gc_mark_roots(vm)
             vm.gc_phase = GC_PROPAGATE
         elseif ph == GC_PROPAGATE then
             if (vm.gc_gray as u64) == 0 then
                 vm.gc_phase = GC_ATOMIC
             else
-                done += gc_propagate_one(vm)
+                done += gc_propagate_one(vm, false)
             end
         elseif ph == GC_ATOMIC then
             done += gc_atomic(vm)
