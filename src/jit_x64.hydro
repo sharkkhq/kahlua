@@ -602,6 +602,10 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                     local has_arr_tbl: bool = false
                     local arr_tbl_reg: u32 = 0
                     local get_tbl_cnt: u32 = 0
+                    local has_hash_tbl: bool = false
+                    local hash_tbl_reg: u32 = 0
+                    local field_cis: [8]u32
+                    local field_cnt: u32 = 0
                     for kpc in (body_pc as u64) ..< lpc do
                         if not ok then break end
                         local ki: u32 = p.imm.code[kpc]
@@ -613,7 +617,8 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                         if kop == OP_NOP then
                             // ok
                         elseif kop == OP_GET_TABLE then
-                            if ka >= for_base and ka <= var_reg then ok = false
+                            if has_hash_tbl then ok = false
+                            elseif ka >= for_base and ka <= var_reg then ok = false
                             elseif kc ~= var_reg or (kb >= for_base and kb <= var_reg) then ok = false
                             elseif has_arr_tbl and arr_tbl_reg ~= kb then ok = false
                             elseif get_tbl_cnt >= 8 then ok = false
@@ -624,13 +629,38 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                 if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 3 then ok = false end
                             end
                         elseif kop == OP_SET_TABLE then
-                            if kb ~= var_reg or (ka >= for_base and ka <= var_reg) then ok = false
+                            if has_hash_tbl then ok = false
+                            elseif kb ~= var_reg or (ka >= for_base and ka <= var_reg) then ok = false
                             elseif (kc >= for_base and kc < var_reg) then ok = false
                             elseif has_arr_tbl and arr_tbl_reg ~= ka then ok = false
                             else
                                 has_arr_tbl = true
                                 arr_tbl_reg = ka
                                 if kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 3 then ok = false end
+                            end
+                        elseif kop == OP_GET_FIELD then
+                            if has_arr_tbl then ok = false
+                            elseif ka >= for_base and ka <= var_reg then ok = false
+                            elseif kb >= for_base and kb <= var_reg then ok = false
+                            elseif has_hash_tbl and hash_tbl_reg ~= kb then ok = false
+                            elseif kc >= p.imm.const_len or p.consts[kc as u64].tag ~= KVAL_STR then ok = false
+                            else
+                                has_hash_tbl = true
+                                hash_tbl_reg = kb
+                                if pin_find_or_add_n(&field_cis[0], &field_cnt, kc, 8) >= 8 then ok = false end
+                                if ok and pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
+                            end
+                        elseif kop == OP_SET_FIELD then
+                            if has_arr_tbl then ok = false
+                            elseif ka >= for_base and ka <= var_reg then ok = false
+                            elseif kc >= for_base and kc < var_reg then ok = false
+                            elseif has_hash_tbl and hash_tbl_reg ~= ka then ok = false
+                            elseif kb >= p.imm.const_len or p.consts[kb as u64].tag ~= KVAL_STR then ok = false
+                            else
+                                has_hash_tbl = true
+                                hash_tbl_reg = ka
+                                if pin_find_or_add_n(&field_cis[0], &field_cnt, kb, 8) >= 8 then ok = false end
+                                if ok and kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 4 then ok = false end
                             end
                         elseif kop == OP_LOAD_K then
                             if (ka >= for_base and ka <= var_reg) or kbx >= p.imm.const_len or p.consts[kbx as u64].tag ~= KVAL_INT then
@@ -670,6 +700,11 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                             for zi in 0 ..< (tmp_cnt as u64) do
                                 if tmp_regs[zi] == arr_tbl_reg then ok = false end
                             end
+                        end
+                    end
+                    if ok and has_hash_tbl then
+                        for zi in 0 ..< (tmp_cnt as u64) do
+                            if tmp_regs[zi] == hash_tbl_reg then ok = false end
                         end
                     end
                     if ok then
@@ -842,13 +877,17 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
     local for_base: u32 = (linstr >> 8) & 0xFF
     local var_reg: u32 = for_base + 3
 
-    // Collect pinned body registers, live-in (read before write), written flags, and optional loop-invariant array table
+    // Collect pinned body registers, live-in (read before write), written flags, and optional loop-invariant array or hash table
     local pin_regs: [4]u32
     local pin_live_in: [4]u8
     local pin_written: [4]u8
     local pin_cnt: u32 = 0
     local has_arr_tbl: bool = false
     local arr_tbl_reg: u32 = 0
+    local has_hash_tbl: bool = false
+    local hash_tbl_reg: u32 = 0
+    local field_cis: [8]u32
+    local field_cnt: u32 = 0
     for k in 0 ..< 4 do
         pin_regs[k] = 0
         pin_live_in[k] = 0
@@ -870,6 +909,20 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         elseif kop == OP_SET_TABLE then
             has_arr_tbl = true
             arr_tbl_reg = ka
+            if kc ~= var_reg then
+                local sc: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kc)
+                if pin_written[sc as u64] == 0 then pin_live_in[sc as u64] = 1 end
+            end
+        elseif kop == OP_GET_FIELD then
+            has_hash_tbl = true
+            hash_tbl_reg = kb
+            pin_find_or_add_n(&field_cis[0], &field_cnt, kc, 8)
+            local sa: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, ka)
+            pin_written[sa as u64] = 1
+        elseif kop == OP_SET_FIELD then
+            has_hash_tbl = true
+            hash_tbl_reg = ka
+            pin_find_or_add_n(&field_cis[0], &field_cnt, kb, 8)
             if kc ~= var_reg then
                 local sc: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kc)
                 if pin_written[sc as u64] == 0 then pin_live_in[sc as u64] = 1 end
@@ -945,6 +998,64 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         jb_u8(jb, 0x49); jb_u8(jb, 0x8D); jb_u8(jb, 0x50); jb_u8(jb, 0xFF)          // lea rdx, [r8 - 1]
         jb_u8(jb, 0x48); jb_u8(jb, 0xC1); jb_u8(jb, 0xE2); jb_u8(jb, 0x04)          // shl rdx, 4
         jb_u8(jb, 0x48); jb_u8(jb, 0x03); jb_u8(jb, 0x51); jb_u8(jb, 16)            // add rdx, [rcx + 16]
+    elseif has_hash_tbl then
+        // Guard R(hash_tbl_reg) is KVAL_TABLE with metatable == 0 and hash_cap > 0, then pre-resolve all field slots onto [rsp + fi*8]!
+        local tda: i32 = (hash_tbl_reg * 16) as i32
+        emit_cmp_tag_rbx(jb, tda, KVAL_TABLE as u8)
+        emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+        emit_ld_rcx_rbx(jb, tda + 8)                                                // rcx = tbl
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 56); jb_u8(jb, 0) // cmp qword [rcx + 56], 0
+        emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+        jb_u8(jb, 0x8B); jb_u8(jb, 0x51); jb_u8(jb, 36)                             // mov edx, [rcx + 36] (hash_cap)
+        jb_u8(jb, 0x85); jb_u8(jb, 0xD2)                                            // test edx, edx
+        emit_guard_deopt(jb, 0x75, body_pc, epi_sent)                               // jnz ok
+        jb_u8(jb, 0xFF); jb_u8(jb, 0xCA)                                            // dec edx (mask)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x71); jb_u8(jb, 24)            // mov rsi, [rcx + 24] (entries)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 64)            // sub rsp, 64
+        local hd_patches: [24]u32
+        local hd_cnt: u32 = 0
+        for fi in 0 ..< (field_cnt as u64) do
+            local fci: u32 = field_cis[fi]
+            // rdi = p.consts[fci].data (*KStr) from [r15 + fci*16 + 8]
+            jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0xBF); jb_i32(jb, (fci * 16 + 8) as i32) // mov rdi, [r15 + disp32]
+            jb_u8(jb, 0x44); jb_u8(jb, 0x8B); jb_u8(jb, 0x57); jb_u8(jb, 20)        // mov r10d, [rdi + 20] (kstr.hash)
+            jb_u8(jb, 0x41); jb_u8(jb, 0x21); jb_u8(jb, 0xD2)                       // and r10d, edx (idx)
+            jb_u8(jb, 0xB9); jb_u32(jb, 16)                                         // mov ecx, 16 (probe budget)
+            local hp_loop: u32 = jb.len
+            jb_u8(jb, 0x44); jb_u8(jb, 0x89); jb_u8(jb, 0xD0)                       // mov eax, r10d
+            jb_u8(jb, 0x48); jb_u8(jb, 0xC1); jb_u8(jb, 0xE0); jb_u8(jb, 5)         // shl rax, 5
+            jb_u8(jb, 0x48); jb_u8(jb, 0x01); jb_u8(jb, 0xF0)                       // add rax, rsi (&entries[idx])
+            jb_u8(jb, 0x83); jb_u8(jb, 0x38); jb_u8(jb, KVAL_STR as u8)             // cmp dword [rax], KVAL_STR
+            local j_notstr: u32 = emit_jcc_placeholder(jb, 0x85)
+            jb_u8(jb, 0x48); jb_u8(jb, 0x39); jb_u8(jb, 0x78); jb_u8(jb, 8)         // cmp [rax + 8], rdi (exact KStr* match!)
+            local j_hit: u32 = emit_jcc_placeholder(jb, 0x84)
+            jb_patch_rel32(jb, j_notstr, jb.len)
+            jb_u8(jb, 0x83); jb_u8(jb, 0x38); jb_u8(jb, 0)                          // cmp dword [rax], KVAL_NIL
+            local j_miss1: u32 = emit_jcc_placeholder(jb, 0x84)
+            if hd_cnt < 24 then hd_patches[hd_cnt as u64] = j_miss1; hd_cnt += 1 end
+            jb_u8(jb, 0xFF); jb_u8(jb, 0xC9)                                        // dec ecx
+            local j_miss2: u32 = emit_jcc_placeholder(jb, 0x84)
+            if hd_cnt < 24 then hd_patches[hd_cnt as u64] = j_miss2; hd_cnt += 1 end
+            jb_u8(jb, 0x41); jb_u8(jb, 0xFF); jb_u8(jb, 0xC2)                       // inc r10d
+            jb_u8(jb, 0x41); jb_u8(jb, 0x21); jb_u8(jb, 0xD2)                       // and r10d, edx
+            local j_hp_back: u32 = emit_jmp_placeholder(jb)
+            jb_patch_rel32(jb, j_hp_back, hp_loop)
+            jb_patch_rel32(jb, j_hit, jb.len)
+            // Verify ent.val.tag == KVAL_INT (guarantees zero rehash/metatable/type change for entire loop!)
+            jb_u8(jb, 0x83); jb_u8(jb, 0x78); jb_u8(jb, 16); jb_u8(jb, KVAL_INT as u8) // cmp dword [rax + 16], 2
+            local j_miss3: u32 = emit_jcc_placeholder(jb, 0x85)
+            if hd_cnt < 24 then hd_patches[hd_cnt as u64] = j_miss3; hd_cnt += 1 end
+            jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC0); jb_u8(jb, 24)        // add rax, 24 (&ent.val.data)
+            jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0x44); jb_u8(jb, 0x24); jb_u8(jb, (fi * 8) as u8) // mov [rsp + fi*8], rax
+        end
+        local j_hash_ok: u32 = emit_jmp_placeholder(jb)
+        // Shared preheader miss -> pop 64 bytes and deopt cleanly at body_pc!
+        for hi in 0 ..< (hd_cnt as u64) do
+            jb_patch_rel32(jb, hd_patches[hi], jb.len)
+        end
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 64)            // add rsp, 64
+        emit_deopt(jb, body_pc, epi_sent)
+        jb_patch_rel32(jb, j_hash_ok, jb.len)
     end
     for k in 0 ..< (pin_cnt as u64) do
         if pin_live_in[k] ~= 0 then
@@ -980,11 +1091,29 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         local kbx: u32 = (ki >> 16) & 0xFFFF
         local ksbx: i32 = (((kbx as i32) << 16) >> 16)
         local sa: u32 = 4
-        if kop ~= OP_NOP and kop ~= OP_SET_TABLE then
+        if kop ~= OP_NOP and kop ~= OP_SET_TABLE and kop ~= OP_SET_FIELD then
             sa = pin_find_or_add(&pin_regs[0], &pin_cnt, ka)
         end
         if kop == OP_NOP then
             // nothing
+        elseif kop == OP_GET_FIELD then
+            local ga: u32 = pin_slot_gpr(sa)
+            local fi: u32 = pin_find_or_add_n(&field_cis[0], &field_cnt, kc, 8)
+            // mov rax, [rsp + fi*8]; mov ga, [rax]
+            jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x44); jb_u8(jb, 0x24); jb_u8(jb, (fi * 8) as u8)
+            jb_u8(jb, (0x48 | (((ga >> 3) & 1) << 2)) as u8)
+            jb_u8(jb, 0x8B)
+            jb_u8(jb, ((ga & 7) << 3) as u8)
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_SET_FIELD then
+            local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
+            local fi: u32 = pin_find_or_add_n(&field_cis[0], &field_cnt, kb, 8)
+            // mov rax, [rsp + fi*8]; mov [rax], gc (ent.val.tag is already KVAL_INT!)
+            jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x44); jb_u8(jb, 0x24); jb_u8(jb, (fi * 8) as u8)
+            jb_u8(jb, (0x48 | (((gc >> 3) & 1) << 2)) as u8)
+            jb_u8(jb, 0x89)
+            jb_u8(jb, ((gc & 7) << 3) as u8)
         elseif kop == OP_GET_TABLE then
             local ga: u32 = pin_slot_gpr(sa)
             // rdx directly points to &tbl.arr[i - 1]!
@@ -1178,7 +1307,10 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         jb_patch_rel32(jb, j_back, loop_top_off)
     end
 
-    // Normal exit: r8 == r9 + 1; deduct exact fuel = (r8 - iv_orig) before spilling iv = r9
+    // Normal exit: r8 == r9 + 1; pop hash slot table if used, deduct exact fuel = (r8 - iv_orig), spill iv = r9
+    if has_hash_tbl then
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 64) // add rsp, 64
+    end
     emit_ld_rax_rbx(jb, fda + 8)                                         // rax = iv_orig
     jb_u8(jb, 0x4C); jb_u8(jb, 0x29); jb_u8(jb, 0xC0)                    // sub rax, r8 (= -iters)
     jb_u8(jb, 0x49); jb_u8(jb, 0x01); jb_u8(jb, 0xC4)                    // add r12, rax (r12 -= iters)

@@ -474,6 +474,26 @@ do
     ta[50] = 0.5 -- force mid-loop non-int bailout while `last` is live!
     local sb, lb = test_arr_bail(ta)
     assert(lb == 105 and math.type(sb) == "float" and ta[50] == 1.5 and ta[49] == 55 and ta[51] == 57)
+
+    -- (m) Milestone 2B LICM hash-field pinned loop + non-int / missing / metatable fallbacks
+    local function test_hash_licm(h, n)
+        local s = 0
+        for i = 1, n do
+            s = s + h.a + h.b
+            h.c = i
+            h.d = h.c + 1
+            s = s + h.d
+        end
+        return s
+    end
+    local h1 = { a = 1, b = 2, c = 0, d = 0 }
+    for r = 1, 5 do assert(test_hash_licm(h1, 20) == 20 * 3 + 20 * 21 / 2 + 20 and h1.c == 20 and h1.d == 21) end
+    local h_flt = { a = 1.5, b = 2, c = 0, d = 0 } -- non-int field forces clean preheader deopt!
+    assert(test_hash_licm(h_flt, 10) == 10 * 3.5 + 55 + 10 and h_flt.d == 11)
+    local h_miss = { a = 1, b = 2 } -- missing c/d fields force clean preheader deopt + insert!
+    assert(test_hash_licm(h_miss, 10) == 10 * 3 + 55 + 10 and h_miss.c == 10 and h_miss.d == 11)
+    local h_mt = setmetatable({ a = 1, b = 2, c = 0, d = 0 }, { __index = function() return 0 end })
+    assert(test_hash_licm(h_mt, 10) == 10 * 3 + 55 + 10)
 end
 
 print("ok-self-assign")
