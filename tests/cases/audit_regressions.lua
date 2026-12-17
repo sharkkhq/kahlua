@@ -494,6 +494,22 @@ do
     assert(test_hash_licm(h_miss, 10) == 10 * 3 + 55 + 10 and h_miss.c == 10 and h_miss.d == 11)
     local h_mt = setmetatable({ a = 1, b = 2, c = 0, d = 0 }, { __index = function() return 0 end })
     assert(test_hash_licm(h_mt, 10) == 10 * 3 + 55 + 10)
+
+    -- (n) Milestone 2C unboxed pure-int self-recursive kernel + upval rebind / float / deep recursion fallbacks
+    local function rfib(n)
+        if n < 2 then return n end
+        return rfib(n - 1) + rfib(n - 2)
+    end
+    for r = 1, 5 do assert(rfib(20) == 6765 and rfib(-3) == -3) end
+    assert(rfib(4.0) == 3.0) -- float arg must fall through cleanly!
+    local function rsum(n)
+        if n < 1 then return 0 end
+        return n + rsum(n - 1)
+    end
+    assert(rsum(100) == 5050 and rsum(700) == 245350) -- > 512 depth exercises clean native->interp bailout!
+    local saved_rfib = rfib
+    rfib = function(k) return k * 100 end
+    assert(saved_rfib(5) == 700) -- upvalue mutated: must fail self_closure guard and call new rfib!
 end
 
 print("ok-self-assign")
