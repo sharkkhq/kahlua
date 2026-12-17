@@ -37098,13 +37098,14 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=af6156ce0dfa01e8e0019601a00f408c7965d6837493e2d52b94d9ad5972f612 target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=42e2bbec6459b3257e8c22dc5db43f03807176e2efa3215063314b58459779fe
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=f75434680137306286a6078dc255d304b0357e564ac911876990b41efa83fdc8
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=2e7c6ceedc594e67ea01cd544246dd4cbf24bc8957ffc8aef3105bb23350dd57
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=20a5ab3e9071c020d5f89233c2d449a275033d4d4ab2c3afd3247c39ab2e8446
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=4a58df6a378a9f04c71049c352e8d523be9f185a448349ccbf2938ad04a472d9
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=631027775f65e9fe4ecbe96a375fd4c039c1d6cac0dca7e152fc1f464516103f
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=9691ffff19e0ab36be3f5c83bc78942bd3a248ff3360b1f526c5108b7f84afe5
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=05863be0d046bb2ddd1735ebb4253103a0da92b7c774f51f1772b6afc8a2d6c8
 // @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
 // @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae
+// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=36cc28a9042243f4292129a1d21504cf468a97901525d5f41ecc967527bf40e1
 // @hydro-input kind=asm path=std/simd/mem.asm ver=1.0.0 blake3=92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b
 // @hydro-input kind=asm path=std/simd/scan.asm ver=1.0.0 blake3=f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e
 // @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=ef789d27d51a550f9e45c4aefaad1e05f4610040ab90a9c798cbaf6145bfbfdf

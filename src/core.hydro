@@ -2767,120 +2767,104 @@ export function kval_tonumber(ptr: *const u8, len: u64, base: i64, out: *KVal): 
         return true
     end
 
-    // Decimal int or float
-    local ipart: u64 = 0
-    local fpart: u64 = 0
-    local is_flt: bool = false
-    local u64_ov: bool = false
-    local any: bool = false
-    while i < len and ptr[i] >= 48 and ptr[i] <= 57 do
-        local d: u64 = (ptr[i] - 48) as u64
-        if not u64_ov then
-            if ipart > 1844674407370955161 or (ipart == 1844674407370955161 and d > 5) then
-                u64_ov = true
-                is_flt = true
-                if ipart <= 0x7FFFFFFFFFFFFFFF then
-                    fpart = rt.rt_i64_to_f64(ipart as i64)
-                else
-                    local half_u: u64 = (ipart >> 1) | (ipart & 1)
-                    fpart = rt.rt_f64_mul(rt.rt_i64_to_f64(half_u as i64), 0x4000000000000000)
-                end
-                fpart = rt.rt_f64_add(rt.rt_f64_mul(fpart, F64_TEN), rt.rt_i64_to_f64(d as i64))
-            else
-                ipart = ipart * 10 + d
+    // Decimal int or float via Sapphire std/parse.asm (O(log exp) binary pow10 table + exact i64!)
+    local end_ptr: *const u8 = ((ptr as u64) + len) as *const u8
+    local sign_pos: u64 = i
+    if neg then
+        sign_pos = i - 1
+    end
+    local scan_start: *const u8 = ((ptr as u64) + sign_pos) as *const u8
+    // 1. Try exact i64 first (handles -0, INT64_MIN, and rejects decimal '.' / 'e' / i64 overflow)
+    if ptr[i] >= 48 and ptr[i] <= 57 then
+        local ni, iv = rt.rt_scan_i64(scan_start, end_ptr)
+        if (ni as u64) ~= 0 then
+            local tail: u64 = (ni as u64) - (ptr as u64)
+            while tail < len and is_space(ptr[tail]) do
+                tail += 1
             end
-        else
-            fpart = rt.rt_f64_add(rt.rt_f64_mul(fpart, F64_TEN), rt.rt_i64_to_f64(d as i64))
+            if tail == len then
+                kval_set_int(out, iv)
+                return true
+            end
         end
+    end
+    // 2. Decimal float via std/parse.asm:scan_f64_bits (with Lua 5.5 overflow -> +-Inf / 0e9999 -> +-0.0)
+    local nf, bits = rt.rt_scan_f64_bits(scan_start, end_ptr)
+    if (nf as u64) ~= 0 then
+        local tail: u64 = (nf as u64) - (ptr as u64)
+        while tail < len and is_space(ptr[tail]) do
+            tail += 1
+        end
+        if tail ~= len then
+            return false
+        end
+        kval_set_float(out, bits)
+        return true
+    end
+    // scan_f64_bits returns 0 on IEEE-754 overflow (> DBL_MAX) OR syntax error: validate syntax
+    local k: u64 = i
+    local any: bool = false
+    local nz: bool = false
+    while k < len and ptr[k] >= 48 and ptr[k] <= 57 do
+        if ptr[k] ~= 48 then nz = true end
         any = true
-        i += 1
+        k += 1
     end
-    if not u64_ov then
-        if (not neg and ipart > 0x7FFFFFFFFFFFFFFF) or (neg and ipart > 0x8000000000000000) then
-            is_flt = true
-        end
-        if ipart <= 0x7FFFFFFFFFFFFFFF then
-            fpart = rt.rt_i64_to_f64(ipart as i64)
-        else
-            local half_u: u64 = (ipart >> 1) | (ipart & 1)
-            fpart = rt.rt_f64_mul(rt.rt_i64_to_f64(half_u as i64), 0x4000000000000000)
-        end
-    end
-    if i < len and ptr[i] == 46 then // '.'
-        is_flt = true
-        i += 1
-        local div: u64 = F64_TEN
-        while i < len and ptr[i] >= 48 and ptr[i] <= 57 do
-            local df: u64 = rt.rt_i64_to_f64((ptr[i] - 48) as i64)
-            fpart = rt.rt_f64_add(fpart, rt.rt_f64_div(df, div))
-            div = rt.rt_f64_mul(div, F64_TEN)
+    if k < len and ptr[k] == 46 then // '.'
+        k += 1
+        while k < len and ptr[k] >= 48 and ptr[k] <= 57 do
+            if ptr[k] ~= 48 then nz = true end
             any = true
-            i += 1
+            k += 1
         end
     end
     if not any then
         return false
     end
-    if i < len and (ptr[i] == 101 or ptr[i] == 69) then // 'e'/'E'
-        is_flt = true
-        i += 1
+    if k < len and (ptr[k] == 101 or ptr[k] == 69) then // 'e'/'E'
+        k += 1
         local eneg: bool = false
-        if i < len and ptr[i] == 45 then
+        if k < len and ptr[k] == 45 then
             eneg = true
-            i += 1
-        elseif i < len and ptr[i] == 43 then
-            i += 1
+            k += 1
+        elseif k < len and ptr[k] == 43 then
+            k += 1
         end
-        local exp: i64 = 0
         local eany: bool = false
-        while i < len and ptr[i] >= 48 and ptr[i] <= 57 do
-            if exp < 1000000 then
-                exp = exp * 10 + ((ptr[i] - 48) as i64)
-            end
+        while k < len and ptr[k] >= 48 and ptr[k] <= 57 do
             eany = true
-            i += 1
+            k += 1
         end
         if not eany then
             return false
         end
-        if exp > 350 then
-            if eneg then
-                fpart = 0
-            else
-                if (fpart & (~F64_SIGN_MASK)) ~= 0 then
-                    fpart = F64_EXP_MASK
-                end
-            end
-        else
-            local k: i64 = 0
-            while k < exp do
-                if eneg then
-                    fpart = rt.rt_f64_div(fpart, F64_TEN)
-                else
-                    fpart = rt.rt_f64_mul(fpart, F64_TEN)
-                end
-                k += 1
-            end
+        while k < len and is_space(ptr[k]) do
+            k += 1
         end
+        if k ~= len then
+            return false
+        end
+        local res_bits: u64 = 0
+        if nz and (not eneg) then
+            res_bits = F64_EXP_MASK // +Inf
+        end
+        if neg then
+            res_bits = res_bits | F64_SIGN_MASK
+        end
+        kval_set_float(out, res_bits)
+        return true
     end
-    while i < len and is_space(ptr[i]) do
-        i += 1
+    while k < len and is_space(ptr[k]) do
+        k += 1
     end
-    if i ~= len then
+    if k ~= len then
         return false
     end
-    if is_flt then
-        if neg then
-            fpart = fpart ^ F64_SIGN_MASK
-        end
-        kval_set_float(out, fpart)
-    else
-        local res: i64 = ipart as i64
-        if neg then
-            res = 0 - res
-        end
-        kval_set_int(out, res)
-    end
+    // Pure mantissa overflow (> 308 digits)
+    local ov_bits: u64 = 0
+    if nz then ov_bits = F64_EXP_MASK end
+    if neg then ov_bits = ov_bits | F64_SIGN_MASK end
+    kval_set_float(out, ov_bits)
     return true
 end
 

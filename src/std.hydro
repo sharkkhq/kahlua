@@ -2438,67 +2438,76 @@ function nat_string_gsub(vm: *core.VmState, base: u32, nargs: u32): i64
                 local rlen: u64 = repl_str.len as u64
                 local ri: u64 = 0
                 while ri < rlen do
-                    local ch: u8 = rptr[ri]
-                    if ch ~= 37 then // '%'
-                        if not fmt_buf_push(vm, &fb, ch) then
+                    local rsub: *const u8 = ((rptr as u64) + ri) as *const u8
+                    local poff, pfound = rt.rt_find_byte(rsub, rlen - ri, 37) // '%'
+                    if not pfound then
+                        if not fmt_buf_append(vm, &fb, rsub, rlen - ri) then
                             fmt_buf_free(vm, &fb)
                             if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
                             return -1
                         end
-                    else
-                        ri += 1
-                        if ri >= rlen then
+                        break
+                    end
+                    if poff > 0 then
+                        if not fmt_buf_append(vm, &fb, rsub, poff) then
                             fmt_buf_free(vm, &fb)
                             if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
-                            return set_err_rt(vm, RT_STR_ERR_PATTERN)
+                            return -1
                         end
-                        local esc: u8 = rptr[ri]
-                        if esc == 37 then // '%%'
-                            if not fmt_buf_push(vm, &fb, 37) then
-                                fmt_buf_free(vm, &fb)
-                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
-                                return -1
-                            end
-                        elseif esc == 48 then // '%0'
+                        ri += poff
+                    end
+                    ri += 1
+                    if ri >= rlen then
+                        fmt_buf_free(vm, &fb)
+                        if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                        return set_err_rt(vm, RT_STR_ERR_PATTERN)
+                    end
+                    local esc: u8 = rptr[ri]
+                    if esc == 37 then // '%%'
+                        if not fmt_buf_push(vm, &fb, 37) then
+                            fmt_buf_free(vm, &fb)
+                            if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                            return -1
+                        end
+                    elseif esc == 48 then // '%0'
+                        local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+                        if not fmt_buf_append(vm, &fb, mp, m_end - src_pos) then
+                            fmt_buf_free(vm, &fb)
+                            if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                            return -1
+                        end
+                    elseif esc >= 49 and esc <= 57 then // '%1'..'%9'
+                        local ci: u32 = (esc - 49) as u32
+                        if ci == 0 and ms.level == 0 then
                             local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
                             if not fmt_buf_append(vm, &fb, mp, m_end - src_pos) then
                                 fmt_buf_free(vm, &fb)
                                 if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
                                 return -1
                             end
-                        elseif esc >= 49 and esc <= 57 then // '%1'..'%9'
-                            local ci: u32 = (esc - 49) as u32
-                            if ci == 0 and ms.level == 0 then
-                                local mp: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
-                                if not fmt_buf_append(vm, &fb, mp, m_end - src_pos) then
-                                    fmt_buf_free(vm, &fb)
-                                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
-                                    return -1
-                                end
-                            elseif ci >= ms.level or ms.cap_len[ci] == CAP_UNFINISHED then
-                                fmt_buf_free(vm, &fb)
-                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
-                                return set_err_rt(vm, RT_STR_ERR_PATTERN)
-                            elseif ms.cap_len[ci] == CAP_POSITION then
-                                local nd: u64 = fmt_u64_dec(ms.cap_init[ci] + 1, (&num_buf[0]) as *u8)
-                                if not fmt_buf_append(vm, &fb, (&num_buf[0]) as *const u8, nd) then
-                                    fmt_buf_free(vm, &fb)
-                                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
-                                    return -1
-                                end
-                            else
-                                local cp: *const u8 = ((s.ptr as u64) + ms.cap_init[ci]) as *const u8
-                                if not fmt_buf_append(vm, &fb, cp, ms.cap_len[ci] as u64) then
-                                    fmt_buf_free(vm, &fb)
-                                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
-                                    return -1
-                                end
-                            end
-                        else
+                        elseif ci >= ms.level or ms.cap_len[ci] == CAP_UNFINISHED then
                             fmt_buf_free(vm, &fb)
                             if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
                             return set_err_rt(vm, RT_STR_ERR_PATTERN)
+                        elseif ms.cap_len[ci] == CAP_POSITION then
+                            local nd: u64 = fmt_u64_dec(ms.cap_init[ci] + 1, (&num_buf[0]) as *u8)
+                            if not fmt_buf_append(vm, &fb, (&num_buf[0]) as *const u8, nd) then
+                                fmt_buf_free(vm, &fb)
+                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                return -1
+                            end
+                        else
+                            local cp: *const u8 = ((s.ptr as u64) + ms.cap_init[ci]) as *const u8
+                            if not fmt_buf_append(vm, &fb, cp, ms.cap_len[ci] as u64) then
+                                fmt_buf_free(vm, &fb)
+                                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                                return -1
+                            end
                         end
+                    else
+                        fmt_buf_free(vm, &fb)
+                        if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                        return set_err_rt(vm, RT_STR_ERR_PATTERN)
                     end
                     ri += 1
                 end

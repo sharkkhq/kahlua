@@ -919,16 +919,59 @@ function lex_next(c: *Compiler, out: *Tok)
         return
     end
 
-    // Quoted string literal
+    // Quoted string literal (SIMD 64 B/iter find_byte3 for quote / '\\' / '\n' + zero-copy raw path!)
     if ch == 34 or ch == 39 then // '"' or '\''
         local quote: u8 = ch
+        local packed3: u32 = (quote as u32) | (92 << 8) | (10 << 16)
         c.pos += 1
         local body_start: u64 = c.pos
-        while c.pos < c.src_len and c.src[c.pos] ~= quote do
-            if c.src[c.pos] == 92 and (c.pos + 1) < c.src_len then // '\\'
-                c.pos += 2
-            else
-                c.pos += 1
+        local saw_bs: bool = false
+        while c.pos < c.src_len do
+            local sub: *const u8 = ((c.src as u64) + c.pos) as *const u8
+            local off, found = rt.rt_find_byte3(sub, c.src_len - c.pos, packed3)
+            if not found then
+                comp_err(c, RT_STR_ERR_SYNTAX)
+                return
+            end
+            c.pos += off
+            local hit: u8 = c.src[c.pos]
+            if hit == quote then
+                break
+            elseif hit == 92 then // '\\'
+                saw_bs = true
+                if (c.pos + 1) >= c.src_len then
+                    comp_err(c, RT_STR_ERR_SYNTAX)
+                    return
+                end
+                local esc: u8 = c.src[c.pos + 1]
+                if esc == 122 then // '\z' skip following whitespace incl. newlines
+                    c.pos += 2
+                    while c.pos < c.src_len do
+                        local wc: u8 = c.src[c.pos]
+                        if wc == 10 then
+                            c.line += 1
+                            c.pos += 1
+                        elseif wc == 32 or wc == 9 or wc == 13 or wc == 11 or wc == 12 then
+                            c.pos += 1
+                        else
+                            break
+                        end
+                    end
+                elseif esc == 10 then // escaped '\n'
+                    c.line += 1
+                    c.pos += 2
+                elseif esc == 13 then // escaped '\r' or '\r\n'
+                    c.line += 1
+                    c.pos += 2
+                    if c.pos < c.src_len and c.src[c.pos] == 10 then
+                        c.pos += 1
+                    end
+                else
+                    c.pos += 2
+                end
+            else // unescaped '\n'
+                comp_err(c, RT_STR_ERR_SYNTAX)
+                return
             end
         end
         if c.pos >= c.src_len then
@@ -938,7 +981,11 @@ function lex_next(c: *Compiler, out: *Tok)
         out.kind = TOK_STR
         out.start = body_start as u32
         out.len = (c.pos - body_start) as u32
-        out.is_flt = 0 // 0 = quoted (needs escape decoding)
+        if saw_bs then
+            out.is_flt = 0 // needs escape decoding
+        else
+            out.is_flt = 1 // zero-copy raw literal (no escapes!)
+        end
         c.pos += 1
         return
     end
