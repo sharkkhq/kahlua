@@ -29100,7 +29100,7 @@ jit_emit_inline_leaf_a64:
             invoke emit_sub_x_u32
         // @loc jit_a64.hydro:3887
             a0 := r_s0
-            a1 = 15
+            a1 = 14
             a2 = 31
             t0 = mem64[stack + frame.l17]
             t0 <<= 3
@@ -29162,7 +29162,7 @@ jit_emit_inline_leaf_a64:
             invoke emit_st_tag
         // @loc jit_a64.hydro:3896
             a0 := r_s0
-            a1 = 15
+            a1 = 14
             a2 = 20
             t0 = mem64[stack + frame.l8]
             t0 += 24
@@ -29177,7 +29177,7 @@ jit_emit_inline_leaf_a64:
             invoke emit_st_tag
         // @loc jit_a64.hydro:3899
             a0 := r_s0
-            a1 = 15
+            a1 = 14
             a2 = 20
             t0 = mem64[stack + frame.l8]
             t0 += 8
@@ -33998,7 +33998,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=4861447fcf96613981172b0fb8ff15c45ada4ce3f02a91da58eba33594965159 target=portable
-// @hydro-input kind=hydro path=jit_a64.hydro ver=0.0.0 blake3=8b581fdc499a0bb71d36831db4f97d9e3b47cc4c0f8fbadacc69da12b2a2c359
+// @hydro-input kind=hydro path=jit_a64.hydro ver=0.0.0 blake3=91ca86f3c245b6dff3e62bd5b85e11c1bd8fb0e54ae8010ab6ebb5439f00d474
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=cd2437320922a417af009fa824e8b10484d1d38268918d981fe28e48d4890692
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=7f2217a8e5bf44dafdcd73f1f34a665a8342f29fdb1044426c09179c532d8bd7

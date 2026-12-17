@@ -3884,7 +3884,7 @@ function jit_emit_inline_leaf_a64(jb: *JitBuf, p: *core.KProto, cp: *core.KProto
     end
 
     emit_sub_x_u32(jb, 21, 21, fuel_need)
-    emit_ldr_x(jb, 15, 31, ret_r * 8)
+    emit_ldr_x(jb, 14, 31, ret_r * 8)
     emit_add_x_u32(jb, 31, 31, 64)
     if is_pcall then
         emit_movz_x(jb, 16, KVAL_BOOL, 0)
@@ -3893,10 +3893,10 @@ function jit_emit_inline_leaf_a64(jb: *JitBuf, p: *core.KProto, cp: *core.KProto
         emit_str_w(jb, 16, 20, da + 4)
         emit_str_x(jb, 31, 20, da + 8)
         emit_st_tag(jb, da + 16, KVAL_INT)
-        emit_str_x(jb, 15, 20, da + 24)
+        emit_str_x(jb, 14, 20, da + 24)
     else
         emit_st_tag(jb, da, KVAL_INT)
-        emit_str_x(jb, 15, 20, da + 8)
+        emit_str_x(jb, 14, 20, da + 8)
     end
     local j_done: u32 = emit_b_placeholder(jb)
 
