@@ -31,7 +31,28 @@ assert core.VmState.gc_phase == 204
 assert core.VmState.jit_alloc_fn == 208
 assert core.VmState.jit_seal_fn == 216
 assert core.VmState.small_bins == 232
+assert core.VmState.c_nny == 244
+assert core.VmState.coro_depth == 246
 assert core.VmState.running_coro == 248
+assert core.KCoro.stack == 16
+assert core.KCoro.frames == 24
+assert core.KCoro.open_upvals == 32
+assert core.KCoro.caller == 40
+assert core.KCoro.gray_next == 48
+assert core.KCoro.stack_top == 56
+assert core.KCoro.stack_cap == 60
+assert core.KCoro.frame_count == 64
+assert core.KCoro.frame_cap == 68
+assert core.KCoro.last_nret == 72
+assert core.KCoro.c_nny == 76
+assert core.KCoro.yield_base == 80
+assert core.KCoro.yield_nret == 84
+assert core.KCoro.status == 88
+assert core.KCoro.started == 89
+assert core.KCoro.yield_pcall == 90
+assert core.KCoro.is_main == 91
+assert core.KCoro.yield_rwant == 92
+assert core.KCoro.SIZE == 96
 assert core.JitSlab.lru_clock == 24
 assert core.JitSlab.nodes == 48
 assert core.JitSlab.node_len == 68
@@ -2938,6 +2959,146 @@ vm_run_fast:
                 if t0 == NATIVE_CORO_RESUME then
                     a4 = mem64[stack + frame.stop_fc]
                     if a4 == 0 then
+                        // Ultra-hot 1-arg/1-ret inline resume(co, val) -> (true, yval) (0 function calls!)
+                        if a2 == 2 then
+                            if t1 == 3 then
+                                t0 = mem16[s_vm + 244]          // vm.c_nny == 0?
+                                if t0 == 0 then
+                                    t0 = mem32[a3 + 16]         // R(A+1).tag == KVAL_THREAD?
+                                    if t0 == KVAL_THREAD then
+                                        a4 = mem64[a3 + 24]     // co: *KCoro
+                                        t0 = mem32[a4 + 88]     // status=0, started=1, yield_pcall=0, is_main=0
+                                        if t0 == 0x100 then
+                                            t0 = mem32[a4 + 92] // co.yield_rwant == 1?
+                                            if t0 == 1 then
+                                                a5 = mem64[s_vm + 248] // caller = vm.running_coro
+                                                if a5 ~= 0 then
+                                                    t0 = mem64[s_vm + 232] // vm.small_bins
+                                                    if t0 ~= 0 then
+                                                        t1 = mem64[t0 + 288] // small_bins[VM_EXT_MAX_CORO_DEPTH]
+                                                        movi @t0, 65534
+                                                        if t1 == 0 then
+                                                            t1 := t0
+                                                        end
+                                                        if t1 >u t0 then
+                                                            t1 := t0
+                                                        end
+                                                        t0 = mem16[s_vm + 246] // vm.coro_depth
+                                                        if t0 <u t1 then
+                                                            t0 = mem32[a4 + 80] // y_dst = co.yield_base
+                                                            t1 = mem32[a4 + 60] // co.stack_cap
+                                                            t0 += 17            // y_dst + 1 + 16
+                                                            if t0 <=u t1 then
+                                                                if s_fuel == 0 then
+                                                                    goto .fuel_zero
+                                                                end
+                                                                s_fuel -= 1
+                                                                // Save caller fr.pc
+                                                                t1 = mem64[stack + frame.code_base]
+                                                                t0 := s_pc
+                                                                t0 -= t1
+                                                                t0 >>= 2
+                                                                mem32[s_fr + 16] = t0
+                                                                // Save caller resume target & mark direct-switched
+                                                                t0 = mem32[s_fr + 20]
+                                                                t0 += a1        // call_slot = fr.base + A
+                                                                mem32[a5 + 80] = t0 // caller.yield_base
+                                                                t0 = 2
+                                                                mem32[a5 + 92] = t0 // caller.yield_rwant = 2
+                                                                mem8[a5 + 88] = t0  // caller.status = CORO_NORMAL
+                                                                mem64[a4 + 40] = a5 // co.caller = caller
+                                                                t0 = 1
+                                                                mem8[a4 + 88] = t0  // co.status = CORO_RUNNING
+                                                                mem32[a4 + 12] = t0 // co.gc.aux32 = 1
+                                                                // Copy 1 arg R(A+2) -> co.stack[y_dst]
+                                                                t0 = mem32[a4 + 80]
+                                                                t0 <<= 4
+                                                                t1 = mem64[a4 + 16]
+                                                                t1 += t0
+                                                                t0 = mem64[a3 + 32]
+                                                                mem64[t1 + 0] = t0
+                                                                t0 = mem64[a3 + 40]
+                                                                mem64[t1 + 8] = t0
+                                                                // Swap vm <-> caller / co
+                                                                t0 = mem64[s_vm + 56]
+                                                                mem64[a5 + 16] = t0
+                                                                t1 = mem64[a4 + 16]
+                                                                mem64[s_vm + 56] = t1
+                                                                t0 = mem64[s_vm + 64]
+                                                                mem64[a5 + 24] = t0
+                                                                t1 = mem64[a4 + 24]
+                                                                mem64[s_vm + 64] = t1
+                                                                t0 = mem64[s_vm + 88]
+                                                                mem64[a5 + 32] = t0
+                                                                t1 = mem64[a4 + 32]
+                                                                mem64[s_vm + 88] = t1
+                                                                t0 = mem32[s_vm + 136]
+                                                                mem32[a5 + 56] = t0
+                                                                t1 = mem32[a4 + 56]
+                                                                mem32[s_vm + 136] = t1
+                                                                t0 = mem32[s_vm + 192]
+                                                                mem32[a5 + 60] = t0
+                                                                t1 = mem32[a4 + 60]
+                                                                mem32[s_vm + 192] = t1
+                                                                t0 = mem32[s_vm + 140]
+                                                                mem32[a5 + 64] = t0
+                                                                t1 = mem32[a4 + 64]
+                                                                mem32[s_vm + 140] = t1
+                                                                t0 = mem32[s_vm + 196]
+                                                                mem32[a5 + 68] = t0
+                                                                t1 = mem32[a4 + 68]
+                                                                mem32[s_vm + 196] = t1
+                                                                t0 = mem32[s_vm + 148]
+                                                                mem32[a5 + 72] = t0
+                                                                t1 = mem32[a4 + 80]
+                                                                t1 += 1         // vm.last_nret = y_dst + 1
+                                                                mem32[s_vm + 148] = t1
+                                                                t0 = mem16[s_vm + 244]
+                                                                mem32[a5 + 76] = t0
+                                                                t1 = mem32[a4 + 76]
+                                                                mem16[s_vm + 244] = t1
+                                                                // Zero newly-running co's transferred fields
+                                                                t0 = 0
+                                                                mem64[a4 + 16] = t0
+                                                                mem64[a4 + 24] = t0
+                                                                mem64[a4 + 32] = t0
+                                                                mem64[a4 + 56] = t0
+                                                                mem64[a4 + 64] = t0
+                                                                mem64[s_vm + 248] = a4 // vm.running_coro = co
+                                                                t0 = mem16[s_vm + 246]
+                                                                t0 += 1
+                                                                mem16[s_vm + 246] = t0 // vm.coro_depth += 1
+                                                                // Tri-color backward barriers (strict == GC_BLACK; reload gc_gray!)
+                                                                t0 = mem8[s_vm + 204]
+                                                                if t0 == 1 then
+                                                                    t1 = mem8[a5 + 9]
+                                                                    if t1 == 3 then
+                                                                        t0 = 2
+                                                                        mem8[a5 + 9] = t0
+                                                                        t1 = mem64[s_vm + 184]
+                                                                        mem64[a5 + 48] = t1
+                                                                        mem64[s_vm + 184] = a5
+                                                                    end
+                                                                    t1 = mem8[a4 + 9]
+                                                                    if t1 == 3 then
+                                                                        t0 = 2
+                                                                        mem8[a4 + 9] = t0
+                                                                        t1 = mem64[s_vm + 184]
+                                                                        mem64[a4 + 48] = t1
+                                                                        mem64[s_vm + 184] = a4
+                                                                    end
+                                                                end
+                                                                goto .reload_frame
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
                         if s_fuel == 0 then
                             goto .fuel_zero
                         end
@@ -2973,6 +3134,142 @@ vm_run_fast:
                 if t0 == NATIVE_CORO_YIELD then
                     a4 = mem64[stack + frame.stop_fc]
                     if a4 == 0 then
+                        // Ultra-hot 1-arg/1-ret inline yield(val) -> xval (0 function calls!)
+                        if a2 == 1 then
+                            if t1 == 2 then
+                                t0 = mem16[s_vm + 244]          // vm.c_nny == 0?
+                                if t0 == 0 then
+                                    a4 = mem64[s_vm + 248]      // co = vm.running_coro
+                                    if a4 ~= 0 then
+                                        t0 = mem32[a4 + 12]     // co.gc.aux32 != 0 (direct-switched)?
+                                        if t0 ~= 0 then
+                                            a5 = mem64[a4 + 40] // caller = co.caller
+                                            if a5 ~= 0 then
+                                                t0 = mem8[a5 + 88] // caller.status == CORO_NORMAL (2)?
+                                                if t0 == 2 then
+                                                    t0 = mem32[a5 + 92] // caller.yield_rwant == 2?
+                                                    if t0 == 2 then
+                                                        t0 = mem32[a5 + 80] // out_slot = caller.yield_base
+                                                        t1 = mem32[a5 + 60] // caller.stack_cap
+                                                        t0 += 4             // out_slot + 1 + 1 + 2
+                                                        if t0 <=u t1 then
+                                                            if s_fuel == 0 then
+                                                                goto .fuel_zero
+                                                            end
+                                                            s_fuel -= 1
+                                                            // Save co fr.pc
+                                                            t1 = mem64[stack + frame.code_base]
+                                                            t0 := s_pc
+                                                            t0 -= t1
+                                                            t0 >>= 2
+                                                            mem32[s_fr + 16] = t0
+                                                            // Save co yield state
+                                                            t0 = mem32[s_fr + 20]
+                                                            t0 += a1        // call_slot = fr.base + A
+                                                            mem32[a4 + 80] = t0 // co.yield_base
+                                                            t0 = 1
+                                                            mem32[a4 + 84] = t0 // co.yield_nret = 1
+                                                            mem32[a4 + 92] = t0 // co.yield_rwant = 1
+                                                            t0 = 0
+                                                            mem8[a4 + 90] = t0  // co.yield_pcall = 0
+                                                            mem32[a4 + 12] = t0 // co.gc.aux32 = 0
+                                                            mem8[a4 + 88] = t0  // co.status = CORO_SUSPENDED
+                                                            mem64[a4 + 40] = t0 // co.caller = nil
+                                                            // Write (true, R(A+1)) -> caller.stack[out_slot..out_slot+1]
+                                                            t0 = mem32[a5 + 80]
+                                                            t0 <<= 4
+                                                            t1 = mem64[a5 + 16]
+                                                            t1 += t0
+                                                            t0 = 1
+                                                            mem32[t1 + 0] = t0  // tag = KVAL_BOOL
+                                                            mem32[t1 + 4] = t0  // aux = 1 (true)
+                                                            t0 = 0
+                                                            mem64[t1 + 8] = t0  // data = 0
+                                                            t0 = mem64[a3 + 16]
+                                                            mem64[t1 + 16] = t0
+                                                            t0 = mem64[a3 + 24]
+                                                            mem64[t1 + 24] = t0
+                                                            // Swap vm <-> co / caller
+                                                            t0 = mem64[s_vm + 56]
+                                                            mem64[a4 + 16] = t0
+                                                            t1 = mem64[a5 + 16]
+                                                            mem64[s_vm + 56] = t1
+                                                            t0 = mem64[s_vm + 64]
+                                                            mem64[a4 + 24] = t0
+                                                            t1 = mem64[a5 + 24]
+                                                            mem64[s_vm + 64] = t1
+                                                            t0 = mem64[s_vm + 88]
+                                                            mem64[a4 + 32] = t0
+                                                            t1 = mem64[a5 + 32]
+                                                            mem64[s_vm + 88] = t1
+                                                            t0 = mem32[s_vm + 136]
+                                                            mem32[a4 + 56] = t0
+                                                            t1 = mem32[a5 + 56]
+                                                            mem32[s_vm + 136] = t1
+                                                            t0 = mem32[s_vm + 192]
+                                                            mem32[a4 + 60] = t0
+                                                            t1 = mem32[a5 + 60]
+                                                            mem32[s_vm + 192] = t1
+                                                            t0 = mem32[s_vm + 140]
+                                                            mem32[a4 + 64] = t0
+                                                            t1 = mem32[a5 + 64]
+                                                            mem32[s_vm + 140] = t1
+                                                            t0 = mem32[s_vm + 196]
+                                                            mem32[a4 + 68] = t0
+                                                            t1 = mem32[a5 + 68]
+                                                            mem32[s_vm + 196] = t1
+                                                            t0 = mem32[s_vm + 148]
+                                                            mem32[a4 + 72] = t0
+                                                            t1 = mem32[a5 + 80]
+                                                            t1 += 2         // vm.last_nret = out_slot + 2
+                                                            mem32[s_vm + 148] = t1
+                                                            t0 = mem16[s_vm + 244]
+                                                            mem32[a4 + 76] = t0
+                                                            t1 = mem32[a5 + 76]
+                                                            mem16[s_vm + 244] = t1
+                                                            // Zero newly-running caller's transferred fields
+                                                            t0 = 0
+                                                            mem64[a5 + 16] = t0
+                                                            mem64[a5 + 24] = t0
+                                                            mem64[a5 + 32] = t0
+                                                            mem64[a5 + 56] = t0
+                                                            mem64[a5 + 64] = t0
+                                                            mem64[s_vm + 248] = a5 // vm.running_coro = caller
+                                                            t0 = 1
+                                                            mem8[a5 + 88] = t0     // caller.status = CORO_RUNNING
+                                                            t0 = mem16[s_vm + 246]
+                                                            t0 -= 1
+                                                            mem16[s_vm + 246] = t0 // vm.coro_depth -= 1
+                                                            // Tri-color backward barriers (strict == GC_BLACK; reload gc_gray!)
+                                                            t0 = mem8[s_vm + 204]
+                                                            if t0 == 1 then
+                                                                t1 = mem8[a4 + 9]
+                                                                if t1 == 3 then
+                                                                    t0 = 2
+                                                                    mem8[a4 + 9] = t0
+                                                                    t1 = mem64[s_vm + 184]
+                                                                    mem64[a4 + 48] = t1
+                                                                    mem64[s_vm + 184] = a4
+                                                                end
+                                                                t1 = mem8[a5 + 9]
+                                                                if t1 == 3 then
+                                                                    t0 = 2
+                                                                    mem8[a5 + 9] = t0
+                                                                    t1 = mem64[s_vm + 184]
+                                                                    mem64[a5 + 48] = t1
+                                                                    mem64[s_vm + 184] = a5
+                                                                end
+                                                            end
+                                                            goto .reload_frame
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
                         if s_fuel == 0 then
                             goto .fuel_zero
                         end
