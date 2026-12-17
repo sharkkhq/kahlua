@@ -405,13 +405,13 @@ MAX_PARSE_DEPTH = 200
 contract comp_err_line
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract comp_err
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -492,52 +492,52 @@ end
 contract emit_raw
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
     contract emit_abc
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract emit_abc
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
 contract emit_abx
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_sj
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_jmp
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract patch_jmp_to
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract patch_jmp
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -588,55 +588,55 @@ end
 contract reserve_regs
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract alloc_reg
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_get_local
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_set_local
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_load_nils_reg
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_load_int
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract add_const
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract add_str_const
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract add_child_proto
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -807,25 +807,25 @@ end
 contract lex_next
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract advance
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract expect
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract decode_str_tok
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -891,31 +891,31 @@ end
 contract ensure_decls
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract ensure_loops
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract ensure_fs_upvals
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract push_break_pc
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract push_if_jmp
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -937,14 +937,14 @@ if_abi win64_x64
     contract push_var_item
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract push_var_item
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
@@ -981,25 +981,25 @@ end
 contract add_type_alias
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract resolve_type_atom
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_type_expr
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_opt_type_annot
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -1020,21 +1020,21 @@ end
 contract ensure_lhs
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
     contract add_decl
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract add_decl
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
@@ -1071,52 +1071,52 @@ end
 contract end_scope
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
     contract add_upval_to_fs
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract add_upval_to_fs
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
 contract resolve_in_fs
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_opt_attrib
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract ensure_funcs
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract open_func
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract close_func
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -1153,39 +1153,39 @@ if_abi win64_x64
     contract parse_func_body_to
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   none
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract parse_func_body_to
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
 contract parse_table_ctor_to
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_call_args_at
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_primary_to
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_suffixed_to
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -1206,37 +1206,37 @@ end
 contract try_direct_local
     inputs    abi.arg0
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_subexpr_reg
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_subexpr_to
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_expr_to
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_expr_list_to
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_cond_jmp_false
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 if_abi win64_x64
@@ -1257,91 +1257,91 @@ end
 contract parse_local_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_global_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_func_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_if_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract enter_loop
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract leave_loop
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_break_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_while_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_repeat_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_for_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_return_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_lhs_target
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_expr_or_assign_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_stmt
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract parse_block
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function kahlua_compile_named(vm: *core.VmState, src: *const u8, src_len: u64, chunk_ptr: *const u8, chunk_len: u64): *core.KProto
@@ -1349,14 +1349,14 @@ if_abi win64_x64
     contract kahlua_compile_named
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract kahlua_compile_named
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
@@ -1364,7 +1364,7 @@ end
 contract kahlua_compile
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 region text
@@ -1514,15 +1514,12 @@ comp_err_line:
                 goto .L1
             end
         // @loc comp.hydro:364
-            t0 = 48
-            mem64[stack + frame.e0] = t0
             a0 := r_s2
             a1 = 10
             invoke rt.rt_umod_u64
             t0 := r0
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 48
             t0 += t1
             t0 = zext8(t0)
             addr_stack @t1, frame.l7
@@ -2523,7 +2520,7 @@ local_stack_idx:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0
-        frame save abi.s0, locals(e0: u64), align 16
+        frame save abi.s0, align 16
             r_s0 := a0
             r_s0:32 := r_s0:32
         // @loc comp.hydro:508
@@ -2534,13 +2531,10 @@ local_stack_idx:
             goto .ret
             end
         // @loc comp.hydro:511
-            t0 = 256
-            mem64[stack + frame.e0] = t0
             t0 := r_s0
             t0 -= 240
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 256
             t0 += t1
             t0:32 := t0:32
             r0 := t0
@@ -6698,12 +6692,9 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 192
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t0 >>= 6
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 192
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6716,13 +6707,10 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 128
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t1 = 63
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 128
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6739,12 +6727,9 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 224
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t0 >>= 12
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 224
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6757,14 +6742,11 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 128
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t0 >>= 6
             t1 = 63
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 128
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6777,13 +6759,10 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 128
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t1 = 63
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 128
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6797,12 +6776,9 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 240
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t0 >>= 18
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 240
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6815,14 +6791,11 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 128
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t0 >>= 12
             t1 = 63
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 128
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6835,14 +6808,11 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 128
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t0 >>= 6
             t1 = 63
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 128
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -6855,13 +6825,10 @@ decode_str_tok:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             mem64[stack + frame.e0] = t0
-            t0 = 128
-            mem64[stack + frame.e1] = t0
             t0 := r_s3
             t1 = 63
             t0 &= t1
-            t1 := t0
-            t0 = mem64[stack + frame.e1]
+            t1 = 128
             t0 |= t1
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
@@ -10405,13 +10372,10 @@ close_func:
             t0 = mem32[r_s0 + 28]
             if t0 >u 240 then
         // @loc comp.hydro:1676
-            t0 = 256
-            mem64[stack + frame.e0] = t0
             t0 = mem32[r_s0 + 28]
             t0 -= 240
             t0:32 := t0:32
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 256
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
@@ -20631,9 +20595,9 @@ kahlua_compile:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=702470a316c5c4676ed0b07d088053cc210bb7a4cee25d6ba7bc04b3d2c888a2 target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=d9e24c3fe22b5a2cd8949d4e905677b3c94edb9b5f4b4eb693619ac75e0aa362 target=portable
 // @hydro-input kind=hydro path=comp.hydro ver=0.0.0 blake3=f66dd5409705c6fe6c4913dabcf485dc0e6e769ddd6c627d2430e6df12a53195
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=2e72f8ba90a4d4a4702421c9258ce1d57cf516e9e9d93cabe2a8b475f0cf016a
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=53333513b84318c0790280bda7dd4562849f2c4271dd5f75eeb00f350998b700
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=32e89b4fdc0d05c6bd37eb132e7b118543ab141031b12c0c50323c4484d28295
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=e1dc54979348f79626ead7f82483d4c3103fa009f7ed2c0cc525de7d5ee5e478
 // @hydro-provenance-end

@@ -1054,9 +1054,26 @@ function nat_table_insert(vm: *core.VmState, base: u32, nargs: u32): i64
     local tbl: *core.KTable = a0.data as *core.KTable
     local n: i64 = core.ktable_len(tbl)
     if nargs == 2 then
-        if core.ktable_set_int(vm, tbl, n + 1, slot_ptr(vm, base + 1)) < 0 then
+        local v: *core.KVal = slot_ptr(vm, base + 1)
+        if n >= 0 and (n as u64) < (tbl.arr_cap as u64) then
+            local dst: *core.KVal = ((tbl.arr as u64) + (n as u64) * 16) as *core.KVal
+            dst.tag = v.tag
+            dst.aux = v.aux
+            dst.data = v.data
+            if v.tag ~= KVAL_NIL then
+                tbl.gc.aux32 = (n + 1) as u32
+                if v.tag >= KVAL_STR and tbl.gc.marked == 3 then
+                    core.gc_barrier_back(vm, tbl as *core.GCHdr)
+                end
+            end
+            return 0
+        end
+        if core.ktable_set_int(vm, tbl, n + 1, v) < 0 then
             vm.err_kind = ERR_OOM
             return -1
+        end
+        if v.tag ~= KVAL_NIL then
+            tbl.gc.aux32 = (n + 1) as u32
         end
         return 0
     end
@@ -1104,6 +1121,19 @@ function nat_table_remove(vm: *core.VmState, base: u32, nargs: u32): i64
     end
     if pos < 1 or pos > n then
         core.kval_set_nil(slot_ptr(vm, base))
+        return 1
+    end
+    // Fast pop-from-end path (zero GC roots, zero ktable_get_int/set_int calls!)
+    if pos == n and (n as u64) <= (tbl.arr_cap as u64) then
+        local src: *core.KVal = ((tbl.arr as u64) + ((n - 1) as u64) * 16) as *core.KVal
+        local dst: *core.KVal = slot_ptr(vm, base)
+        dst.tag = src.tag
+        dst.aux = src.aux
+        dst.data = src.data
+        src.tag = KVAL_NIL
+        src.aux = 0
+        src.data = 0
+        tbl.gc.aux32 = (n - 1) as u32
         return 1
     end
     local removed: core.KVal
@@ -1520,9 +1550,11 @@ function pat_match_balance(ms: *PatMatchState, s: u64, p: u64): i64
     local cont: i64 = 1
     local pos: u64 = s + 1
     while pos < ms.src_len do
-        if not pat_consume_fuel(ms) then
+        if ms.vm.fuel == 0 then
+            pat_consume_fuel(ms)
             return -1
         end
+        ms.vm.fuel -= 1
         if ms.src[pos] == e then
             cont -= 1
             if cont == 0 then
@@ -1556,15 +1588,19 @@ end
 function pat_max_expand(ms: *PatMatchState, s: u64, p: u64, ep: u64): i64
     local i: u64 = 0
     while pat_singlematch(ms, s + i, p, ep) do
-        if not pat_consume_fuel(ms) then
+        if ms.vm.fuel == 0 then
+            pat_consume_fuel(ms)
             return -1
         end
+        ms.vm.fuel -= 1
         i += 1
     end
     while true do
-        if not pat_consume_fuel(ms) then
+        if ms.vm.fuel == 0 then
+            pat_consume_fuel(ms)
             return -1
         end
+        ms.vm.fuel -= 1
         local res: i64 = pat_match(ms, s + i, ep + 1)
         if res >= 0 or ms.err ~= 0 then
             return res
@@ -1580,9 +1616,11 @@ end
 function pat_min_expand(ms: *PatMatchState, s_in: u64, p: u64, ep: u64): i64
     local s: u64 = s_in
     while true do
-        if not pat_consume_fuel(ms) then
+        if ms.vm.fuel == 0 then
+            pat_consume_fuel(ms)
             return -1
         end
+        ms.vm.fuel -= 1
         local res: i64 = pat_match(ms, s, ep + 1)
         if res >= 0 or ms.err ~= 0 then
             return res
@@ -1645,10 +1683,12 @@ function pat_match(ms: *PatMatchState, s_in: u64, p_in: u64): i64
     local p: u64 = p_in
     local res: i64 = -1
     while true do
-        if not pat_consume_fuel(ms) then
+        if ms.vm.fuel == 0 then
+            pat_consume_fuel(ms)
             res = -1
             break
         end
+        ms.vm.fuel -= 1
         if p == ms.pat_len then
             res = s as i64
             break
@@ -1775,6 +1815,26 @@ export function std_pat_match_at(ms: *PatMatchState, s_pos: u64, p_pos: u64): i6
     ms.matchdepth = MAX_MATCH_DEPTH
     ms.level = 0
     ms.err = 0
+    // Fast literal first-byte filter when pattern starts with a required non-magic char
+    if p_pos < ms.pat_len then
+        local c0: u8 = ms.pat[p_pos]
+        if c0 ~= 94 and c0 ~= 36 and c0 ~= 40 and c0 ~= 41 and c0 ~= 37 and c0 ~= 46 and c0 ~= 91 and c0 ~= 93 and c0 ~= 42 and c0 ~= 43 and c0 ~= 45 and c0 ~= 63 then
+            local q: u8 = 0
+            if p_pos + 1 < ms.pat_len then
+                q = ms.pat[p_pos + 1]
+            end
+            if q ~= 42 and q ~= 45 and q ~= 63 then
+                if ms.vm.fuel == 0 then
+                    pat_consume_fuel(ms)
+                    return -1
+                end
+                ms.vm.fuel -= 1
+                if s_pos >= ms.src_len or ms.src[s_pos] ~= c0 then
+                    return -1
+                end
+            end
+        end
+    end
     local res: i64 = pat_match(ms, s_pos, p_pos)
     if res >= 0 then
         for i in 0 ..< (ms.level as u64) do
@@ -3293,8 +3353,7 @@ function fmt_u64_dec(v: u64, buf: *u8): u64
     local n: u64 = 0
     local x: u64 = v
     while x > 0 do
-        local q: u64 = rt.rt_udiv_u64(x, 10)
-        local r: u64 = x - q * 10
+        local q, r = divmod_u64(x, 10)
         tmp[n] = (48 + r) as u8
         n += 1
         x = q
@@ -4755,6 +4814,79 @@ export function std_f64_pow(a: u64, b: u64): u64
     return res
 end
 
+function f64_bits_to_f(bits: u64): f64
+    local b: u64 = bits
+    return ((&b) as *f64)[0]
+end
+
+function f64_f_to_bits(v: f64): u64
+    local f: f64 = v
+    return ((&f) as *u64)[0]
+end
+
+function f64_sin_poly(r: f64, r2: f64): f64
+    local sp: f64 = 2.8114572543455206e-15
+    sp = sp * r2 + (-7.647163731819816e-13)
+    sp = sp * r2 + 1.6059043836821613e-10
+    sp = sp * r2 + (-2.505210838544172e-08)
+    sp = sp * r2 + 2.7557319223985893e-06
+    sp = sp * r2 + (-0.0001984126984126984)
+    sp = sp * r2 + 0.008333333333333333
+    sp = sp * r2 + (-0.16666666666666666)
+    return r + (r * r2) * sp
+end
+
+function f64_cos_poly(r2: f64): f64
+    local cp: f64 = 4.779477332387385e-14
+    cp = cp * r2 + (-1.1470745597729725e-11)
+    cp = cp * r2 + 2.08767569878681e-09
+    cp = cp * r2 + (-2.755731922398589e-07)
+    cp = cp * r2 + 2.48015873015873e-05
+    cp = cp * r2 + (-0.001388888888888889)
+    cp = cp * r2 + 0.041666666666666664
+    cp = cp * r2 + (-0.5)
+    return 1.0 + r2 * cp
+end
+
+// Fast single-component trig (is_cos == 0 -> sin, is_cos == 1 -> cos) using native Hydro f64!
+function f64_trig_one(x: u64, is_cos: u32): u64
+    if core.f64_is_nan(x) or core.f64_is_inf(x) then
+        return F64_QNAN
+    end
+    if (x & (~F64_SIGN_MASK)) == 0 then
+        if is_cos ~= 0 then return F64_ONE end
+        return x
+    end
+    local xf: f64 = f64_bits_to_f(x)
+    local k: i64 = 0
+    local kf: f64 = 0.0
+    local exp_bits: u64 = (x >> 52) & 0x7FF
+    if exp_bits < 1053 then
+        local scaled: f64 = xf * 0.6366197723675814
+        if scaled >= 0.0 then
+            k = (scaled + 0.5) as i64
+        else
+            k = (scaled - 0.5) as i64
+        end
+        kf = k as f64
+    else
+        local kf_u: u64 = rt.rt_f64_floor(f64_f_to_bits(xf * 0.6366197723675814 + 0.5))
+        k = rt.rt_f64_to_i64(kf_u)
+        kf = f64_bits_to_f(kf_u)
+    end
+    local r: f64 = ((xf - kf * 1.5707963267341256) - kf * 6.077100506303966e-11) - kf * 2.0222662487959506e-21
+    local r2: f64 = r * r
+    local q: u64 = ((k as u64) + (is_cos as u64)) & 3
+    if (q & 1) == 0 then
+        local res: u64 = f64_f_to_bits(f64_sin_poly(r, r2))
+        if q == 2 then return res ^ F64_SIGN_MASK end
+        return res
+    end
+    local res: u64 = f64_f_to_bits(f64_cos_poly(r2))
+    if q == 3 then return res ^ F64_SIGN_MASK end
+    return res
+end
+
 function f64_sincos(x: u64): (u64, u64)
     if core.f64_is_nan(x) or core.f64_is_inf(x) then
         return F64_QNAN, F64_QNAN
@@ -4762,33 +4894,27 @@ function f64_sincos(x: u64): (u64, u64)
     if (x & (~F64_SIGN_MASK)) == 0 then
         return x, F64_ONE
     end
-    local kf: u64 = rt.rt_f64_floor(rt.rt_f64_add(rt.rt_f64_mul(x, F64_INV_PIO2), F64_HALF))
-    local k: i64 = rt.rt_f64_to_i64(kf)
-    local r: u64 = rt.rt_f64_sub(x, rt.rt_f64_mul(kf, F64_PIO2_HI))
-    r = rt.rt_f64_sub(r, rt.rt_f64_mul(kf, F64_PIO2_MID))
-    r = rt.rt_f64_sub(r, rt.rt_f64_mul(kf, F64_PIO2_LO))
-    local r2: u64 = rt.rt_f64_mul(r, r)
-
-    local sp: u64 = F64_SIN_C17
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C15)
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C13)
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C11)
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C9)
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C7)
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C5)
-    sp = rt.rt_f64_add(rt.rt_f64_mul(sp, r2), F64_SIN_C3)
-    local sr: u64 = rt.rt_f64_add(r, rt.rt_f64_mul(rt.rt_f64_mul(r, r2), sp))
-
-    local cp: u64 = F64_COS_C16
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C14)
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C12)
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C10)
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C8)
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C6)
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C4)
-    cp = rt.rt_f64_add(rt.rt_f64_mul(cp, r2), F64_COS_C2)
-    local cr: u64 = rt.rt_f64_add(F64_ONE, rt.rt_f64_mul(r2, cp))
-
+    local xf: f64 = f64_bits_to_f(x)
+    local k: i64 = 0
+    local kf: f64 = 0.0
+    local exp_bits: u64 = (x >> 52) & 0x7FF
+    if exp_bits < 1053 then
+        local scaled: f64 = xf * 0.6366197723675814
+        if scaled >= 0.0 then
+            k = (scaled + 0.5) as i64
+        else
+            k = (scaled - 0.5) as i64
+        end
+        kf = k as f64
+    else
+        local kf_u: u64 = rt.rt_f64_floor(f64_f_to_bits(xf * 0.6366197723675814 + 0.5))
+        k = rt.rt_f64_to_i64(kf_u)
+        kf = f64_bits_to_f(kf_u)
+    end
+    local r: f64 = ((xf - kf * 1.5707963267341256) - kf * 6.077100506303966e-11) - kf * 2.0222662487959506e-21
+    local r2: f64 = r * r
+    local sr: u64 = f64_f_to_bits(f64_sin_poly(r, r2))
+    local cr: u64 = f64_f_to_bits(f64_cos_poly(r2))
     local q: u64 = (k as u64) & 3
     if q == 0 then
         return sr, cr
@@ -4900,8 +5026,7 @@ function nat_math_sin(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local f, ok = core.kval_to_f64(slot_ptr(vm, base))
     if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    local s, _ = f64_sincos(f)
-    core.kval_set_float(slot_ptr(vm, base), s)
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_sin(f))
     return 1
 end
 
@@ -4909,8 +5034,7 @@ function nat_math_cos(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local f, ok = core.kval_to_f64(slot_ptr(vm, base))
     if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    local _, c = f64_sincos(f)
-    core.kval_set_float(slot_ptr(vm, base), c)
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_cos(f))
     return 1
 end
 

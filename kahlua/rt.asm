@@ -19,6 +19,8 @@
 // hydro: function rt_f64_floor(a: u64): u64
 // hydro: function rt_f64_ceil(a: u64): u64
 // hydro: function rt_f64_sqrt(a: u64): u64
+// hydro: function rt_f64_sin(a: u64): u64
+// hydro: function rt_f64_cos(a: u64): u64
 // hydro: function rt_memcpy(dst: *u8, src: *const u8, n: u64): *u8
 // hydro: function rt_memset(dst: *u8, val: u64, n: u64): *u8
 // hydro: function rt_memcmp(a: *const u8, b: *const u8, n: u64): i64
@@ -70,61 +72,73 @@ end
 contract rt_f64_add
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_sub
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_mul
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_div
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_i64_to_f64
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_to_i64
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_cmp
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_floor
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_ceil
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_f64_sqrt
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_sin
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_cos
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_memcpy
@@ -161,26 +175,26 @@ contract rt_host_dispatch_cb
     callback
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_host_call
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_u64_u64_cb
     callback
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_call_u64_u64
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
@@ -443,6 +457,29 @@ region rodata
         byte 9, 6, 4, 28, 37, 41, 41, 31
         byte 31, 24, 5, 7, 7, 6, 7, 9
         byte 4, 6, 20, 10, 4
+    align 8
+    rt_trig_consts:
+        qword 0x3FE45F306DC9C883 // +0:   INV_PIO2 (2/pi)
+        qword 0x3FF921FB54400000 // +8:   PIO2_HI
+        qword 0x3DD0B4611A600000 // +16:  PIO2_MID
+        qword 0x3BA3198A2E037073 // +24:  PIO2_LO
+        qword 0x3FF0000000000000 // +32:  ONE (1.0)
+        qword 0x3CE952C77030AD4A // +40:  SIN_C17
+        qword 0xBD6AE7F3E733B81F // +48:  SIN_C15
+        qword 0x3DE6124613A86D09 // +56:  SIN_C13
+        qword 0xBE5AE64567F544E4 // +64:  SIN_C11
+        qword 0x3EC71DE3A556C734 // +72:  SIN_C9
+        qword 0xBF2A01A01A01A01A // +80:  SIN_C7
+        qword 0x3F81111111111111 // +88:  SIN_C5
+        qword 0xBFC5555555555555 // +96:  SIN_C3
+        qword 0x3D2AE7F3E733B81F // +104: COS_C16
+        qword 0xBDA93974A8C07C9D // +112: COS_C14
+        qword 0x3E21EED8EFF8D898 // +120: COS_C12
+        qword 0xBE927E4FB7789F5C // +128: COS_C10
+        qword 0x3EFA01A01A01A01A // +136: COS_C8
+        qword 0xBF56C16C16C16C17 // +144: COS_C6
+        qword 0x3FA5555555555555 // +152: COS_C4
+        qword 0xBFE0000000000000 // +160: COS_C2
 end
 
 region text
@@ -751,9 +788,6 @@ region text
     align 4
     rt_f64_add:
         if_arch x86
-            sub rsp, 32
-            movdqu [rsp], xmm0
-            movdqu [rsp + 16], xmm1
             if_abi win64_x64
                 movq xmm0, rcx
                 movq xmm1, rdx
@@ -763,26 +797,18 @@ region text
             end
             addsd xmm0, xmm1
             movq rax, xmm0
-            movdqu xmm1, [rsp + 16]
-            movdqu xmm0, [rsp]
-            add rsp, 32
             ret
         elseif_arch aarch64
-            stp q0, q1, [sp, #-32]!
             fmov d0, x0
             fmov d1, x1
             fadd d0, d0, d1
             fmov x0, d0
-            ldp q0, q1, [sp], #32
             ret
         end
 
     align 4
     rt_f64_sub:
         if_arch x86
-            sub rsp, 32
-            movdqu [rsp], xmm0
-            movdqu [rsp + 16], xmm1
             if_abi win64_x64
                 movq xmm0, rcx
                 movq xmm1, rdx
@@ -792,26 +818,18 @@ region text
             end
             subsd xmm0, xmm1
             movq rax, xmm0
-            movdqu xmm1, [rsp + 16]
-            movdqu xmm0, [rsp]
-            add rsp, 32
             ret
         elseif_arch aarch64
-            stp q0, q1, [sp, #-32]!
             fmov d0, x0
             fmov d1, x1
             fsub d0, d0, d1
             fmov x0, d0
-            ldp q0, q1, [sp], #32
             ret
         end
 
     align 4
     rt_f64_mul:
         if_arch x86
-            sub rsp, 32
-            movdqu [rsp], xmm0
-            movdqu [rsp + 16], xmm1
             if_abi win64_x64
                 movq xmm0, rcx
                 movq xmm1, rdx
@@ -821,26 +839,18 @@ region text
             end
             mulsd xmm0, xmm1
             movq rax, xmm0
-            movdqu xmm1, [rsp + 16]
-            movdqu xmm0, [rsp]
-            add rsp, 32
             ret
         elseif_arch aarch64
-            stp q0, q1, [sp, #-32]!
             fmov d0, x0
             fmov d1, x1
             fmul d0, d0, d1
             fmov x0, d0
-            ldp q0, q1, [sp], #32
             ret
         end
 
     align 4
     rt_f64_div:
         if_arch x86
-            sub rsp, 32
-            movdqu [rsp], xmm0
-            movdqu [rsp + 16], xmm1
             if_abi win64_x64
                 movq xmm0, rcx
                 movq xmm1, rdx
@@ -850,70 +860,50 @@ region text
             end
             divsd xmm0, xmm1
             movq rax, xmm0
-            movdqu xmm1, [rsp + 16]
-            movdqu xmm0, [rsp]
-            add rsp, 32
             ret
         elseif_arch aarch64
-            stp q0, q1, [sp, #-32]!
             fmov d0, x0
             fmov d1, x1
             fdiv d0, d0, d1
             fmov x0, d0
-            ldp q0, q1, [sp], #32
             ret
         end
 
     align 4
     rt_i64_to_f64:
         if_arch x86
-            sub rsp, 16
-            movdqu [rsp], xmm0
             if_abi win64_x64
                 cvtsi2sd xmm0, rcx
             else
                 cvtsi2sd xmm0, rdi
             end
             movq rax, xmm0
-            movdqu xmm0, [rsp]
-            add rsp, 16
             ret
         elseif_arch aarch64
-            str q0, [sp, #-16]!
             scvtf d0, x0
             fmov x0, d0
-            ldr q0, [sp], #16
             ret
         end
 
     align 4
     rt_f64_to_i64:
         if_arch x86
-            sub rsp, 16
-            movdqu [rsp], xmm0
             if_abi win64_x64
                 movq xmm0, rcx
             else
                 movq xmm0, rdi
             end
             cvttsd2si rax, xmm0
-            movdqu xmm0, [rsp]
-            add rsp, 16
             ret
         elseif_arch aarch64
-            str q0, [sp, #-16]!
             fmov d0, x0
             fcvtzs x0, d0
-            ldr q0, [sp], #16
             ret
         end
 
     align 4
     rt_f64_cmp:
         if_arch x86
-            sub rsp, 32
-            movdqu [rsp], xmm0
-            movdqu [rsp + 16], xmm1
             if_abi win64_x64
                 movq xmm0, rcx
                 movq xmm1, rdx
@@ -922,32 +912,24 @@ region text
                 movq xmm1, rsi
             end
             ucomisd xmm0, xmm1
-            movdqu xmm1, [rsp + 16]
-            movdqu xmm0, [rsp]
             jp .fcmp_nan_x64
             jb .fcmp_lt_x64
             ja .fcmp_gt_x64
-            add rsp, 32
             xor eax, eax
             ret
         .fcmp_lt_x64:
-            add rsp, 32
             mov rax, -1
             ret
         .fcmp_gt_x64:
-            add rsp, 32
             mov eax, 1
             ret
         .fcmp_nan_x64:
-            add rsp, 32
             mov eax, 2
             ret
         elseif_arch aarch64
-            stp q0, q1, [sp, #-32]!
             fmov d0, x0
             fmov d1, x1
             fcmp d0, d1
-            ldp q0, q1, [sp], #32
             b.vs .fcmp_nan_a64
             b.lt .fcmp_lt_a64
             b.gt .fcmp_gt_a64
@@ -1043,8 +1025,6 @@ region text
     align 4
     rt_f64_sqrt:
         if_arch x86
-            sub rsp, 16
-            movdqu [rsp], xmm0
             if_abi win64_x64
                 movq xmm0, rcx
             else
@@ -1052,28 +1032,320 @@ region text
             end
             sqrtsd xmm0, xmm0
             movq rax, xmm0
-            movdqu xmm0, [rsp]
-            add rsp, 16
             ret
         elseif_arch aarch64
-            sub sp, sp, #16
-            str q0, [sp]
             fmov d0, x0
             fsqrt d0, d0
             fmov x0, d0
-            ldr q0, [sp]
-            add sp, sp, #16
+            ret
+        end
+
+    align 16
+    rt_f64_sin:
+        do
+            let x @ abi.arg0, r0 @ abi.ret0, tbl @ abi.t0, k @ abi.t1, tmp @ abi.arg1
+            tmp := x
+            tmp >>= 52
+            tmp &= 0x7FF
+            if tmp == 0x7FF then
+                movi @r0, 0x7FF8000000000000
+                ret
+            end
+            k := x
+            k <<= 1
+            if k == 0 then
+                r0 := x
+                ret
+            end
+            addr @tbl, rt_trig_consts
+            if_arch x86
+                movq xmm0, @x
+                movsd xmm1, [@tbl + 0]
+                mulsd xmm1, xmm0
+                cvtsd2si @k, xmm1
+                cvtsi2sd xmm1, @k
+                movsd xmm2, xmm1
+                mulsd xmm2, [@tbl + 8]
+                subsd xmm0, xmm2
+                movsd xmm2, xmm1
+                mulsd xmm2, [@tbl + 16]
+                subsd xmm0, xmm2
+                mulsd xmm1, [@tbl + 24]
+                subsd xmm0, xmm1          // xmm0 = r
+                movsd xmm1, xmm0
+                mulsd xmm1, xmm1          // xmm1 = r2
+                mov @tmp, @k
+                and @tmp, 3
+                test @tmp, 1
+                jnz .sin_use_cos_x64
+                movsd xmm2, [@tbl + 40]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 48]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 56]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 64]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 72]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 80]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 88]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 96]
+                mulsd xmm1, xmm0
+                mulsd xmm2, xmm1
+                addsd xmm0, xmm2
+                movq @r0, xmm0
+                jmp .sin_sign_x64
+            .sin_use_cos_x64:
+                movsd xmm2, [@tbl + 104]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 112]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 120]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 128]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 136]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 144]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 152]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 160]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 32]
+                movq @r0, xmm2
+            .sin_sign_x64:
+            elseif_arch aarch64
+                fmov d0, @x
+                ldr d1, [@tbl, #0]
+                fmul d1, d1, d0
+                fcvtns @k, d1
+                scvtf d1, @k
+                ldr d2, [@tbl, #8]
+                fmsub d0, d1, d2, d0
+                ldr d2, [@tbl, #16]
+                fmsub d0, d1, d2, d0
+                ldr d2, [@tbl, #24]
+                fmsub d0, d1, d2, d0      // d0 = r
+                fmul d1, d0, d0           // d1 = r2
+                and @tmp, @k, #3
+                tbnz @tmp, #0, .sin_use_cos_a64
+                ldr d2, [@tbl, #40]
+                ldr d3, [@tbl, #48]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #56]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #64]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #72]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #80]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #88]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #96]
+                fmadd d2, d2, d1, d3
+                fmul d1, d1, d0
+                fmadd d0, d2, d1, d0
+                fmov @r0, d0
+                b .sin_sign_a64
+            .sin_use_cos_a64:
+                ldr d2, [@tbl, #104]
+                ldr d3, [@tbl, #112]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #120]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #128]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #136]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #144]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #152]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #160]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #32]
+                fmadd d2, d2, d1, d3
+                fmov @r0, d2
+            .sin_sign_a64:
+            end
+            if tmp >=u 2 then
+                movi @k, 0x8000000000000000
+                r0 ^= k
+            end
+            ret
+        end
+
+    align 16
+    rt_f64_cos:
+        do
+            let x @ abi.arg0, r0 @ abi.ret0, tbl @ abi.t0, k @ abi.t1, tmp @ abi.arg1
+            tmp := x
+            tmp >>= 52
+            tmp &= 0x7FF
+            if tmp == 0x7FF then
+                movi @r0, 0x7FF8000000000000
+                ret
+            end
+            k := x
+            k <<= 1
+            if k == 0 then
+                movi @r0, 0x3FF0000000000000
+                ret
+            end
+            addr @tbl, rt_trig_consts
+            if_arch x86
+                movq xmm0, @x
+                movsd xmm1, [@tbl + 0]
+                mulsd xmm1, xmm0
+                cvtsd2si @k, xmm1
+                cvtsi2sd xmm1, @k
+                movsd xmm2, xmm1
+                mulsd xmm2, [@tbl + 8]
+                subsd xmm0, xmm2
+                movsd xmm2, xmm1
+                mulsd xmm2, [@tbl + 16]
+                subsd xmm0, xmm2
+                mulsd xmm1, [@tbl + 24]
+                subsd xmm0, xmm1          // xmm0 = r
+                movsd xmm1, xmm0
+                mulsd xmm1, xmm1          // xmm1 = r2
+                mov @tmp, @k
+                add @tmp, 1
+                and @tmp, 3
+                test @tmp, 1
+                jnz .cos_use_cos_x64
+                movsd xmm2, [@tbl + 40]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 48]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 56]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 64]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 72]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 80]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 88]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 96]
+                mulsd xmm1, xmm0
+                mulsd xmm2, xmm1
+                addsd xmm0, xmm2
+                movq @r0, xmm0
+                jmp .cos_sign_x64
+            .cos_use_cos_x64:
+                movsd xmm2, [@tbl + 104]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 112]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 120]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 128]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 136]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 144]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 152]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 160]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 32]
+                movq @r0, xmm2
+            .cos_sign_x64:
+            elseif_arch aarch64
+                fmov d0, @x
+                ldr d1, [@tbl, #0]
+                fmul d1, d1, d0
+                fcvtns @k, d1
+                scvtf d1, @k
+                ldr d2, [@tbl, #8]
+                fmsub d0, d1, d2, d0
+                ldr d2, [@tbl, #16]
+                fmsub d0, d1, d2, d0
+                ldr d2, [@tbl, #24]
+                fmsub d0, d1, d2, d0      // d0 = r
+                fmul d1, d0, d0           // d1 = r2
+                add @tmp, @k, #1
+                and @tmp, @tmp, #3
+                tbnz @tmp, #0, .cos_use_cos_a64
+                ldr d2, [@tbl, #40]
+                ldr d3, [@tbl, #48]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #56]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #64]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #72]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #80]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #88]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #96]
+                fmadd d2, d2, d1, d3
+                fmul d1, d1, d0
+                fmadd d0, d2, d1, d0
+                fmov @r0, d0
+                b .cos_sign_a64
+            .cos_use_cos_a64:
+                ldr d2, [@tbl, #104]
+                ldr d3, [@tbl, #112]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #120]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #128]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #136]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #144]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #152]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #160]
+                fmadd d2, d2, d1, d3
+                ldr d3, [@tbl, #32]
+                fmadd d2, d2, d1, d3
+                fmov @r0, d2
+            .cos_sign_a64:
+            end
+            if tmp >=u 2 then
+                movi @k, 0x8000000000000000
+                r0 ^= k
+            end
             ret
         end
 
     align 4
     rt_memcpy:
         do
-            let dst @ abi.arg0, src @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, b @ abi.t1, n8 @ abi.arg3
+            let dst @ abi.arg0, src @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, b @ abi.t1, n32 @ abi.arg3
             i = 0
-            n8 := n
-            n8 &= ~7
-            while i <u n8 do
+            n32 := n
+            n32 &= ~31
+            while i <u n32 do
+                b = mem64[src + i]
+                mem64[dst + i] = b
+                i += 8
+                b = mem64[src + i]
+                mem64[dst + i] = b
+                i += 8
+                b = mem64[src + i]
+                mem64[dst + i] = b
+                i += 8
+                b = mem64[src + i]
+                mem64[dst + i] = b
+                i += 8
+            end
+            n32 := n
+            n32 &= ~7
+            while i <u n32 do
                 b = mem64[src + i]
                 mem64[dst + i] = b
                 i += 8
@@ -1090,23 +1362,39 @@ region text
     align 4
     rt_memset:
         do
-            let dst @ abi.arg0, val @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, w @ abi.t1, n8 @ abi.arg3
-            n8 := n
-            n8 &= ~7
-            if n8 ~= 0 then
+            let dst @ abi.arg0, val @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, w @ abi.t1, n32 @ abi.arg3
+            n32 := n
+            n32 &= ~7
+            if n32 ~= 0 then
                 w := val
                 w &= 0xFF
-                i := w
-                i <<= 8
-                w |= i
-                i := w
-                i <<= 16
-                w |= i
-                i := w
-                i <<= 32
-                w |= i
+                if w ~= 0 then
+                    i := w
+                    i <<= 8
+                    w |= i
+                    i := w
+                    i <<= 16
+                    w |= i
+                    i := w
+                    i <<= 32
+                    w |= i
+                end
                 i = 0
-                while i <u n8 do
+                n32 := n
+                n32 &= ~31
+                while i <u n32 do
+                    mem64[dst + i] = w
+                    i += 8
+                    mem64[dst + i] = w
+                    i += 8
+                    mem64[dst + i] = w
+                    i += 8
+                    mem64[dst + i] = w
+                    i += 8
+                end
+                n32 := n
+                n32 &= ~7
+                while i <u n32 do
                     mem64[dst + i] = w
                     i += 8
                 end

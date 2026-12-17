@@ -98,6 +98,10 @@ const VM_EXT_MAX_CORO_DEPTH:  u64 = 36
 const VM_EXT_MAX_MSGH_DEPTH:  u64 = 37
 const VM_EXT_MAX_JIT_CODE:    u64 = 38
 const VM_EXT_MAX_JIT_BYTES:   u64 = 39
+const VM_EXT_RUN_FAST_FN:     u64 = 40
+const VM_EXT_MM_HASH_BASE:    u64 = 41 // 41..52: 24 cached u32 SipHash values for RT_STR_MM_* (91..113)
+const MM_STR_ID_FIRST:        u32 = 91
+const MM_STR_ID_LAST:         u32 = 113
 
 const JIT_NODE_NONE:       u32 = 0xFFFFFFFF
 const JIT_SLAB_INIT_NODES: u32 = 64
@@ -804,7 +808,8 @@ function gc_mark_roots(vm: *VmState): u64
             if (fr.closure as u64) ~= 0 then
                 gc_mark_obj(vm, fr.closure as *GCHdr)
             end
-            if (fr.vararg_tab as u64) ~= 0 then
+            local vtab_u: u64 = fr.vararg_tab as u64
+            if vtab_u ~= 0 and (vtab_u & 1) == 0 then
                 gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
             end
             local fr_end: u32 = fr.base + fr.num_locals
@@ -943,7 +948,8 @@ function gc_propagate_one(vm: *VmState): u64
                     if (fr.closure as u64) ~= 0 then
                         gc_mark_obj(vm, fr.closure as *GCHdr)
                     end
-                    if (fr.vararg_tab as u64) ~= 0 then
+                    local vtab_u: u64 = fr.vararg_tab as u64
+                    if vtab_u ~= 0 and (vtab_u & 1) == 0 then
                         gc_mark_obj(vm, fr.vararg_tab as *GCHdr)
                     end
                     local fr_end: u32 = fr.base + fr.num_locals
@@ -1129,7 +1135,9 @@ function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
             if k == GC_TABLE then
                 local t: *KTable = cur as *KTable
                 heap_free_raw(vm, t.arr as *u8)
-                heap_free_raw(vm, t.entries as *u8)
+                if (t.entries as u64) ~= 0 and (t.entries as u64) ~= ((t as u64) + 80) then
+                    heap_free_raw(vm, t.entries as *u8)
+                end
             elseif k == GC_CLOSURE then
                 local cl: *KClosure = cur as *KClosure
                 if (cl.upvals as u64) ~= 0 and (cl.upvals as u64) ~= ((cl as u64) + 40) then
@@ -1261,10 +1269,22 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     end
     if vm.gc_paused == 0 and (vm.gc_used + need) >= vm.gc_threshold then
         // Budget-paced incremental GC step proportional to allocation size
-        local step_budget: u64 = (need >> 1) + 32
+        local step_budget: u64 = (need * 2) + 256
         vm.gc_paused = 1
         gc_step_unguarded(vm, step_budget)
         vm.gc_paused = 0
+    end
+    local bin: u64 = need >> 4
+    if (vm.small_bins as u64) ~= 0 and bin >= 2 and bin <= 17 then
+        local head: u64 = vm.small_bins[bin]
+        if head ~= 0 then
+            local cur: *BlockHdr = head as *BlockHdr
+            vm.small_bins[bin] = cur.next_free as u64
+            cur.flags = BLK_USED
+            cur.next_free = nil
+            vm.gc_used += cur.size as u64
+            return ((cur as u64) + 16) as *u8
+        end
     end
     local p: *u8 = heap_try_alloc(vm, need)
     if (p as u64) ~= 0 then
@@ -1320,10 +1340,6 @@ end
 
 // ---- Strings (Heap + External Zero-Copy) & Per-VM SipHash-1-3 ----
 
-function rotl64(x: u64, b: u64): u64
-    return (x << b) | (x >> (64 - b))
-end
-
 export function kstr_siphash13_64(k0: u64, k1: u64, ptr: *const u8, len: u32): u64
     local v0: u64 = 0x736f6d6570736575 ^ k0
     local v1: u64 = 0x646f72616e646f6d ^ k1
@@ -1335,10 +1351,10 @@ export function kstr_siphash13_64(k0: u64, k1: u64, ptr: *const u8, len: u32): u
         local mp: *const u64 = ((ptr as u64) + off) as *const u64
         local m: u64 = mp[0]
         v3 = v3 ^ m
-        v0 += v1; v1 = rotl64(v1, 13); v1 = v1 ^ v0; v0 = rotl64(v0, 32)
-        v2 += v3; v3 = rotl64(v3, 16); v3 = v3 ^ v2
-        v0 += v3; v3 = rotl64(v3, 21); v3 = v3 ^ v0
-        v2 += v1; v1 = rotl64(v1, 17); v1 = v1 ^ v2; v2 = rotl64(v2, 32)
+        v0 += v1; v1 = rol64(v1, 13); v1 = v1 ^ v0; v0 = rol64(v0, 32)
+        v2 += v3; v3 = rol64(v3, 16); v3 = v3 ^ v2
+        v0 += v3; v3 = rol64(v3, 21); v3 = v3 ^ v0
+        v2 += v1; v1 = rol64(v1, 17); v1 = v1 ^ v2; v2 = rol64(v2, 32)
         v0 = v0 ^ m
         off += 8
     end
@@ -1348,18 +1364,18 @@ export function kstr_siphash13_64(k0: u64, k1: u64, ptr: *const u8, len: u32): u
         b = b | ((ptr[off + j] as u64) << (j * 8))
     end
     v3 = v3 ^ b
-    v0 += v1; v1 = rotl64(v1, 13); v1 = v1 ^ v0; v0 = rotl64(v0, 32)
-    v2 += v3; v3 = rotl64(v3, 16); v3 = v3 ^ v2
-    v0 += v3; v3 = rotl64(v3, 21); v3 = v3 ^ v0
-    v2 += v1; v1 = rotl64(v1, 17); v1 = v1 ^ v2; v2 = rotl64(v2, 32)
+    v0 += v1; v1 = rol64(v1, 13); v1 = v1 ^ v0; v0 = rol64(v0, 32)
+    v2 += v3; v3 = rol64(v3, 16); v3 = v3 ^ v2
+    v0 += v3; v3 = rol64(v3, 21); v3 = v3 ^ v0
+    v2 += v1; v1 = rol64(v1, 17); v1 = v1 ^ v2; v2 = rol64(v2, 32)
     v0 = v0 ^ b
 
     v2 = v2 ^ 0xFF
     for r in 0 ..< 3 do
-        v0 += v1; v1 = rotl64(v1, 13); v1 = v1 ^ v0; v0 = rotl64(v0, 32)
-        v2 += v3; v3 = rotl64(v3, 16); v3 = v3 ^ v2
-        v0 += v3; v3 = rotl64(v3, 21); v3 = v3 ^ v0
-        v2 += v1; v1 = rotl64(v1, 17); v1 = v1 ^ v2; v2 = rotl64(v2, 32)
+        v0 += v1; v1 = rol64(v1, 13); v1 = v1 ^ v0; v0 = rol64(v0, 32)
+        v2 += v3; v3 = rol64(v3, 16); v3 = v3 ^ v2
+        v0 += v3; v3 = rol64(v3, 21); v3 = v3 ^ v0
+        v2 += v1; v1 = rol64(v1, 17); v1 = v1 ^ v2; v2 = rol64(v2, 32)
     end
     return v0 ^ v1 ^ v2 ^ v3
 end
@@ -1375,7 +1391,7 @@ export function kstr_hash(vm: *const VmState, ptr: *const u8, len: u32): u32
         k0 = vm.small_bins[VM_EXT_HASH_K0]
         k1 = vm.small_bins[VM_EXT_HASH_K1]
     end
-    return kstr_hash_keyed(k0, k1, ptr, len)
+    return (kstr_siphash13_64(k0, k1, ptr, len) & 0xFFFFFFFF) as u32
 end
 
 export function kstr_alloc_uninit(vm: *VmState, len: u64): *KStr
@@ -1693,6 +1709,34 @@ function next_pow2(n: u32): u32
 end
 
 export function ktable_new(vm: *VmState, nseq: u32, nrec: u32): *KTable
+    // Fast single-allocation inline 4-slot hash table for small record literals ({a=1, b=2, c=3})
+    if nseq == 0 and nrec >= 1 and nrec <= 3 then
+        local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_TABLE, 208, 0)
+        if (h as u64) == 0 then
+            return nil
+        end
+        local t: *KTable = h as *KTable
+        local hp: u64 = (t as u64) + 80
+        t.arr = nil
+        t.entries = hp as *KTableEntry
+        t.arr_cap = 0
+        t.hash_cap = 4
+        t.hash_used = 0
+        t.hash_live = 0
+        t.gray_next = nil
+        t.metatable = nil
+        if (vm.small_bins as u64) ~= 0 then
+            t.hash_key = ((vm.small_bins as u64) + VM_EXT_HASH_K0 * 8) as *const u64
+        else
+            t.hash_key = nil
+        end
+        local qp: *u64 = hp as *u64
+        qp[0] = 0; qp[2] = 0
+        qp[4] = 0; qp[6] = 0
+        qp[8] = 0; qp[10] = 0
+        qp[12] = 0; qp[14] = 0
+        return t
+    end
     local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_TABLE, sizeof(KTable) as u64, 0)
     if (h as u64) == 0 then
         return nil
@@ -1831,7 +1875,9 @@ function ktable_rehash(vm: *VmState, t: *KTable, new_cap: u32): i32
                 end
             end
         end
-        heap_free_raw(vm, old_ent as *u8)
+        if (old_ent as u64) ~= ((t as u64) + 80) then
+            heap_free_raw(vm, old_ent as *u8)
+        end
     end
     t.entries = new_ent
     t.hash_cap = new_cap
@@ -2057,23 +2103,8 @@ export function ktable_set(vm: *VmState, t: *KTable, key: *KVal, val: *KVal): i3
     return -2
 end
 
-export function ktable_get_cstr(t: *KTable, key_ptr: *const u8, key_len: u64, out: *KVal): bool
-    if (t as u64) == 0 or t.hash_cap == 0 or (t.entries as u64) == 0 or key_len > 0xFFFFFFFF then
-        kval_set_nil(out)
-        return false
-    end
-    if key_len > 0 and (key_ptr as u64) == 0 then
-        kval_set_nil(out)
-        return false
-    end
+function ktable_get_cstr_hashed(t: *KTable, key_ptr: *const u8, key_len: u64, h: u32, out: *KVal): bool
     local len: u32 = key_len as u32
-    local k0: u64 = DEFAULT_HASH_K0
-    local k1: u64 = DEFAULT_HASH_K1
-    if (t.hash_key as u64) ~= 0 then
-        k0 = t.hash_key[0]
-        k1 = t.hash_key[1]
-    end
-    local h: u32 = kstr_hash_keyed(k0, k1, key_ptr, len)
     local mask: u32 = t.hash_cap - 1
     local idx: u32 = h & mask
     for step in 0 ..< (t.hash_cap as u64) do
@@ -2103,9 +2134,38 @@ export function ktable_get_cstr(t: *KTable, key_ptr: *const u8, key_len: u64, ou
     return false
 end
 
+export function ktable_get_cstr(t: *KTable, key_ptr: *const u8, key_len: u64, out: *KVal): bool
+    if (t as u64) == 0 or t.hash_cap == 0 or (t.entries as u64) == 0 or key_len > 0xFFFFFFFF then
+        kval_set_nil(out)
+        return false
+    end
+    if key_len > 0 and (key_ptr as u64) == 0 then
+        kval_set_nil(out)
+        return false
+    end
+    local len: u32 = key_len as u32
+    local k0: u64 = DEFAULT_HASH_K0
+    local k1: u64 = DEFAULT_HASH_K1
+    if (t.hash_key as u64) ~= 0 then
+        k0 = t.hash_key[0]
+        k1 = t.hash_key[1]
+    end
+    local h: u32 = kstr_hash_keyed(k0, k1, key_ptr, len)
+    return ktable_get_cstr_hashed(t, key_ptr, key_len, h, out)
+end
+
 export function ktable_get_rt(t: *KTable, str_id: u32, out: *KVal): bool
+    if (t as u64) == 0 or t.hash_cap == 0 or (t.entries as u64) == 0 then
+        kval_set_nil(out)
+        return false
+    end
     local ptr: *const u8 = rt.rt_str_ptr(str_id)
     local len: u64 = rt.rt_str_len(str_id)
+    if str_id >= MM_STR_ID_FIRST and str_id <= MM_STR_ID_LAST and (t.hash_key as u64) ~= 0 then
+        local mm_tbl: *const u32 = ((t.hash_key as u64) + (VM_EXT_MM_HASH_BASE - VM_EXT_HASH_K0) * 8) as *const u32
+        local h: u32 = mm_tbl[(str_id - MM_STR_ID_FIRST) as u64]
+        return ktable_get_cstr_hashed(t, ptr, len, h, out)
+    end
     return ktable_get_cstr(t, ptr, len, out)
 end
 
@@ -2217,28 +2277,73 @@ export function ktable_set_int(vm: *VmState, t: *KTable, idx: i64, val: *KVal): 
 end
 
 export function ktable_len(t: *KTable): i64
-    // O(log N) binary search for border i where t[i] ~= nil and t[i+1] == nil
+    // O(1) self-validating border hint in t.gc.aux32 (hits ~100% of sequential insert/remove/len!)
     local j: u64 = t.arr_cap as u64
     if j > 0 then
-        local last: *KVal = ((t.arr as u64) + (j - 1) * 16) as *KVal
+        local arr_u: u64 = t.arr as u64
+        local h: u64 = t.gc.aux32 as u64
+        if h > 0 and h < j then
+            local p1: *KVal = (arr_u + (h - 1) * 16) as *KVal
+            local p2: *KVal = (arr_u + h * 16) as *KVal
+            if p1.tag ~= KVAL_NIL then
+                if p2.tag == KVAL_NIL then
+                    return h as i64
+                end
+                // Check h + 1 (sequential table.insert!)
+                if h + 1 < j then
+                    local p3: *KVal = (arr_u + (h + 1) * 16) as *KVal
+                    if p3.tag == KVAL_NIL then
+                        t.gc.aux32 = (h + 1) as u32
+                        return (h + 1) as i64
+                    end
+                end
+            else
+                // Check h - 1 (sequential table.remove!)
+                if h >= 2 then
+                    local p0: *KVal = (arr_u + (h - 2) * 16) as *KVal
+                    if p0.tag ~= KVAL_NIL then
+                        t.gc.aux32 = (h - 1) as u32
+                        return (h - 1) as i64
+                    end
+                else
+                    t.gc.aux32 = 0
+                    return 0
+                end
+            end
+        elseif h == 0 then
+            local p0: *KVal = arr_u as *KVal
+            if p0.tag == KVAL_NIL then
+                return 0
+            elseif j > 1 then
+                local p1: *KVal = (arr_u + 16) as *KVal
+                if p1.tag == KVAL_NIL then
+                    t.gc.aux32 = 1
+                    return 1
+                end
+            end
+        end
+        // O(log N) binary search for border i where t[i] ~= nil and t[i+1] == nil
+        local last: *KVal = (arr_u + (j - 1) * 16) as *KVal
         if last.tag == KVAL_NIL then
             // Border lies inside [0, j) in array part
             local lo: u64 = 0
             local hi: u64 = j
             while hi - lo > 1 do
                 local mid: u64 = (lo + hi) >> 1
-                local mv: *KVal = ((t.arr as u64) + (mid - 1) * 16) as *KVal
+                local mv: *KVal = (arr_u + (mid - 1) * 16) as *KVal
                 if mv.tag == KVAL_NIL then
                     hi = mid
                 else
                     lo = mid
                 end
             end
+            t.gc.aux32 = lo as u32
             return lo as i64
         end
     end
     // Array part is full (or empty); probe hash part if present
     if t.hash_cap == 0 or (t.entries as u64) == 0 then
+        t.gc.aux32 = j as u32
         return j as i64
     end
     local lo: u64 = j
@@ -2289,20 +2394,40 @@ export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal):
                 return -1
             end
             local mask: u32 = t.hash_cap - 1
-            local idx: u32 = kval_hash(t, key) & mask
-            for step in 0 ..< (t.hash_cap as u64) do
-                local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
-                local ek: *KVal = (ent as u64) as *KVal
-                if ek.tag == KVAL_NIL then
-                    return -1
+            local idx: u32 = 0
+            if key.tag == KVAL_STR then
+                local ks: *KStr = key.data as *KStr
+                idx = ks.hash & mask
+                for step in 0 ..< (t.hash_cap as u64) do
+                    local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
+                    local ek: *KVal = (ent as u64) as *KVal
+                    if ek.tag == KVAL_NIL then
+                        return -1
+                    end
+                    if ek.tag == KVAL_STR and (ek.data == key.data or kstr_eq(ek.data as *KStr, ks)) then
+                        in_hash = true
+                        start_hash = idx + 1
+                        found = true
+                        break
+                    end
+                    idx = (idx + 1) & mask
                 end
-                if ek.tag ~= KVAL_TOMB and kval_eq(ek, key) then
-                    in_hash = true
-                    start_hash = idx + 1
-                    found = true
-                    break
+            else
+                idx = kval_hash(t, key) & mask
+                for step in 0 ..< (t.hash_cap as u64) do
+                    local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
+                    local ek: *KVal = (ent as u64) as *KVal
+                    if ek.tag == KVAL_NIL then
+                        return -1
+                    end
+                    if ek.tag ~= KVAL_TOMB and kval_eq(ek, key) then
+                        in_hash = true
+                        start_hash = idx + 1
+                        found = true
+                        break
+                    end
+                    idx = (idx + 1) & mask
                 end
-                idx = (idx + 1) & mask
             end
             if not found then
                 return -1
@@ -2330,8 +2455,8 @@ export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal):
         local ek: *KVal = (ent as u64) as *KVal
         local ev: *KVal = ((ent as u64) + 16) as *KVal
         if ek.tag ~= KVAL_NIL and ek.tag ~= KVAL_TOMB and ev.tag ~= KVAL_NIL then
-            kval_copy(out_k, ek)
-            kval_copy(out_v, ev)
+            out_k.tag = ek.tag; out_k.aux = ek.aux; out_k.data = ek.data
+            out_v.tag = ev.tag; out_v.aux = ev.aux; out_v.data = ev.data
             return 1
         end
         hi += 1
@@ -2344,7 +2469,7 @@ end
 
 // ---- Number Formatting & Parsing ----
 
-function fmt_i64(val: i64, buf: *u8): u64
+export function fmt_i64(val: i64, buf: *u8): u64
     local pos: u64 = 0
     local u: u64 = 0
     if val < 0 then
@@ -2361,8 +2486,7 @@ function fmt_i64(val: i64, buf: *u8): u64
     local tmp: [24]u8
     local n: u64 = 0
     while u > 0 do
-        local q: u64 = rt.rt_udiv_u64(u, 10)
-        local r: u64 = u - q * 10
+        local q, r = divmod_u64(u, 10)
         tmp[n] = (48 + r) as u8
         n += 1
         u = q
@@ -2375,7 +2499,7 @@ function fmt_i64(val: i64, buf: *u8): u64
     return pos
 end
 
-function fmt_f64(bits: u64, buf: *u8): u64
+export function fmt_f64(bits: u64, buf: *u8): u64
     if f64_is_nan(bits) then
         rt.rt_memcpy(buf, rt.rt_str_ptr(RT_STR_NAN), 3)
         return 3
@@ -2426,8 +2550,7 @@ function fmt_f64(bits: u64, buf: *u8): u64
             scaled = 1000000
             exp10 += 1
         end
-        local lead: u64 = rt.rt_udiv_u64(scaled as u64, 1000000)
-        local fdig_s: u64 = rt.rt_umod_u64(scaled as u64, 1000000)
+        local lead, fdig_s = divmod_u64(scaled as u64, 1000000)
         buf[pos] = (48 + lead) as u8
         pos += 1
         if fdig_s > 0 then
@@ -2438,8 +2561,9 @@ function fmt_f64(bits: u64, buf: *u8): u64
             local ks: u64 = 6
             while ks > 0 do
                 ks -= 1
-                sbuf[ks] = (48 + rt.rt_umod_u64(rem_s, 10)) as u8
-                rem_s = rt.rt_udiv_u64(rem_s, 10)
+                local q_s, r_s = divmod_u64(rem_s, 10)
+                sbuf[ks] = (48 + r_s) as u8
+                rem_s = q_s
             end
             local slen: u64 = 6
             while slen > 1 and sbuf[slen - 1] == 48 do
@@ -3247,11 +3371,9 @@ export function kahlua_vm_destroy(vm: *VmState)
     jit_slab_destroy(vm)
 end
 
-export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
-    gc_push_root(vm, proto as *GCHdr)
+export function kclosure_new_rooted(vm: *VmState, proto: *KProto): *KClosure
     local h: *GCHdr = gc_alloc_obj_hdr(vm, GC_CLOSURE, sizeof(KClosure) as u64, 0)
     if (h as u64) == 0 then
-        gc_pop_roots(vm, 1)
         return nil
     end
     local cl: *KClosure = h as *KClosure
@@ -3272,12 +3394,17 @@ export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
         local up: *u8 = heap_alloc_raw(vm, ubytes)
         gc_pop_roots(vm, 1)
         if (up as u64) == 0 then
-            gc_pop_roots(vm, 1)
             return nil
         end
         rt.rt_memset(up, 0, ubytes)
         cl.upvals = up as *u64
     end
+    return cl
+end
+
+export function kclosure_new(vm: *VmState, proto: *KProto): *KClosure
+    gc_push_root(vm, proto as *GCHdr)
+    local cl: *KClosure = kclosure_new_rooted(vm, proto)
     gc_pop_roots(vm, 1)
     return cl
 end
@@ -3307,6 +3434,19 @@ end
 
 // ---- VM Core Initialization ----
 
+function vm_cache_mm_hashes(vm: *VmState, k0: u64, k1: u64)
+    if (vm.small_bins as u64) == 0 then
+        return
+    end
+    local mm_tbl: *u32 = ((vm.small_bins as u64) + VM_EXT_MM_HASH_BASE * 8) as *u32
+    for id in (MM_STR_ID_FIRST as u64) ..< ((MM_STR_ID_LAST + 1) as u64) do
+        local sid: u32 = id as u32
+        local p: *const u8 = rt.rt_str_ptr(sid)
+        local l: u32 = rt.rt_str_len(sid) as u32
+        mm_tbl[id - (MM_STR_ID_FIRST as u64)] = kstr_hash_keyed(k0, k1, p, l)
+    end
+end
+
 export function vm_init_core_seeded(vm: *VmState, heap_ptr: *u8, heap_bytes: u64, k0: u64, k1: u64): i32
     rt.rt_memset(vm as *u8, 0, 256)
     // Align heap_ptr up to 16 bytes
@@ -3332,6 +3472,7 @@ export function vm_init_core_seeded(vm: *VmState, heap_ptr: *u8, heap_bytes: u64
         vm.small_bins[VM_EXT_MAX_MSGH_DEPTH] = DEFAULT_MAX_MSGH_DEPTH
         vm.small_bins[VM_EXT_MAX_JIT_CODE] = 0
         vm.small_bins[VM_EXT_MAX_JIT_BYTES] = 0
+        vm_cache_mm_hashes(vm, k0, k1)
         base_addr += 512
         avail -= 512
     end
@@ -3429,6 +3570,7 @@ export function kahlua_vm_set_hash_seed(vm: *VmState, k0: u64, k1: u64): i32
     end
     vm.small_bins[VM_EXT_HASH_K0] = k0
     vm.small_bins[VM_EXT_HASH_K1] = k1
+    vm_cache_mm_hashes(vm, k0, k1)
 
     // 1. Recompute SipHash-1-3 for every live KStr and invalidate cached JIT code (which bakes kstr.hash)
     jit_flush_all(vm)

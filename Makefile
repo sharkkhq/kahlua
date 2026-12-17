@@ -154,7 +154,7 @@ bench: | $(BUILD_DIR)
 
 # Standalone cross-runtime benchmarks (Kahlua vs PUC Lua vs LuaJIT vs Luau)
 $(BUILD_DIR)/kahlua_bench_cli: bench/cli_bench.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_x64.asm | $(BUILD_DIR)
-	$(SAPPHIRE) build --target sysv_x64 -o $@ bench/cli_bench.asm
+	$(SAPPHIRE) build --target sysv_x64 --prune -o $@ bench/cli_bench.asm
 	@chmod +x $@
 
 $(BUILD_DIR)/bench_measure: bench/measure.asm | $(BUILD_DIR)

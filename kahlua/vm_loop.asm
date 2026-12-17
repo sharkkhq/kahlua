@@ -2,6 +2,7 @@
 // Pins vm, pc_ptr, base_ptr, frame_ptr, and fuel in abi.s0..s4 with zero stack spills in hot opcodes.
 // Delegates cold/complex opcodes (tables, GC, closures, floats, natives, errors) to vm.vm_step_slow.
 
+import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
 import "kahlua/vm.asm" as vm
@@ -30,6 +31,7 @@ assert core.VmState.gc_phase == 204
 assert core.VmState.jit_alloc_fn == 208
 assert core.VmState.jit_seal_fn == 216
 assert core.VmState.small_bins == 232
+assert core.VmState.running_coro == 248
 assert core.JitSlab.lru_clock == 24
 assert core.JitSlab.nodes == 48
 assert core.JitSlab.node_len == 68
@@ -78,15 +80,28 @@ assert core.KStr.ptr == 24
 KVAL_NIL     = 0
 KVAL_BOOL    = 1
 KVAL_INT     = 2
+KVAL_FLOAT   = 3
 KVAL_STR     = 4
 KVAL_TABLE   = 5
 KVAL_CLOSURE = 6
 KVAL_NATIVE  = 7
-NATIVE_PRINT      = 1
-NATIVE_TOSTRING   = 2
-NATIVE_PCALL      = 10
-NATIVE_XPCALL     = 52
+KVAL_TOMB    = 9
+NATIVE_PRINT       = 1
+NATIVE_TOSTRING    = 2
+NATIVE_IPAIRS_ITER = 7
+NATIVE_NEXT        = 8
+NATIVE_PCALL       = 10
+NATIVE_TABLE_INSERT = 21
+NATIVE_TABLE_REMOVE = 22
 NATIVE_TABLE_SORT  = 27
+NATIVE_MATH_ABS    = 40
+NATIVE_MATH_FLOOR  = 43
+NATIVE_MATH_CEIL   = 44
+NATIVE_MATH_SQRT   = 48
+NATIVE_SETMETATABLE = 50
+NATIVE_XPCALL      = 52
+NATIVE_MATH_SIN    = 56
+NATIVE_MATH_COS    = 57
 NATIVE_STRING_GSUB = 80
 NATIVE_LOAD        = 81
 NATIVE_CORO_CREATE = 83
@@ -99,63 +114,63 @@ NATIVE_STRING_DUMP = 92
 contract vm_run_fast
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_call_global
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_call_val
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_call_ref
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_resume
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_resume_err
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract kahlua_vm_coro_resume
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
 contract vm_jit_compile
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
@@ -170,10 +185,16 @@ vm_run_fast:
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stop_fc: u64, code_base: u64, consts: u64, nat_slot: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stop_fc: u64, code_base: u64, consts: u64, nat_slot: u64, entry_fuel: u64), align 16
             s_vm := a0
             mem64[stack + frame.stop_fc] = a1
             s_fuel = mem64[s_vm + 120]
+            // Register vm_run_fast bridge in vm.small_bins[40] for nested pcall/metamethod/coro calls
+            t0 = mem64[s_vm + 232]
+            if t0 ~= 0 then
+                addr @t1, vm_run_fast
+                mem64[t0 + 320] = t1
+            end
 
         .reload_frame:
             t0 = mem32[s_vm + 140]          // vm.frame_count
@@ -222,11 +243,13 @@ vm_run_fast:
             when 21 goto .op_add            // OP_ADD
             when 48 goto .op_call           // OP_CALL
             when 50 goto .op_return         // OP_RETURN
+            when 51 goto .op_vararg         // OP_VARARG
             when 17 goto .op_get_field      // OP_GET_FIELD
             when 18 goto .op_set_field      // OP_SET_FIELD
             when 20 goto .op_self           // OP_SELF
             when 28 goto .op_addi           // OP_ADDI
             when 8  goto .op_get_upval      // OP_GET_UPVAL
+            when 9  goto .op_set_upval      // OP_SET_UPVAL
             when 46 goto .op_test_lti       // OP_TEST_LTI
             when 43 goto .op_jmp            // OP_JMP
             when 49 goto .op_tailcall       // OP_TAILCALL
@@ -243,7 +266,18 @@ vm_run_fast:
             when 5  goto .op_load_k         // OP_LOAD_K
             when 22 goto .op_sub            // OP_SUB
             when 23 goto .op_mul            // OP_MUL
+            when 24 goto .op_div            // OP_DIV
             when 26 goto .op_mod            // OP_MOD
+            when 29 goto .op_band           // OP_BAND
+            when 30 goto .op_bor            // OP_BOR
+            when 31 goto .op_bxor           // OP_BXOR
+            when 32 goto .op_shl            // OP_SHL
+            when 33 goto .op_shr            // OP_SHR
+            when 34 goto .op_unm            // OP_UNM
+            when 35 goto .op_bnot           // OP_BNOT
+            when 37 goto .op_len            // OP_LEN
+            when 38 goto .op_concat         // OP_CONCAT
+            when 54 goto .op_tfor_call      // OP_TFOR_CALL
             when 11 goto .op_get_global     // OP_GET_GLOBAL
             when 39 goto .op_eq             // OP_EQ
             when 40 goto .op_neq            // OP_NEQ
@@ -353,15 +387,46 @@ vm_run_fast:
             mem64[a1 + 8] = a5
             goto .dispatch
 
-        // ---- OP_CLOSE: close open upvals >= R(Bx) (0 or 1 open upval fast path!) ----
+        // ---- OP_SET_UPVAL: *upval(Bx) = R(A) (with inline GC backward barrier!) ----
+        .op_set_upval:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            a2 := a0
+            a2 >>= 16                       // Bx
+            t0 = mem64[s_fr + 0]            // cl
+            t0 = mem64[t0 + 24]             // cl.upvals
+            a2 <<= 3
+            a2 += t0
+            a3 = mem64[a2]                  // uv: *KUpval
+            t0 = mem64[a3 + 16]             // uv.v: *KVal
+            a4 = mem64[a1 + 0]
+            a5 = mem64[a1 + 8]
+            mem64[t0 + 0] = a4
+            mem64[t0 + 8] = a5
+            t0 = mem32[a1 + 0]              // val.tag
+            if t0 >=u KVAL_STR then
+                t0 = mem8[a3 + 9]           // uv.gc.marked
+                if t0 == 3 then             // GC_BLACK
+                    t1 = mem8[s_vm + 204]   // vm.gc_phase
+                    if t1 == 1 then         // GC_PROPAGATE
+                        t0 = 2              // GC_GRAY
+                        mem8[a3 + 9] = t0
+                        t1 = mem64[s_vm + 184]
+                        mem64[a3 + 48] = t1
+                        mem64[s_vm + 184] = a3
+                    end
+                end
+            end
+            goto .dispatch
+
+        // ---- OP_CLOSE: close open upvals >= R(Bx) (sorted-list O(1) fast path!) ----
         .op_close:
-            a3 = mem64[s_vm + 88]           // uv = vm.open_upvals
+            a3 = mem64[s_vm + 88]           // uv = vm.open_upvals (sorted descending by uv.v)
             if a3 == 0 then
                 goto .dispatch
-            end
-            t0 = mem64[a3 + 24]             // uv.next_open
-            if t0 ~= 0 then
-                goto .slow
             end
             a1 := a0
             a1 >>= 16                       // Bx
@@ -371,6 +436,13 @@ vm_run_fast:
             if a4 <u a1 then
                 goto .dispatch
             end
+            t0 = mem64[a3 + 24]             // uv.next_open
+            if t0 ~= 0 then
+                t1 = mem64[t0 + 16]         // next uv.v
+                if t1 >=u a1 then
+                    goto .slow              // >= 2 upvals to close
+                end
+            end
             t0 = mem64[a4 + 0]
             t1 = mem64[a4 + 8]
             mem64[a3 + 32] = t0             // uv.closed[0..7]
@@ -378,8 +450,10 @@ vm_run_fast:
             t1 := a3
             t1 += 32                        // &uv.closed
             mem64[a3 + 16] = t1             // uv.v = &uv.closed
+            t1 = mem64[a3 + 24]             // uv.next_open
+            mem64[s_vm + 88] = t1           // vm.open_upvals = uv.next_open
             t1 = 0
-            mem64[s_vm + 88] = t1           // vm.open_upvals = nil
+            mem64[a3 + 24] = t1             // uv.next_open = nil
             // Incremental GC backward barrier on closed KUpval (a3)
             t0 = mem8[a3 + 9]               // uv.gc.marked
             if t0 == 3 then                 // GC_BLACK
@@ -394,7 +468,7 @@ vm_run_fast:
             end
             goto .dispatch
 
-        // ---- OP_GET_GLOBAL: R(A) = _ENV[K(Bx)] (1-probe string hash fast path!) ----
+        // ---- OP_GET_GLOBAL: R(A) = _ENV[K(Bx)] (linear-probe string hash fast path!) ----
         .op_get_global:
             a1 := a0
             a1 >>= 16                       // Bx
@@ -415,43 +489,84 @@ vm_run_fast:
             if t0 == 0 then
                 goto .slow
             end
-            t1 = mem32[a2 + 20]             // kh = kstr.hash
-            t0 -= 1                         // mask = hcap - 1
-            a4 := t1
-            a4 &= t0                        // idx = kh & mask
+            a1 := t0
+            a1 -= 1                         // mask = hcap - 1
+            a5 = mem32[a2 + 20]             // kh = kstr.hash
+            a5 &= a1                        // idx = kh & mask
+            a4 := a5
             a4 <<= 5                        // idx * 32
-            a5 = mem64[a3 + 24]             // env.entries
-            a4 += a5                        // ent = &env.entries[idx]
+            t0 = mem64[a3 + 24]             // env.entries
+            a4 += t0                        // ent = &env.entries[idx]
+            // Probe #0 fast check (0 stack traffic on direct pointer hit)
+            t0 = mem32[a4 + 0]
+            if t0 == KVAL_STR then
+                t1 = mem64[a4 + 8]
+                if t1 == a2 then
+                    goto .gg_hit
+                end
+            end
+            t0 = 16
+            mem64[stack + frame.nat_slot] = t0
+        .gg_probe:
             t0 = mem32[a4 + 0]              // ent.key.tag
-            if t0 ~= KVAL_STR then
+            if t0 == KVAL_NIL then
                 goto .slow
             end
-            a5 = mem64[a4 + 8]              // ek: *KStr
-            if a5 ~= a2 then
-                t0 = mem32[a5 + 20]         // ek.hash
-                if t0 ~= t1 then
-                    goto .slow
+            if t0 == KVAL_STR then
+                t0 = mem64[a4 + 8]          // ek: *KStr
+                if t0 == a2 then
+                    goto .gg_hit
                 end
-                t0 = mem32[a5 + 16]         // ek.len
-                t1 = mem32[a2 + 16]         // kstr.len
-                if t0 ~= t1 then
-                    goto .slow
-                end
-                if t0 >u 8 then
-                    goto .slow
-                end
-                a5 = mem64[a5 + 24]         // ek.ptr
-                a2 = mem64[a2 + 24]         // kstr.ptr
-                a1 = 0
-                while a1 <u t0 do
-                    a3 = mem8[a5 + a1]
-                    t1 = mem8[a2 + a1]
-                    if a3 ~= t1 then
-                        goto .slow
+                t1 = mem32[t0 + 20]         // ek.hash
+                a4 = mem32[a2 + 20]         // kstr.hash
+                if t1 == a4 then
+                    t1 = mem32[t0 + 16]     // ek.len
+                    a4 = mem32[a2 + 16]     // kstr.len
+                    if t1 == a4 then
+                        if t1 >u 32 then
+                            goto .slow
+                        end
+                        mem64[stack + frame.entry_fuel] = a5
+                        t0 = mem64[t0 + 24] // ek.ptr
+                        a4 = mem64[a2 + 24] // kstr.ptr
+                        a5 := t1            // remaining bytes
+                        while a5 ~= 0 do
+                            t1 = mem8[t0]
+                            a1 = mem8[a4]
+                            if t1 ~= a1 then
+                                goto .gg_cmp_ne
+                            end
+                            t0 += 1
+                            a4 += 1
+                            a5 -= 1
+                        end
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a4 := a5
+                        a4 <<= 5
+                        t0 = mem64[a3 + 24]
+                        a4 += t0
+                        goto .gg_hit
+                    .gg_cmp_ne:
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a1 = mem32[a3 + 36]
+                        a1 -= 1
                     end
-                    a1 += 1
                 end
             end
+            t0 = mem64[stack + frame.nat_slot]
+            t0 -= 1
+            if t0 == 0 then
+                goto .slow
+            end
+            mem64[stack + frame.nat_slot] = t0
+            a5 += 1
+            a5 &= a1
+            a4 := a5
+            a4 <<= 5
+            t0 = mem64[a3 + 24]
+            a4 += t0
+            goto .gg_probe
+        .gg_hit:
             t0 = mem32[a4 + 16]             // ent.val.tag
             if t0 == KVAL_NIL then
                 goto .slow
@@ -619,7 +734,7 @@ vm_run_fast:
             end
             goto .dispatch
 
-        // ---- OP_GET_FIELD: R(A) = R(B)[K(C)] (1-probe string hash fast path!) ----
+        // ---- OP_GET_FIELD: R(A) = R(B)[K(C)] (linear-probe string hash fast path!) ----
         .op_get_field:
             a1 := a0
             a1 >>= 16
@@ -641,52 +756,99 @@ vm_run_fast:
             a4 = mem64[stack + frame.consts]
             a2 += a4                        // &K(C)
             a2 = mem64[a2 + 8]              // kstr: *KStr
-            t1 = mem32[a2 + 20]             // kh = kstr.hash
-            t0 -= 1                         // mask = hcap - 1
-            a4 := t1
-            a4 &= t0                        // idx = kh & mask
+            a1 := t0
+            a1 -= 1                         // mask = hcap - 1
+            a5 = mem32[a2 + 20]             // kh = kstr.hash
+            a5 &= a1                        // idx = kh & mask
+            a4 := a5
             a4 <<= 5                        // idx * 32
-            a5 = mem64[a3 + 24]             // tbl.entries
-            a4 += a5                        // ent = &tbl.entries[idx]
+            t0 = mem64[a3 + 24]             // tbl.entries
+            a4 += t0                        // ent = &tbl.entries[idx]
+            // Probe #0 fast check (0 stack traffic on direct pointer hit)
+            t0 = mem32[a4 + 0]
+            if t0 == KVAL_STR then
+                t1 = mem64[a4 + 8]
+                if t1 == a2 then
+                    goto .gf_hit
+                end
+            end
+            t0 = 16
+            mem64[stack + frame.nat_slot] = t0
+        .gf_probe:
             t0 = mem32[a4 + 0]              // ent.key.tag
-            if t0 ~= KVAL_STR then
-                goto .slow
-            end
-            a5 = mem64[a4 + 8]              // ek: *KStr
-            if a5 ~= a2 then
-                t0 = mem32[a5 + 20]         // ek.hash
-                if t0 ~= t1 then
-                    goto .slow
-                end
-                t0 = mem32[a5 + 16]         // ek.len
-                t1 = mem32[a2 + 16]         // kstr.len
-                if t0 ~= t1 then
-                    goto .slow
-                end
-                if t0 >u 8 then
-                    goto .slow
-                end
-                a5 = mem64[a5 + 24]         // ek.ptr
-                a2 = mem64[a2 + 24]         // kstr.ptr
-                a1 = 0
-                while a1 <u t0 do
-                    a3 = mem8[a5 + a1]
-                    t1 = mem8[a2 + a1]
-                    if a3 ~= t1 then
-                        goto .slow
-                    end
-                    a1 += 1
-                end
-            end
-            t0 = mem32[a4 + 16]             // ent.val.tag
             if t0 == KVAL_NIL then
+                t1 = mem64[a3 + 56]         // tbl.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
                 a1 := a0
-                a1 >>= 16
+                a1 >>= 8
                 a1 &= 0xFF
                 a1 <<= 4
-                a1 += s_base                // &R(B) = tbl_v
-                t1 = mem64[a1 + 8]          // tbl: *KTable
-                t1 = mem64[t1 + 56]         // tbl.metatable
+                a1 += s_base                // &R(A)
+                t0 = 0
+                mem64[a1 + 0] = t0
+                mem64[a1 + 8] = t0
+                goto .dispatch
+            end
+            if t0 == KVAL_STR then
+                t0 = mem64[a4 + 8]          // ek: *KStr
+                if t0 == a2 then
+                    goto .gf_hit
+                end
+                t1 = mem32[t0 + 20]         // ek.hash
+                a4 = mem32[a2 + 20]         // kstr.hash
+                if t1 == a4 then
+                    t1 = mem32[t0 + 16]     // ek.len
+                    a4 = mem32[a2 + 16]     // kstr.len
+                    if t1 == a4 then
+                        if t1 >u 32 then
+                            goto .slow
+                        end
+                        mem64[stack + frame.entry_fuel] = a5
+                        t0 = mem64[t0 + 24] // ek.ptr
+                        a4 = mem64[a2 + 24] // kstr.ptr
+                        a5 := t1
+                        while a5 ~= 0 do
+                            t1 = mem8[t0]
+                            a1 = mem8[a4]
+                            if t1 ~= a1 then
+                                goto .gf_cmp_ne
+                            end
+                            t0 += 1
+                            a4 += 1
+                            a5 -= 1
+                        end
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a4 := a5
+                        a4 <<= 5
+                        t0 = mem64[a3 + 24]
+                        a4 += t0
+                        goto .gf_hit
+                    .gf_cmp_ne:
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a1 = mem32[a3 + 36]
+                        a1 -= 1
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.nat_slot]
+            t0 -= 1
+            if t0 == 0 then
+                goto .slow
+            end
+            mem64[stack + frame.nat_slot] = t0
+            a5 += 1
+            a5 &= a1
+            a4 := a5
+            a4 <<= 5
+            t0 = mem64[a3 + 24]
+            a4 += t0
+            goto .gf_probe
+        .gf_hit:
+            t0 = mem32[a4 + 16]             // ent.val.tag
+            if t0 == KVAL_NIL then
+                t1 = mem64[a3 + 56]         // tbl.metatable
                 if t1 ~= 0 then
                     goto .slow
                 end
@@ -702,7 +864,7 @@ vm_run_fast:
             mem64[a1 + 8] = t1
             goto .dispatch
 
-        // ---- OP_SET_FIELD: R(A)[K(B)] = R(C) (1-probe string hash fast path!) ----
+        // ---- OP_SET_FIELD: R(A)[K(B)] = R(C) (linear-probe string hash fast path!) ----
         .op_set_field:
             a1 := a0
             a1 >>= 8
@@ -733,100 +895,403 @@ vm_run_fast:
             a4 = mem64[stack + frame.consts]
             a2 += a4                        // &K(B)
             a2 = mem64[a2 + 8]              // kstr: *KStr
-            t1 = mem32[a2 + 20]             // kh = kstr.hash
             a1 := t0
             a1 -= 1                         // mask = hcap - 1
-            a4 := t1
-            a4 &= a1                        // idx = kh & mask
+            a5 = mem32[a2 + 20]             // kh = kstr.hash
+            a5 &= a1                        // idx = kh & mask
+            a4 := a5
             a4 <<= 5                        // idx * 32
-            a1 = mem64[a3 + 24]             // tbl.entries
-            a4 += a1                        // ent = &tbl.entries[idx]
+            t0 = mem64[a3 + 24]             // tbl.entries
+            a4 += t0                        // ent = &tbl.entries[idx]
+            // Probe #0 fast check (0 stack traffic on direct pointer hit or empty slot)
+            t1 = mem32[a4 + 0]
+            if t1 == KVAL_NIL then
+                goto .sf_insert
+            end
+            if t1 == KVAL_STR then
+                t0 = mem64[a4 + 8]
+                if t0 == a2 then
+                    goto .sf_update
+                end
+            end
+            t0 = 16
+            mem64[stack + frame.nat_slot] = t0
+        .sf_probe:
             t1 = mem32[a4 + 0]              // etag = ent.key.tag
             if t1 == KVAL_NIL then
-                // Empty slot: if tbl has metatable, slow path must check __newindex
+                goto .sf_insert
+            end
+            if t1 == KVAL_TOMB then
+                goto .slow
+            end
+            if t1 == KVAL_STR then
+                t0 = mem64[a4 + 8]          // ek: *KStr
+                if t0 == a2 then
+                    goto .sf_update
+                end
+                t1 = mem32[t0 + 20]         // ek.hash
+                a4 = mem32[a2 + 20]         // kstr.hash
+                if t1 == a4 then
+                    t1 = mem32[t0 + 16]     // ek.len
+                    a4 = mem32[a2 + 16]     // kstr.len
+                    if t1 == a4 then
+                        if t1 >u 32 then
+                            goto .slow
+                        end
+                        mem64[stack + frame.entry_fuel] = a5
+                        t0 = mem64[t0 + 24] // ek.ptr
+                        a4 = mem64[a2 + 24] // kstr.ptr
+                        a5 := t1
+                        while a5 ~= 0 do
+                            t1 = mem8[t0]
+                            a1 = mem8[a4]
+                            if t1 ~= a1 then
+                                goto .sf_cmp_ne
+                            end
+                            t0 += 1
+                            a4 += 1
+                            a5 -= 1
+                        end
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a4 := a5
+                        a4 <<= 5
+                        t0 = mem64[a3 + 24]
+                        a4 += t0
+                        goto .sf_update
+                    .sf_cmp_ne:
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a1 = mem32[a3 + 36]
+                        a1 -= 1
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.nat_slot]
+            t0 -= 1
+            if t0 == 0 then
+                goto .slow
+            end
+            mem64[stack + frame.nat_slot] = t0
+            a5 += 1
+            a5 &= a1
+            a4 := a5
+            a4 <<= 5
+            t0 = mem64[a3 + 24]
+            a4 += t0
+            goto .sf_probe
+        .sf_insert:
+            // Empty slot: if tbl has metatable, slow path must check __newindex
+            t1 = mem64[a3 + 56]             // tbl.metatable
+            if t1 ~= 0 then
+                goto .slow
+            end
+            // Check load factor (hused < hcap - (hcap >> 2))
+            t0 = mem32[a3 + 36]             // hcap
+            a1 := t0
+            a1 >>= 2
+            t0 -= a1                        // max_load = hcap - (hcap >> 2)
+            a1 = mem32[a3 + 40]             // hused = tbl.hash_used
+            if a1 >=u t0 then
+                goto .slow
+            end
+            a5 := a0
+            a5 >>= 24
+            a5 <<= 4
+            a5 += s_base                    // &R(C) = val_v
+            t0 = KVAL_STR
+            mem64[a4 + 0] = t0              // ent.key.tag = KVAL_STR, aux = 0
+            mem64[a4 + 8] = a2              // ent.key.data = kstr
+            t0 = mem64[a5 + 0]
+            t1 = mem64[a5 + 8]
+            mem64[a4 + 16] = t0
+            mem64[a4 + 24] = t1
+            a1 += 1
+            mem32[a3 + 40] = a1             // tbl.hash_used += 1
+            a1 = mem32[a3 + 44]
+            a1 += 1
+            mem32[a3 + 44] = a1             // tbl.hash_live += 1
+            goto .set_field_bar
+        .sf_update:
+            a1 = mem32[a4 + 16]             // old ent.val.tag (keep in a1 for barrier check)
+            if a1 == KVAL_NIL then
                 t1 = mem64[a3 + 56]         // tbl.metatable
                 if t1 ~= 0 then
                     goto .slow
                 end
-                // Check load factor (hused < hcap - (hcap >> 2))
-                a1 := t0
-                a1 >>= 2
-                t0 -= a1                    // max_load = hcap - (hcap >> 2)
-                a1 = mem32[a3 + 40]         // hused = tbl.hash_used
-                if a1 >=u t0 then
-                    goto .slow
-                end
-                t0 = KVAL_STR
-                mem64[a4 + 0] = t0          // ent.key.tag = KVAL_STR, aux = 0
-                mem64[a4 + 8] = a2          // ent.key.data = kstr
-                t0 = mem64[a5 + 0]
-                t1 = mem64[a5 + 8]
-                mem64[a4 + 16] = t0
-                mem64[a4 + 24] = t1
-                a1 += 1
-                mem32[a3 + 40] = a1         // tbl.hash_used += 1
-                a1 = mem32[a3 + 44]
-                a1 += 1
-                mem32[a3 + 44] = a1         // tbl.hash_live += 1
-                // Incremental GC backward barrier on tbl (a3) for fresh string key + val insert
-                t0 = mem8[a3 + 9]
-                if t0 == 3 then
-                    t1 = mem8[s_vm + 204]
-                    if t1 == 1 then
-                        t0 = 2
-                        mem8[a3 + 9] = t0
-                        t1 = mem64[s_vm + 184]
-                        mem64[a3 + 48] = t1
-                        mem64[s_vm + 184] = a3
-                    end
-                end
+                mem64[a4 + 8] = a2          // replace soft-deleted key with live kstr
+                t0 = mem32[a3 + 44]
+                t0 += 1
+                mem32[a3 + 44] = t0         // tbl.hash_live += 1
+            end
+            a5 := a0
+            a5 >>= 24
+            a5 <<= 4
+            a5 += s_base                    // &R(C) = val_v
+            t0 = mem64[a5 + 0]
+            t1 = mem64[a5 + 8]
+            mem64[a4 + 16] = t0
+            mem64[a4 + 24] = t1
+            // Backward barrier on soft-deleted revival (old tag == NIL) OR storing GC val (tag >= 4)
+            t0 = mem32[a5 + 0]
+            if a1 == KVAL_NIL then
+                goto .set_field_bar
+            end
+            if t0 <u KVAL_STR then
                 goto .dispatch
             end
-            if t1 == KVAL_STR then
-                a1 = mem64[a4 + 8]          // ek
-                if a1 ~= a2 then
-                    goto .slow
+        .set_field_bar:
+            t0 = mem8[a3 + 9]
+            if t0 == 3 then
+                t1 = mem8[s_vm + 204]
+                if t1 == 1 then
+                    t0 = 2
+                    mem8[a3 + 9] = t0
+                    t1 = mem64[s_vm + 184]
+                    mem64[a3 + 48] = t1
+                    mem64[s_vm + 184] = a3
                 end
-                a1 = mem32[a4 + 16]         // old ent.val.tag (keep in a1 for barrier check)
-                if a1 == KVAL_NIL then
-                    t1 = mem64[a3 + 56]     // tbl.metatable
-                    if t1 ~= 0 then
-                        goto .slow
-                    end
-                    t0 = mem32[a3 + 44]
-                    t0 += 1
-                    mem32[a3 + 44] = t0     // tbl.hash_live += 1
-                end
-                t0 = mem64[a5 + 0]
-                t1 = mem64[a5 + 8]
-                mem64[a4 + 16] = t0
-                mem64[a4 + 24] = t1
-                // Backward barrier on soft-deleted revival (old tag == NIL) OR storing GC val (tag >= 4)
-                t0 = mem32[a5 + 0]
-                if a1 == KVAL_NIL then
-                    goto .set_field_bar
-                end
-                if t0 <u KVAL_STR then
-                    goto .dispatch
-                end
-            .set_field_bar:
-                t0 = mem8[a3 + 9]
-                if t0 == 3 then
-                    t1 = mem8[s_vm + 204]
-                    if t1 == 1 then
-                        t0 = 2
-                        mem8[a3 + 9] = t0
-                        t1 = mem64[s_vm + 184]
-                        mem64[a3 + 48] = t1
-                        mem64[s_vm + 184] = a3
-                    end
-                end
-                goto .dispatch
             end
-            goto .slow
+            goto .dispatch
 
-        // ---- OP_SELF: R(A+1) = R(B); R(A) = R(B)[K(C)] ----
+        // ---- OP_SELF: R(A+1) = R(B); R(A) = R(B)[K(C)] (direct + 1-hop mt.__index fast path!) ----
         .op_self:
+            a1 := a0
+            a1 >>= 16
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(B) = obj_v
+            t0 = mem32[a1 + 0]
+            if t0 ~= KVAL_TABLE then
+                goto .self_slow
+            end
+            a3 = mem64[a1 + 8]              // tbl: *KTable
+            // Copy R(B) -> R(A+1)
+            a4 := a0
+            a4 >>= 8
+            a4 &= 0xFF
+            a4 += 1
+            a4 <<= 4
+            a4 += s_base                    // &R(A+1)
+            t0 = mem64[a1 + 0]
+            t1 = mem64[a1 + 8]
+            mem64[a4 + 0] = t0
+            mem64[a4 + 8] = t1
+            // Load kstr = K(C)
+            a2 := a0
+            a2 >>= 24
+            a2 <<= 4
+            t0 = mem64[stack + frame.consts]
+            a2 += t0
+            a2 = mem64[a2 + 8]              // kstr: *KStr
+            // Phase 0: probe tbl directly (up to 8 steps)
+            t0 = mem32[a3 + 36]             // tbl.hash_cap
+            if t0 ~= 0 then
+                a1 := t0
+                a1 -= 1                     // mask
+                a5 = mem32[a2 + 20]         // kh
+                a5 &= a1                    // idx
+                t0 = 8
+                mem64[stack + frame.nat_slot] = t0
+            .self_p0:
+                a4 := a5
+                a4 <<= 5
+                t0 = mem64[a3 + 24]
+                a4 += t0
+                t0 = mem32[a4 + 0]
+                if t0 == KVAL_NIL then
+                    goto .self_try_mt
+                end
+                if t0 == KVAL_STR then
+                    t0 = mem64[a4 + 8]
+                    if t0 == a2 then
+                        t1 = mem32[a4 + 16]
+                        if t1 ~= KVAL_NIL then
+                            goto .self_hit
+                        end
+                        goto .self_try_mt
+                    end
+                    t1 = mem32[t0 + 20]
+                    a4 = mem32[a2 + 20]
+                    if t1 == a4 then
+                        goto .self_slow
+                    end
+                end
+                t0 = mem64[stack + frame.nat_slot]
+                t0 -= 1
+                if t0 == 0 then
+                    goto .self_slow
+                end
+                mem64[stack + frame.nat_slot] = t0
+                a5 += 1
+                a5 &= a1
+                goto .self_p0
+            end
+        .self_try_mt:
+            a3 = mem64[a3 + 56]             // mt = tbl.metatable
+            if a3 == 0 then
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                a1 <<= 4
+                a1 += s_base
+                t0 = 0
+                mem64[a1 + 0] = t0
+                mem64[a1 + 8] = t0
+                goto .dispatch
+            end
+            // Fast 1-hop mt["__index"] lookup using cached SipHash at vm.small_bins[41] (+328)
+            t0 = mem32[a3 + 36]             // mt.hash_cap
+            if t0 == 0 then
+                goto .self_slow
+            end
+            t1 = mem64[s_vm + 232]          // vm.small_bins
+            if t1 == 0 then
+                goto .self_slow
+            end
+            a1 := t0
+            a1 -= 1                         // mt mask
+            a5 = mem32[t1 + 328]            // cached hash("__index")
+            mem64[stack + frame.entry_fuel] = a5
+            a5 &= a1                        // idx
+            t0 = 8
+            mem64[stack + frame.nat_slot] = t0
+        .self_mt_loop:
+            a4 := a5
+            a4 <<= 5
+            t0 = mem64[a3 + 24]
+            a4 += t0
+            t0 = mem32[a4 + 0]
+            if t0 == KVAL_NIL then
+                goto .self_slow
+            end
+            if t0 == KVAL_STR then
+                t0 = mem64[a4 + 8]          // ek
+                t1 = mem32[t0 + 16]         // ek.len
+                if t1 == 7 then
+                    t1 = mem32[t0 + 20]     // ek.hash
+                    a4 = mem64[stack + frame.entry_fuel]
+                    if t1 == a4 then
+                        t0 = mem64[t0 + 24] // ek.ptr
+                        t1 = mem32[t0 + 0]
+                        movi @a4, 0x6E695F5F // "__in"
+                        if t1 == a4 then
+                            t1 = mem32[t0 + 3]
+                            movi @a4, 0x7865646E // "ndex"
+                            if t1 == a4 then
+                                a4 := a5
+                                a4 <<= 5
+                                t0 = mem64[a3 + 24]
+                                a4 += t0
+                                t0 = mem32[a4 + 16]
+                                if t0 ~= KVAL_TABLE then
+                                    goto .self_slow
+                                end
+                                a3 = mem64[a4 + 24] // target = mt.__index (*KTable)
+                                goto .self_p1_start
+                            end
+                        end
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.nat_slot]
+            t0 -= 1
+            if t0 == 0 then
+                goto .self_slow
+            end
+            mem64[stack + frame.nat_slot] = t0
+            a5 += 1
+            a5 &= a1
+            goto .self_mt_loop
+        .self_p1_start:
+            // Probe target = mt.__index (a3) for kstr (a2)
+            t0 = mem32[a3 + 36]
+            if t0 == 0 then
+                goto .self_slow
+            end
+            a1 := t0
+            a1 -= 1
+            a5 = mem32[a2 + 20]
+            a5 &= a1
+            t0 = 8
+            mem64[stack + frame.nat_slot] = t0
+        .self_p1:
+            a4 := a5
+            a4 <<= 5
+            t0 = mem64[a3 + 24]
+            a4 += t0
+            t0 = mem32[a4 + 0]
+            if t0 == KVAL_NIL then
+                goto .self_slow
+            end
+            if t0 == KVAL_STR then
+                t0 = mem64[a4 + 8]
+                if t0 == a2 then
+                    t1 = mem32[a4 + 16]
+                    if t1 ~= KVAL_NIL then
+                        goto .self_hit
+                    end
+                    goto .self_slow
+                end
+                t1 = mem32[t0 + 20]
+                a4 = mem32[a2 + 20]
+                if t1 == a4 then
+                    t1 = mem32[t0 + 16]
+                    a4 = mem32[a2 + 16]
+                    if t1 == a4 then
+                        if t1 >u 32 then
+                            goto .self_slow
+                        end
+                        mem64[stack + frame.entry_fuel] = a5
+                        t0 = mem64[t0 + 24]
+                        a4 = mem64[a2 + 24]
+                        a5 := t1
+                        while a5 ~= 0 do
+                            t1 = mem8[t0]
+                            a1 = mem8[a4]
+                            if t1 ~= a1 then
+                                goto .self_p1_ne
+                            end
+                            t0 += 1
+                            a4 += 1
+                            a5 -= 1
+                        end
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a4 := a5
+                        a4 <<= 5
+                        t0 = mem64[a3 + 24]
+                        a4 += t0
+                        t1 = mem32[a4 + 16]
+                        if t1 ~= KVAL_NIL then
+                            goto .self_hit
+                        end
+                        goto .self_slow
+                    .self_p1_ne:
+                        a5 = mem64[stack + frame.entry_fuel]
+                        a1 = mem32[a3 + 36]
+                        a1 -= 1
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.nat_slot]
+            t0 -= 1
+            if t0 == 0 then
+                goto .self_slow
+            end
+            mem64[stack + frame.nat_slot] = t0
+            a5 += 1
+            a5 &= a1
+            goto .self_p1
+        .self_hit:
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A)
+            t0 = mem64[a4 + 16]
+            t1 = mem64[a4 + 24]
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = t1
+            goto .dispatch
+        .self_slow:
             // Sync fr.pc and vm.fuel in case __index invokes a Lua function or raises an error
             t1 = mem64[stack + frame.code_base]
             a2 := s_pc
@@ -849,7 +1314,7 @@ vm_run_fast:
             // r0 == 1 (pcall-unwound) or r0 == 2 (__index function ran -> stack/frames may have moved)
             goto .reload_frame
 
-        // ---- OP_ADD / OP_SUB / OP_MUL (KVAL_INT fast path!) ----
+        // ---- OP_ADD / OP_SUB / OP_MUL / OP_DIV / OP_UNM (KVAL_INT & KVAL_FLOAT fast paths!) ----
         .op_add:
             a2 := a0
             a2 >>= 16
@@ -863,10 +1328,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto .op_add_flt
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto .op_add_flt
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -877,6 +1342,223 @@ vm_run_fast:
             a1 <<= 4
             a1 += s_base                    // &R(A)
             t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+        .op_add_flt:
+            if t0 == KVAL_FLOAT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    movq xmm0, @a4
+                elseif_arch aarch64
+                    fmov d0, @a4
+                end
+            elseif t0 == KVAL_INT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    cvtsi2sd xmm0, @a4
+                elseif_arch aarch64
+                    scvtf d0, @a4
+                end
+            elseif t0 == KVAL_TABLE then
+                // Fast inline __add metamethod closure dispatch (zero .slow / vm_call_tm / nested vm_run_fast!)
+                a1 = mem64[a2 + 8]          // lhs_tbl
+                a1 = mem64[a1 + 56]         // mt = lhs_tbl.metatable
+                if a1 == 0 then
+                    goto .slow
+                end
+                t0 = mem32[a1 + 36]         // mt.hash_cap
+                if t0 == 0 then
+                    goto .slow
+                end
+                t1 = mem64[s_vm + 232]      // vm.small_bins
+                if t1 == 0 then
+                    goto .slow
+                end
+                a4 := t0
+                a4 -= 1                     // mt.mask
+                a5 = mem32[t1 + 352]        // cached hash("__add") at small_bins[44]
+                mem64[stack + frame.entry_fuel] = a5
+                a5 &= a4                    // idx
+                t0 = 8
+                mem64[stack + frame.nat_slot] = t0
+            .add_mt_loop:
+                t0 := a5
+                t0 <<= 5
+                t1 = mem64[a1 + 24]         // mt.entries
+                t0 += t1                    // ent
+                t1 = mem32[t0 + 0]
+                if t1 == KVAL_NIL then
+                    goto .slow
+                end
+                if t1 == KVAL_STR then
+                    t1 = mem64[t0 + 8]      // ek
+                    a2 = mem32[t1 + 16]     // ek.len
+                    if a2 == 5 then
+                        a2 = mem32[t1 + 20] // ek.hash
+                        a3 = mem64[stack + frame.entry_fuel]
+                        if a2 == a3 then
+                            t1 = mem64[t1 + 24] // ek.ptr
+                            a2 = mem32[t1 + 0]
+                            movi @a3, 0x64615F5F // "__ad"
+                            if a2 == a3 then
+                                a2 = mem8[t1 + 4]
+                                if a2 == 100 then // 'd'
+                                    t1 = mem32[t0 + 16]
+                                    if t1 ~= KVAL_CLOSURE then
+                                        goto .slow
+                                    end
+                                    a4 = mem64[t0 + 24] // ccl = ent.val.data
+                                    goto .add_mm_call
+                                end
+                            end
+                        end
+                    end
+                end
+                t0 = mem64[stack + frame.nat_slot]
+                t0 -= 1
+                if t0 == 0 then
+                    goto .slow
+                end
+                mem64[stack + frame.nat_slot] = t0
+                a5 += 1
+                a5 &= a4
+                goto .add_mt_loop
+            .add_mm_call:
+                // Push non-vararg 2-arg __add closure frame directly onto vm.frames!
+                t0 = mem32[s_vm + 140]      // vm.frame_count
+                t1 = mem32[s_vm + 196]      // vm.frame_cap
+                if t0 >=u t1 then
+                    goto .slow
+                end
+                a5 = mem64[a4 + 16]         // cp = ccl.proto
+                t0 = mem64[a5 + 16]         // cp_imm
+                t1 = mem32[t0 + 44]         // flags
+                t1 &= 1                     // PROTO_VARARG
+                if t1 ~= 0 then
+                    goto .slow
+                end
+                a3 = mem32[s_vm + 136]      // cbase = vm.stack_top
+                t0 = mem32[t0 + 48]         // cms = cp_imm.max_stack
+                if t0 <u 2 then
+                    t0 = 2
+                end
+                a1 := a3
+                a1 += t0
+                a1 += 16
+                t1 = mem32[s_vm + 192]      // stack_cap
+                if a1 >u t1 then
+                    goto .slow
+                end
+                if s_fuel == 0 then
+                    goto .fuel_zero
+                end
+                s_fuel -= 1
+                // Save caller fr.pc
+                t1 = mem64[stack + frame.code_base]
+                a1 := s_pc
+                a1 -= t1
+                a1 >>= 2
+                mem32[s_fr + 16] = a1
+                // Copy R(B) -> stack[cbase], R(C) -> stack[cbase+1]
+                a2 := a0
+                a2 >>= 16
+                a2 &= 0xFF
+                a2 <<= 4
+                a2 += s_base                // &R(B)
+                a1 := a3
+                a1 <<= 4
+                t1 = mem64[s_vm + 56]       // vm.stack
+                a1 += t1                    // new_base_ptr = &stack[cbase]
+                mem64[stack + frame.nat_slot] = a1
+                t1 = mem64[a2 + 0]
+                mem64[a1 + 0] = t1
+                t1 = mem64[a2 + 8]
+                mem64[a1 + 8] = t1
+                a2 := a0
+                a2 >>= 24
+                a2 <<= 4
+                a2 += s_base                // &R(C)
+                t1 = mem64[a2 + 0]
+                mem64[a1 + 16] = t1
+                t1 = mem64[a2 + 8]
+                mem64[a1 + 24] = t1
+                // Zero-pad [2 .. cms - 1]
+                s_base = mem64[stack + frame.nat_slot]
+                a1 := s_base
+                a1 += 32
+                a2 := t0
+                a2 <<= 4
+                a2 += s_base
+                t1 = 0
+                while a1 <u a2 do
+                    mem64[a1 + 0] = t1
+                    mem64[a1 + 8] = t1
+                    a1 += 16
+                end
+                // fslot = caller.base + A (writes result directly into OP_ADD's R(A)!)
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                a2 = mem32[s_fr + 20]       // caller.base
+                a2 += a1                    // fslot = caller.base + A
+                s_fr += 48
+                mem64[s_fr + 0] = a4        // fr.closure = ccl
+                t1 = 0
+                mem64[s_fr + 8] = t1        // fr.vararg_tab = nil
+                mem32[s_fr + 16] = t1       // fr.pc = 0
+                mem32[s_fr + 20] = a3       // fr.base = cbase
+                mem32[s_fr + 24] = a2       // fr.func_slot = caller.base + A
+                t1 = 1
+                mem32[s_fr + 28] = t1       // fr.ret_want = 1
+                t1 = 0
+                mem32[s_fr + 32] = t1       // fr.is_pcall = 0
+                mem32[s_fr + 36] = t0       // fr.num_locals = cms
+                mem32[s_fr + 40] = t1       // fr.msgh_slot = 0
+                t1 = mem32[s_vm + 140]
+                t1 += 1
+                mem32[s_vm + 140] = t1
+                a3 += t0
+                mem32[s_vm + 136] = a3      // vm.stack_top = cbase + cms
+                t0 = mem64[a5 + 16]
+                s_pc = mem64[t0 + 0]
+                mem64[stack + frame.code_base] = s_pc
+                t0 = mem64[a5 + 24]
+                mem64[stack + frame.consts] = t0
+                goto .op_call_jit_check
+            else
+                goto .slow
+            end
+            if t1 == KVAL_FLOAT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    movq xmm1, @a5
+                elseif_arch aarch64
+                    fmov d1, @a5
+                end
+            elseif t1 == KVAL_INT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    cvtsi2sd xmm1, @a5
+                elseif_arch aarch64
+                    scvtf d1, @a5
+                end
+            else
+                goto .slow
+            end
+            if_arch x86
+                addsd xmm0, xmm1
+                movq @a4, xmm0
+            elseif_arch aarch64
+                fadd d0, d0, d1
+                fmov @a4, d0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
             goto .dispatch
@@ -894,10 +1576,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto .op_sub_flt
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto .op_sub_flt
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -911,8 +1593,242 @@ vm_run_fast:
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
             goto .dispatch
+        .op_sub_flt:
+            if t0 == KVAL_FLOAT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    movq xmm0, @a4
+                elseif_arch aarch64
+                    fmov d0, @a4
+                end
+            elseif t0 == KVAL_INT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    cvtsi2sd xmm0, @a4
+                elseif_arch aarch64
+                    scvtf d0, @a4
+                end
+            else
+                goto .slow
+            end
+            if t1 == KVAL_FLOAT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    movq xmm1, @a5
+                elseif_arch aarch64
+                    fmov d1, @a5
+                end
+            elseif t1 == KVAL_INT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    cvtsi2sd xmm1, @a5
+                elseif_arch aarch64
+                    scvtf d1, @a5
+                end
+            else
+                goto .slow
+            end
+            if_arch x86
+                subsd xmm0, xmm1
+                movq @a4, xmm0
+            elseif_arch aarch64
+                fsub d0, d0, d1
+                fmov @a4, d0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_FLOAT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
 
         .op_mul:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .op_mul_flt
+            end
+            if t1 ~= KVAL_INT then
+                goto .op_mul_flt
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 *= a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+        .op_mul_flt:
+            if t0 == KVAL_FLOAT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    movq xmm0, @a4
+                elseif_arch aarch64
+                    fmov d0, @a4
+                end
+            elseif t0 == KVAL_INT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    cvtsi2sd xmm0, @a4
+                elseif_arch aarch64
+                    scvtf d0, @a4
+                end
+            else
+                goto .slow
+            end
+            if t1 == KVAL_FLOAT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    movq xmm1, @a5
+                elseif_arch aarch64
+                    fmov d1, @a5
+                end
+            elseif t1 == KVAL_INT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    cvtsi2sd xmm1, @a5
+                elseif_arch aarch64
+                    scvtf d1, @a5
+                end
+            else
+                goto .slow
+            end
+            if_arch x86
+                mulsd xmm0, xmm1
+                movq @a4, xmm0
+            elseif_arch aarch64
+                fmul d0, d0, d1
+                fmov @a4, d0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_FLOAT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_div:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 == KVAL_FLOAT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    movq xmm0, @a4
+                elseif_arch aarch64
+                    fmov d0, @a4
+                end
+            elseif t0 == KVAL_INT then
+                a4 = mem64[a2 + 8]
+                if_arch x86
+                    cvtsi2sd xmm0, @a4
+                elseif_arch aarch64
+                    scvtf d0, @a4
+                end
+            else
+                goto .slow
+            end
+            if t1 == KVAL_FLOAT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    movq xmm1, @a5
+                elseif_arch aarch64
+                    fmov d1, @a5
+                end
+            elseif t1 == KVAL_INT then
+                a5 = mem64[a3 + 8]
+                if_arch x86
+                    cvtsi2sd xmm1, @a5
+                elseif_arch aarch64
+                    scvtf d1, @a5
+                end
+            else
+                goto .slow
+            end
+            if_arch x86
+                divsd xmm0, xmm1
+                movq @a4, xmm0
+            elseif_arch aarch64
+                fdiv d0, d0, d1
+                fmov @a4, d0
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_FLOAT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_unm:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 == KVAL_INT then
+                a4 = mem64[a2 + 8]
+                a5 = 0
+                a5 -= a4
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                a1 <<= 4
+                a1 += s_base
+                t0 = KVAL_INT
+                mem64[a1 + 0] = t0
+                mem64[a1 + 8] = a5
+                goto .dispatch
+            end
+            if t0 == KVAL_FLOAT then
+                a4 = mem64[a2 + 8]
+                movi @a5, 0x8000000000000000
+                a4 ^= a5
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                a1 <<= 4
+                a1 += s_base
+                t0 = KVAL_FLOAT
+                mem64[a1 + 0] = t0
+                mem64[a1 + 8] = a4
+                goto .dispatch
+            end
+            goto .slow
+
+        // ---- OP_BAND / OP_BOR / OP_BXOR / OP_SHL / OP_SHR / OP_BNOT (KVAL_INT fast paths!) ----
+        .op_band:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -932,7 +1848,7 @@ vm_run_fast:
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
-            a4 *= a5
+            a4 &= a5
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -942,6 +1858,410 @@ vm_run_fast:
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
             goto .dispatch
+
+        .op_bor:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 |= a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_bxor:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 ^= a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_shl:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            if a5 <u 64 then
+                if_arch x86
+                    mov rax, @a4
+                    mov rcx, @a5
+                    shl rax, cl
+                    mov @a4, rax
+                elseif_arch aarch64
+                    lslv @a4, @a4, @a5
+                end
+            else
+                if a5 <s 0 then
+                    t0 = 0
+                    t0 -= a5
+                    if t0 <u 64 then
+                        if_arch x86
+                            mov rax, @a4
+                            mov rcx, @t0
+                            shr rax, cl
+                            mov @a4, rax
+                        elseif_arch aarch64
+                            lsrv @a4, @a4, @t0
+                        end
+                    else
+                        a4 = 0
+                    end
+                else
+                    a4 = 0
+                end
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_shr:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a3 += s_base
+            t0 = mem32[a2 + 0]
+            t1 = mem32[a3 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            if t1 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            if a5 <u 64 then
+                if_arch x86
+                    mov rax, @a4
+                    mov rcx, @a5
+                    shr rax, cl
+                    mov @a4, rax
+                elseif_arch aarch64
+                    lsrv @a4, @a4, @a5
+                end
+            else
+                if a5 <s 0 then
+                    t0 = 0
+                    t0 -= a5
+                    if t0 <u 64 then
+                        if_arch x86
+                            mov rax, @a4
+                            mov rcx, @t0
+                            shl rax, cl
+                            mov @a4, rax
+                        elseif_arch aarch64
+                            lslv @a4, @a4, @t0
+                        end
+                    else
+                        a4 = 0
+                    end
+                else
+                    a4 = 0
+                end
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        .op_bnot:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 ~= KVAL_INT then
+                goto .slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = -1
+            a4 ^= a5
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base
+            t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            goto .dispatch
+
+        // ---- OP_CONCAT: R(A) = R(B) .. R(C) (direct stack-rooted fast path!) ----
+        .op_concat:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
+            t1 = mem64[stack + frame.code_base]
+            a2 := s_pc
+            a2 -= t1
+            a2 >>= 2
+            mem32[s_fr + 16] = a2
+            mem64[s_vm + 120] = s_fuel
+            a2 := a0                        // arg2 = instr
+            a1 = mem32[s_fr + 20]           // arg1 = base
+            a0 := s_vm                      // arg0 = vm
+            invoke vm.vm_exec_concat_fast
+            s_fuel = mem64[s_vm + 120]
+            if r0 == 0 then
+                goto .dispatch
+            end
+            if r0 <s 0 then
+                goto .done
+            end
+            goto .reload_frame
+
+        // ---- OP_LEN: R(A) = #R(B) (string & metatable-free table fast path!) ----
+        .op_len:
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF
+            a2 <<= 4
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 == KVAL_STR then
+                a3 = mem64[a2 + 8]
+                a4 = mem32[a3 + 16]         // kstr.len
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                a1 <<= 4
+                a1 += s_base
+                t0 = KVAL_INT
+                mem64[a1 + 0] = t0
+                mem64[a1 + 8] = a4
+                goto .dispatch
+            end
+            if t0 == KVAL_TABLE then
+                a3 = mem64[a2 + 8]          // tbl
+                t1 = mem64[a3 + 56]         // tbl.metatable
+                if t1 ~= 0 then
+                    goto .slow
+                end
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                mem64[stack + frame.nat_slot] = a1
+                a0 := a3
+                invoke core.ktable_len
+                a1 = mem64[stack + frame.nat_slot]
+                a1 <<= 4
+                a1 += s_base
+                t0 = KVAL_INT
+                mem64[a1 + 0] = t0
+                mem64[a1 + 8] = r0
+                goto .dispatch
+            end
+            goto .slow
+
+        // ---- OP_TFOR_CALL (inline ipairs & pairs/next fast paths!) ----
+        .op_tfor_call:
+            t0 = mem64[s_vm + 88]           // vm.open_upvals
+            if t0 ~= 0 then
+                goto .slow
+            end
+            a2 := a0
+            a2 >>= 16
+            a2 &= 0xFF                      // B = nvars
+            if a2 ~= 2 then
+                goto .slow
+            end
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF
+            a1 <<= 4
+            a1 += s_base                    // &R(A) = iter_fn
+            t0 = mem32[a1 + 0]
+            if t0 ~= KVAL_NATIVE then
+                goto .slow
+            end
+            t1 = mem32[a1 + 4]              // nat_id
+            if t1 == NATIVE_IPAIRS_ITER then
+                t0 = mem32[a1 + 16]         // R(A+1).tag (tbl)
+                if t0 ~= KVAL_TABLE then
+                    goto .slow
+                end
+                t0 = mem32[a1 + 32]         // R(A+2).tag (ctrl idx)
+                if t0 ~= KVAL_INT then
+                    goto .slow
+                end
+                a3 = mem64[a1 + 24]         // tbl: *KTable
+                a4 = mem64[a1 + 40]         // cur_idx (i64)
+                a4 += 1                     // next_idx (1-based)
+                a5 := a4
+                a5 -= 1                     // 0-based
+                t0 = mem32[a3 + 32]         // tbl.arr_cap
+                if a5 >=u t0 then
+                    // Out of array part: if no hash part and no metatable -> clean loop end!
+                    t0 = mem32[a3 + 36]
+                    if t0 ~= 0 then
+                        goto .slow
+                    end
+                    t0 = mem64[a3 + 56]
+                    if t0 ~= 0 then
+                        goto .slow
+                    end
+                    if s_fuel == 0 then
+                        goto .fuel_zero
+                    end
+                    s_fuel -= 1
+                    t0 = 0
+                    mem64[a1 + 48] = t0     // R(A+3) = nil
+                    mem64[a1 + 56] = t0
+                    mem64[a1 + 64] = t0     // R(A+4) = nil
+                    mem64[a1 + 72] = t0
+                    goto .dispatch
+                end
+                t1 = mem64[a3 + 16]         // tbl.arr
+                a5 <<= 4
+                a5 += t1                    // &tbl.arr[next_idx - 1]
+                t0 = mem32[a5 + 0]          // slot.tag
+                if t0 == KVAL_NIL then
+                    t1 = mem64[a3 + 56]     // tbl.metatable
+                    if t1 ~= 0 then
+                        goto .slow
+                    end
+                    if s_fuel == 0 then
+                        goto .fuel_zero
+                    end
+                    s_fuel -= 1
+                    t0 = 0
+                    mem64[a1 + 48] = t0
+                    mem64[a1 + 56] = t0
+                    mem64[a1 + 64] = t0
+                    mem64[a1 + 72] = t0
+                    goto .dispatch
+                end
+                if s_fuel == 0 then
+                    goto .fuel_zero
+                end
+                s_fuel -= 1
+                t0 = KVAL_INT
+                mem64[a1 + 32] = t0         // R(A+2) = next_idx (ctrl)
+                mem64[a1 + 40] = a4
+                mem64[a1 + 48] = t0         // R(A+3) = next_idx (i)
+                mem64[a1 + 56] = a4
+                t0 = mem64[a5 + 0]
+                t1 = mem64[a5 + 8]
+                mem64[a1 + 64] = t0         // R(A+4) = v
+                mem64[a1 + 72] = t1
+                s_pc += 4                   // skip exit OP_JMP!
+                goto .dispatch
+            end
+            if t1 == NATIVE_NEXT then
+                t0 = mem32[a1 + 16]         // R(A+1).tag (tbl)
+                if t0 ~= KVAL_TABLE then
+                    goto .slow
+                end
+                if s_fuel == 0 then
+                    goto .fuel_zero
+                end
+                s_fuel -= 1
+                mem64[stack + frame.nat_slot] = a1
+                a0 = mem64[a1 + 24]         // arg0 = tbl
+                a3 := a1
+                a3 += 64                    // arg3 = &R(A+4) (out_v)
+                a2 := a1
+                a2 += 48                    // arg2 = &R(A+3) (out_k)
+                a1 += 32                    // arg1 = &R(A+2) (key)
+                invoke core.ktable_next
+                a1 = mem64[stack + frame.nat_slot]
+                if r0:32 >s 0 then
+                    t0 = mem64[a1 + 48]     // R(A+3) -> R(A+2)
+                    t1 = mem64[a1 + 56]
+                    mem64[a1 + 32] = t0
+                    mem64[a1 + 40] = t1
+                    s_pc += 4               // skip exit OP_JMP!
+                    goto .dispatch
+                end
+                if r0:32 == 0 then
+                    t0 = 0
+                    mem64[a1 + 48] = t0
+                    mem64[a1 + 56] = t0
+                    mem64[a1 + 64] = t0
+                    mem64[a1 + 72] = t0
+                    goto .dispatch
+                end
+                a0 = mem32[s_pc - 4]
+                goto .slow
+            end
+            goto .slow
 
         // ---- OP_MOD (non-negative lhs, positive rhs KVAL_INT fast path!) ----
         .op_mod:
@@ -1103,6 +2423,26 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
+                if t0 == KVAL_FLOAT then
+                    if t1 == KVAL_FLOAT then
+                        a4 = mem64[a2 + 8]
+                        a5 = mem64[a3 + 8]
+                        if_arch x86
+                            movq xmm0, @a4
+                            movq xmm1, @a5
+                            xor eax, eax
+                            ucomisd xmm1, xmm0
+                            seta al
+                            mov @t1, rax
+                        elseif_arch aarch64
+                            fmov d0, @a4
+                            fmov d1, @a5
+                            fcmp d0, d1
+                            cset @t1, mi
+                        end
+                        goto .op_lt_store
+                    end
+                end
                 goto .slow
             end
             if t1 ~= KVAL_INT then
@@ -1115,6 +2455,7 @@ vm_run_fast:
             else
                 t1 = 0
             end
+        .op_lt_store:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -1140,6 +2481,26 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
+                if t0 == KVAL_FLOAT then
+                    if t1 == KVAL_FLOAT then
+                        a4 = mem64[a2 + 8]
+                        a5 = mem64[a3 + 8]
+                        if_arch x86
+                            movq xmm0, @a4
+                            movq xmm1, @a5
+                            xor eax, eax
+                            ucomisd xmm1, xmm0
+                            setae al
+                            mov @t1, rax
+                        elseif_arch aarch64
+                            fmov d0, @a4
+                            fmov d1, @a5
+                            fcmp d0, d1
+                            cset @t1, ls
+                        end
+                        goto .op_le_store
+                    end
+                end
                 goto .slow
             end
             if t1 ~= KVAL_INT then
@@ -1152,6 +2513,7 @@ vm_run_fast:
             else
                 t1 = 0
             end
+        .op_le_store:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -1263,15 +2625,20 @@ vm_run_fast:
 
         // ---- OP_FOR_LOOP_I1 (quickened step==1 integer loop!) ----
         .op_for_loop_i1:
-            t0 = mem64[s_vm + 88]           // vm.open_upvals
-            if t0 ~= 0 then
-                goto .slow
-            end
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
             a1 <<= 4
             a1 += s_base                    // &R(A) = init_v
+            t0 = mem64[s_vm + 88]           // vm.open_upvals (sorted descending)
+            if t0 ~= 0 then
+                t0 = mem64[t0 + 16]         // head uv.v
+                t1 := a1
+                t1 += 48                    // &R(A + 3)
+                if t0 >=u t1 then
+                    goto .slow
+                end
+            end
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_INT then
                 goto .slow
@@ -1335,17 +2702,22 @@ vm_run_fast:
             end
             goto .dispatch
 
-        // ---- OP_FOR_LOOP (KVAL_INT & no open_upvals fast path + self-quickening to I1!) ----
+        // ---- OP_FOR_LOOP (KVAL_INT & no loop-local open_upvals fast path + self-quickening to I1!) ----
         .op_for_loop:
-            t0 = mem64[s_vm + 88]           // vm.open_upvals
-            if t0 ~= 0 then
-                goto .slow
-            end
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
             a1 <<= 4
             a1 += s_base                    // &R(A) = init_v
+            t0 = mem64[s_vm + 88]           // vm.open_upvals (sorted descending)
+            if t0 ~= 0 then
+                t0 = mem64[t0 + 16]         // head uv.v
+                t1 := a1
+                t1 += 48                    // &R(A + 3)
+                if t0 >=u t1 then
+                    goto .slow
+                end
+            end
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_INT then
                 goto .slow
@@ -1458,10 +2830,560 @@ vm_run_fast:
                 end
                 t1 := a0
                 t1 >>= 24                   // C
-                if t1 ~= 2 then
-                    goto .slow              // only fast-path C == 2 (ret_want == 1)
-                end
                 t0 = mem32[a3 + 4]          // nat_id = fn_v.aux
+                // Inline pcall(fn, ...) fast path for non-vararg Lua closures (C == 1, 2, or 3!)
+                if t0 == NATIVE_PCALL then
+                    if a2 == 0 then
+                        goto .slow
+                    end
+                    if t1 == 0 then
+                        goto .slow
+                    end
+                    if t1 >u 3 then
+                        goto .slow
+                    end
+                    t0 = mem32[a3 + 16]     // R(A+1).tag == KVAL_CLOSURE?
+                    if t0 ~= KVAL_CLOSURE then
+                        goto .slow
+                    end
+                    t0 = mem32[s_vm + 140]  // vm.frame_count
+                    a4 = mem32[s_vm + 196]  // vm.frame_cap
+                    if t0 >=u a4 then
+                        goto .slow
+                    end
+                    a4 = mem64[a3 + 24]     // ccl = R(A+1).data
+                    a5 = mem64[a4 + 16]     // cp = ccl.proto
+                    t0 = mem64[a5 + 16]     // cp_imm
+                    t1 = mem32[t0 + 44]     // cp_imm.flags
+                    t1 &= 1                 // PROTO_VARARG
+                    if t1 ~= 0 then
+                        goto .slow
+                    end
+                    // cbase = caller.base + A + 2, fslot = caller.base + A, nargs_inner = a2 - 1
+                    t1 = mem32[s_fr + 20]   // caller.base
+                    t1 += a1                // fslot = caller.base + A
+                    a3 := t1
+                    a3 += 2                 // cbase = fslot + 2
+                    t0 = mem32[t0 + 48]     // cms = cp_imm.max_stack
+                    a1 := a3
+                    a1 += t0
+                    a1 += 16
+                    t1 = mem32[s_vm + 192]  // stack_cap
+                    if a1 >u t1 then
+                        goto .slow
+                    end
+                    if s_fuel == 0 then
+                        goto .fuel_zero
+                    end
+                    s_fuel -= 1
+                    // Save caller fr.pc
+                    t1 = mem64[stack + frame.code_base]
+                    a1 := s_pc
+                    a1 -= t1
+                    a1 >>= 2
+                    mem32[s_fr + 16] = a1
+                    // Zero-pad [nargs_inner .. cms - 1]
+                    s_base := a3
+                    s_base <<= 4
+                    t1 = mem64[s_vm + 56]
+                    s_base += t1
+                    a1 := a2
+                    a1 -= 1                 // nargs_inner
+                    a1 <<= 4
+                    a1 += s_base
+                    a2 := t0
+                    a2 <<= 4
+                    a2 += s_base
+                    t1 = 0
+                    while a1 <u a2 do
+                        mem64[a1 + 0] = t1
+                        mem64[a1 + 8] = t1
+                        a1 += 16
+                    end
+                    // Push CallFrame with is_pcall = 1, func_slot = cbase - 2, ret_want = C - 1
+                    s_fr += 48
+                    mem64[s_fr + 0] = a4    // fr.closure
+                    t1 = 0
+                    mem64[s_fr + 8] = t1    // fr.vararg_tab
+                    mem32[s_fr + 16] = t1   // fr.pc = 0
+                    mem32[s_fr + 20] = a3   // fr.base = cbase
+                    a2 := a3
+                    a2 -= 2                 // fslot = cbase - 2
+                    mem32[s_fr + 24] = a2   // fr.func_slot
+                    a1 := a0
+                    a1 >>= 24
+                    a1 -= 1                 // ret_want = C - 1 (0, 1, or 2)
+                    mem32[s_fr + 28] = a1
+                    t1 = 1
+                    mem32[s_fr + 32] = t1   // fr.is_pcall = 1
+                    mem32[s_fr + 36] = t0   // fr.num_locals = cms
+                    t1 = 0
+                    mem32[s_fr + 40] = t1   // fr.msgh_slot = 0
+                    t1 = mem32[s_vm + 140]
+                    t1 += 1
+                    mem32[s_vm + 140] = t1
+                    a3 += t0
+                    mem32[s_vm + 136] = a3  // vm.stack_top = cbase + cms
+                    t0 = mem64[a5 + 16]
+                    s_pc = mem64[t0 + 0]
+                    mem64[stack + frame.code_base] = s_pc
+                    t0 = mem64[a5 + 24]
+                    mem64[stack + frame.consts] = t0
+                    goto .dispatch
+                end
+                // Inline direct symmetric coroutine.resume / coroutine.yield (zero nested vm_run_fast!)
+                if t0 == NATIVE_CORO_RESUME then
+                    a4 = mem64[stack + frame.stop_fc]
+                    if a4 == 0 then
+                        if s_fuel == 0 then
+                            goto .fuel_zero
+                        end
+                        s_fuel -= 1
+                        // Save caller fr.pc & vm.fuel before swap
+                        t1 = mem64[stack + frame.code_base]
+                        a4 := s_pc
+                        a4 -= t1
+                        a4 >>= 2
+                        mem32[s_fr + 16] = a4
+                        mem64[s_vm + 120] = s_fuel
+                        a3 := a0
+                        a3 >>= 24           // C
+                        if a3 == 0 then
+                            a3 = 0xFFFF
+                        else
+                            a3 -= 1
+                        end
+                        a4 = mem32[s_fr + 20]
+                        a4 += a1            // call_slot = base + A
+                        a1 := a4            // arg1 = call_slot (a2 already = nargs, a3 = ret_want)
+                        a0 := s_vm          // arg0 = vm
+                        invoke vm.vm_coro_resume_swap
+                        if r0 ~= 0 then
+                            goto .reload_frame
+                        end
+                        // Fallback: restore s_fuel & a0 and take .slow
+                        s_fuel += 1
+                        a0 = mem32[s_pc - 4]
+                    end
+                    goto .slow
+                end
+                if t0 == NATIVE_CORO_YIELD then
+                    a4 = mem64[stack + frame.stop_fc]
+                    if a4 == 0 then
+                        if s_fuel == 0 then
+                            goto .fuel_zero
+                        end
+                        s_fuel -= 1
+                        t1 = mem64[stack + frame.code_base]
+                        a4 := s_pc
+                        a4 -= t1
+                        a4 >>= 2
+                        mem32[s_fr + 16] = a4
+                        mem64[s_vm + 120] = s_fuel
+                        a3 := a0
+                        a3 >>= 24           // C
+                        if a3 == 0 then
+                            a3 = 0xFFFF
+                        else
+                            a3 -= 1
+                        end
+                        a4 = mem32[s_fr + 20]
+                        a4 += a1            // call_slot = base + A
+                        a1 := a4            // arg1 = call_slot (a2 = nargs, a3 = ret_want)
+                        a0 := s_vm          // arg0 = vm
+                        invoke vm.vm_coro_yield_swap
+                        if r0 ~= 0 then
+                            goto .reload_frame
+                        end
+                        s_fuel += 1
+                        a0 = mem32[s_pc - 4]
+                    end
+                    goto .slow
+                end
+                if t1 == 0 then
+                    goto .slow
+                end
+                if t1 >u 2 then
+                    goto .slow              // fast-path C == 1 (ret_want=0) and C == 2 (ret_want=1)
+                end
+                t1 -= 1                     // ret_want (0 or 1)
+                mem64[stack + frame.entry_fuel] = t1
+                // Inline 2-arg table.insert(t, v) fast path using O(1) self-validating border hint (t.gc.aux32)!
+                if t0 == NATIVE_TABLE_INSERT then
+                    if a2 == 2 then
+                        t1 = mem32[a3 + 16] // tbl.tag
+                        if t1 == KVAL_TABLE then
+                            a4 = mem64[a3 + 24] // tbl: *KTable
+                            a5 = mem32[a4 + 12] // h = tbl.gc.aux32
+                            t1 = mem32[a4 + 32] // tbl.arr_cap
+                            if a5 <u t1 then
+                                t0 = mem64[a4 + 16] // tbl.arr
+                                t1 := a5
+                                t1 <<= 4
+                                t1 += t0            // &tbl.arr[h]
+                                t0 = mem32[t1 + 0]  // tbl.arr[h].tag (must be NIL!)
+                                if t0 == KVAL_NIL then
+                                    if a5 ~= 0 then
+                                        t0 = mem32[t1 - 16] // tbl.arr[h - 1].tag (must be non-NIL!)
+                                        if t0 == KVAL_NIL then
+                                            goto .ti_slow
+                                        end
+                                    end
+                                    if s_fuel == 0 then
+                                        goto .fuel_zero
+                                    end
+                                    s_fuel -= 1
+                                    t0 = mem64[a3 + 32] // v[0..7]
+                                    a0 = mem64[a3 + 40] // v[8..15]
+                                    mem64[t1 + 0] = t0
+                                    mem64[t1 + 8] = a0
+                                    t0 = mem32[a3 + 32] // v.tag
+                                    if t0 ~= KVAL_NIL then
+                                        a5 += 1
+                                        mem32[a4 + 12] = a5 // tbl.gc.aux32 = h + 1
+                                        if t0 >=u KVAL_STR then
+                                            t0 = mem8[a4 + 9]
+                                            if t0 == 3 then
+                                                t1 = mem8[s_vm + 204]
+                                                if t1 == 1 then
+                                                    t0 = 2
+                                                    mem8[a4 + 9] = t0
+                                                    t1 = mem64[s_vm + 184]
+                                                    mem64[a4 + 48] = t1
+                                                    mem64[s_vm + 184] = a4
+                                                end
+                                            end
+                                        end
+                                    end
+                                    t1 = mem64[stack + frame.entry_fuel]
+                                    if t1 ~= 0 then
+                                        t0 = 0
+                                        mem64[a3 + 0] = t0
+                                        mem64[a3 + 8] = t0
+                                    end
+                                    a4 = mem32[s_fr + 20]
+                                    a4 += a1
+                                    a4 += t1
+                                    mem32[s_vm + 148] = a4
+                                    goto .dispatch
+                                end
+                            end
+                        end
+                    .ti_slow:
+                        t0 = NATIVE_TABLE_INSERT
+                    end
+                end
+                // Inline 1-arg table.remove(t) fast path using O(1) self-validating border hint (t.gc.aux32)!
+                if t0 == NATIVE_TABLE_REMOVE then
+                    if a2 == 1 then
+                        t1 = mem32[a3 + 16] // tbl.tag
+                        if t1 == KVAL_TABLE then
+                            a4 = mem64[a3 + 24] // tbl: *KTable
+                            a5 = mem32[a4 + 12] // h = tbl.gc.aux32
+                            if a5 ~= 0 then
+                                t1 = mem32[a4 + 32] // tbl.arr_cap
+                                if a5 <=u t1 then
+                                    if a5 <u t1 then
+                                        t0 = mem64[a4 + 16]
+                                        t1 := a5
+                                        t1 <<= 4
+                                        t1 += t0        // &tbl.arr[h]
+                                        t0 = mem32[t1 + 0]
+                                        if t0 ~= KVAL_NIL then
+                                            goto .tr_slow
+                                        end
+                                    else
+                                        // h == arr_cap: must have no hash part
+                                        t0 = mem32[a4 + 36]
+                                        if t0 ~= 0 then
+                                            goto .tr_slow
+                                        end
+                                    end
+                                    t0 = mem64[a4 + 16]
+                                    a5 -= 1             // h - 1
+                                    t1 := a5
+                                    t1 <<= 4
+                                    t1 += t0            // &tbl.arr[h - 1]
+                                    t0 = mem32[t1 + 0]
+                                    if t0 == KVAL_NIL then
+                                        goto .tr_slow
+                                    end
+                                    if s_fuel == 0 then
+                                        goto .fuel_zero
+                                    end
+                                    s_fuel -= 1
+                                    t0 = mem64[stack + frame.entry_fuel]
+                                    if t0 ~= 0 then
+                                        a0 = mem64[t1 + 0]
+                                        mem64[a3 + 0] = a0
+                                        a0 = mem64[t1 + 8]
+                                        mem64[a3 + 8] = a0
+                                    end
+                                    a0 = 0
+                                    mem64[t1 + 0] = a0
+                                    mem64[t1 + 8] = a0
+                                    mem32[a4 + 12] = a5 // tbl.gc.aux32 = h - 1
+                                    a4 = mem32[s_fr + 20]
+                                    a4 += a1
+                                    a4 += t0
+                                    mem32[s_vm + 148] = a4
+                                    goto .dispatch
+                                end
+                            end
+                        end
+                    .tr_slow:
+                        t0 = NATIVE_TABLE_REMOVE
+                    end
+                end
+                // Inline 1-arg math.sin / math.cos direct to rt_f64_sin / rt_f64_cos (zero kahlua_call_native!)
+                if a2 == 1 then
+                    t1 = mem64[stack + frame.entry_fuel]
+                    if t1 == 1 then
+                        if t0 == NATIVE_MATH_SIN then
+                            t1 = mem32[a3 + 16]
+                            if t1 == KVAL_FLOAT then
+                                if s_fuel == 0 then
+                                    goto .fuel_zero
+                                end
+                                s_fuel -= 1
+                                mem64[stack + frame.nat_slot] = a3
+                                mem64[stack + frame.entry_fuel] = a1
+                                a0 = mem64[a3 + 24]
+                                invoke rt.rt_f64_sin
+                                a3 = mem64[stack + frame.nat_slot]
+                                t1 = KVAL_FLOAT
+                                mem64[a3 + 0] = t1
+                                mem64[a3 + 8] = r0
+                                a4 = mem32[s_fr + 20]
+                                a1 = mem64[stack + frame.entry_fuel]
+                                a4 += a1
+                                a4 += 1
+                                mem32[s_vm + 148] = a4
+                                goto .dispatch
+                            end
+                        end
+                        if t0 == NATIVE_MATH_COS then
+                            t1 = mem32[a3 + 16]
+                            if t1 == KVAL_FLOAT then
+                                if s_fuel == 0 then
+                                    goto .fuel_zero
+                                end
+                                s_fuel -= 1
+                                mem64[stack + frame.nat_slot] = a3
+                                mem64[stack + frame.entry_fuel] = a1
+                                a0 = mem64[a3 + 24]
+                                invoke rt.rt_f64_cos
+                                a3 = mem64[stack + frame.nat_slot]
+                                t1 = KVAL_FLOAT
+                                mem64[a3 + 0] = t1
+                                mem64[a3 + 8] = r0
+                                a4 = mem32[s_fr + 20]
+                                a1 = mem64[stack + frame.entry_fuel]
+                                a4 += a1
+                                a4 += 1
+                                mem32[s_vm + 148] = a4
+                                goto .dispatch
+                            end
+                        end
+                    end
+                end
+                // Inline setmetatable(tbl, mt) fast path (2 args, no existing __metatable!)
+                if t0 == NATIVE_SETMETATABLE then
+                    if a2 == 2 then
+                        t1 = mem32[a3 + 16] // tbl.tag
+                        if t1 == KVAL_TABLE then
+                            a4 = mem64[a3 + 24] // tbl: *KTable
+                            t1 = mem64[a4 + 56] // old tbl.metatable
+                            if t1 == 0 then
+                                t1 = mem32[a3 + 32] // mt.tag
+                                if t1 == KVAL_TABLE then
+                                    if s_fuel == 0 then
+                                        goto .fuel_zero
+                                    end
+                                    s_fuel -= 1
+                                    a5 = mem64[a3 + 40] // mt: *KTable
+                                    mem64[a4 + 56] = a5 // tbl.metatable = mt
+                                    // Backward GC barrier on tbl (a4)
+                                    t0 = mem8[a4 + 9]
+                                    if t0 == 3 then
+                                        t1 = mem8[s_vm + 204]
+                                        if t1 == 1 then
+                                            t0 = 2
+                                            mem8[a4 + 9] = t0
+                                            t1 = mem64[s_vm + 184]
+                                            mem64[a4 + 48] = t1
+                                            mem64[s_vm + 184] = a4
+                                        end
+                                    end
+                                    t1 = mem64[stack + frame.entry_fuel]
+                                    if t1 ~= 0 then
+                                        t0 = KVAL_TABLE
+                                        mem64[a3 + 0] = t0
+                                        mem64[a3 + 8] = a4
+                                    end
+                                    a4 = mem32[s_fr + 20]
+                                    a4 += a1
+                                    a4 += t1
+                                    mem32[s_vm + 148] = a4
+                                    goto .dispatch
+                                end
+                            end
+                        end
+                    end
+                end
+                // Inline 1-arg math.sqrt / math.abs / math.floor fast paths (C == 2, zero call overhead!)
+                if a2 == 1 then
+                    if t1 == 1 then
+                        if t0 == NATIVE_MATH_FLOOR then
+                            t1 = mem32[a3 + 16]
+                            if t1 == KVAL_INT then
+                                if s_fuel == 0 then
+                                    goto .fuel_zero
+                                end
+                                s_fuel -= 1
+                                a4 = mem64[a3 + 24]
+                                t1 = KVAL_INT
+                                mem64[a3 + 0] = t1
+                                mem64[a3 + 8] = a4
+                                a4 = mem32[s_fr + 20]
+                                a4 += a1
+                                a4 += 1
+                                mem32[s_vm + 148] = a4
+                                goto .dispatch
+                            end
+                            if t1 == KVAL_FLOAT then
+                                a4 = mem64[a3 + 24]
+                                a5 := a4
+                                a5 >>= 52
+                                a5 &= 0x7FF
+                                if a5 <u 1075 then // |x| < 2^52 -> exact i64 floor!
+                                    if s_fuel == 0 then
+                                        goto .fuel_zero
+                                    end
+                                    s_fuel -= 1
+                                    if_arch x86
+                                        movq xmm0, @a4
+                                        cvttsd2si @a5, xmm0
+                                        cvtsi2sd xmm1, @a5
+                                        ucomisd xmm1, xmm0
+                                        ja .fl_dec_x64
+                                        jmp .fl_done_x64
+                                    .fl_dec_x64:
+                                        sub @a5, 1
+                                    .fl_done_x64:
+                                    elseif_arch aarch64
+                                        fmov d0, @a4
+                                        fcvtms @a5, d0
+                                    end
+                                    t1 = KVAL_INT
+                                    mem64[a3 + 0] = t1
+                                    mem64[a3 + 8] = a5
+                                    a4 = mem32[s_fr + 20]
+                                    a4 += a1
+                                    a4 += 1
+                                    mem32[s_vm + 148] = a4
+                                    goto .dispatch
+                                end
+                            end
+                        end
+                    end
+                end
+                if a2 == 1 then
+                    t1 = mem64[stack + frame.entry_fuel]
+                    if t1 == 1 then
+                    if t0 == NATIVE_MATH_SQRT then
+                        t1 = mem32[a3 + 16] // arg0.tag
+                        if t1 == KVAL_FLOAT then
+                            if s_fuel == 0 then
+                                goto .fuel_zero
+                            end
+                            s_fuel -= 1
+                            a4 = mem64[a3 + 24]
+                            if_arch x86
+                                movq xmm0, @a4
+                                sqrtsd xmm0, xmm0
+                                movq @a4, xmm0
+                            elseif_arch aarch64
+                                fmov d0, @a4
+                                fsqrt d0, d0
+                                fmov @a4, d0
+                            end
+                            t1 = KVAL_FLOAT
+                            mem64[a3 + 0] = t1
+                            mem64[a3 + 8] = a4
+                            a4 = mem32[s_fr + 20]
+                            a4 += a1
+                            a4 += 1
+                            mem32[s_vm + 148] = a4
+                            goto .dispatch
+                        end
+                        if t1 == KVAL_INT then
+                            if s_fuel == 0 then
+                                goto .fuel_zero
+                            end
+                            s_fuel -= 1
+                            a4 = mem64[a3 + 24]
+                            if_arch x86
+                                cvtsi2sd xmm0, @a4
+                                sqrtsd xmm0, xmm0
+                                movq @a4, xmm0
+                            elseif_arch aarch64
+                                scvtf d0, @a4
+                                fsqrt d0, d0
+                                fmov @a4, d0
+                            end
+                            t1 = KVAL_FLOAT
+                            mem64[a3 + 0] = t1
+                            mem64[a3 + 8] = a4
+                            a4 = mem32[s_fr + 20]
+                            a4 += a1
+                            a4 += 1
+                            mem32[s_vm + 148] = a4
+                            goto .dispatch
+                        end
+                    end
+                    if t0 == NATIVE_MATH_ABS then
+                        t1 = mem32[a3 + 16]
+                        if t1 == KVAL_INT then
+                            if s_fuel == 0 then
+                                goto .fuel_zero
+                            end
+                            s_fuel -= 1
+                            a4 = mem64[a3 + 24]
+                            if a4 <s 0 then
+                                a5 = 0
+                                a5 -= a4
+                                a4 := a5
+                            end
+                            t1 = KVAL_INT
+                            mem64[a3 + 0] = t1
+                            mem64[a3 + 8] = a4
+                            a4 = mem32[s_fr + 20]
+                            a4 += a1
+                            a4 += 1
+                            mem32[s_vm + 148] = a4
+                            goto .dispatch
+                        end
+                        if t1 == KVAL_FLOAT then
+                            if s_fuel == 0 then
+                                goto .fuel_zero
+                            end
+                            s_fuel -= 1
+                            a4 = mem64[a3 + 24]
+                            movi @a5, 0x7FFFFFFFFFFFFFFF
+                            a4 &= a5
+                            t1 = KVAL_FLOAT
+                            mem64[a3 + 0] = t1
+                            mem64[a3 + 8] = a4
+                            a4 = mem32[s_fr + 20]
+                            a4 += a1
+                            a4 += 1
+                            mem32[s_vm + 148] = a4
+                            goto .dispatch
+                        end
+                    end
+                    end
+                end
                 if t0 == NATIVE_PCALL then
                     goto .slow
                 end
@@ -1532,7 +3454,7 @@ vm_run_fast:
                     if r0 == t0 then
                         a0 := s_vm
                         a1 = mem64[stack + frame.nat_slot]
-                        a2 = 1
+                        a2 = mem64[stack + frame.entry_fuel]
                         invoke vm.vm_on_host_yield
                         if r0 ~= 0 then
                             goto .done
@@ -1555,21 +3477,24 @@ vm_run_fast:
                 s_base += t1
 
                 a1 = mem64[stack + frame.nat_slot]  // call_slot
-                a2 := a1
-                a2 <<= 4
-                a2 += t1                    // dst = &vm.stack[call_slot]
-                if r0 >=s 1 then
-                    a3 = mem64[a2 + 16]
-                    a4 = mem64[a2 + 24]
-                    mem64[a2 + 0] = a3
-                    mem64[a2 + 8] = a4
-                else
-                    a3 = 0
-                    mem64[a2 + 0] = a3
-                    mem64[a2 + 8] = a3
+                a5 = mem64[stack + frame.entry_fuel] // ret_want (0 or 1)
+                if a5 ~= 0 then
+                    a2 := a1
+                    a2 <<= 4
+                    a2 += t1                // dst = &vm.stack[call_slot]
+                    if r0 >=s 1 then
+                        a3 = mem64[a2 + 16]
+                        a4 = mem64[a2 + 24]
+                        mem64[a2 + 0] = a3
+                        mem64[a2 + 8] = a4
+                    else
+                        a3 = 0
+                        mem64[a2 + 0] = a3
+                        mem64[a2 + 8] = a3
+                    end
+                    a1 += 1
                 end
-                a1 += 1
-                mem32[s_vm + 148] = a1      // vm.last_nret = call_slot + 1
+                mem32[s_vm + 148] = a1      // vm.last_nret = call_slot + ret_want
                 goto .dispatch
             end
             t0 = mem32[s_vm + 140]          // vm.frame_count
@@ -1583,7 +3508,93 @@ vm_run_fast:
             t1 = mem32[t0 + 44]             // cp_imm.flags
             t1 &= 1                         // PROTO_VARARG
             if t1 ~= 0 then
-                goto .slow
+                // Fast unnamed 0-param vararg call (e.g. function f(...) ... end)
+                t1 = mem32[t0 + 44]
+                t1 &= 2                     // PROTO_NAMED_VARARG
+                if t1 ~= 0 then
+                    goto .slow
+                end
+                t1 = mem32[t0 + 40]         // cp_imm.num_params
+                if t1 ~= 0 then
+                    goto .slow
+                end
+                t1 = mem32[s_fr + 20]       // caller fr.base
+                t1 += a1                    // call_slot = caller.base + A
+                a3 := t1
+                a3 += 1
+                a3 += a2                    // cbase = call_slot + 1 + nargs (varargs sit right below cbase!)
+                t0 = mem32[t0 + 48]         // cms = cp_imm.max_stack
+                a1 := a3
+                a1 += t0
+                a1 += 16
+                t1 = mem32[s_vm + 192]      // stack_cap
+                if a1 >u t1 then
+                    goto .slow
+                end
+                if s_fuel == 0 then
+                    goto .fuel_zero
+                end
+                s_fuel -= 1
+                // Save caller fr.pc
+                t1 = mem64[stack + frame.code_base]
+                a1 := s_pc
+                a1 -= t1
+                a1 >>= 2
+                mem32[s_fr + 16] = a1
+                // Zero-fill callee locals [0 .. cms - 1]
+                s_base := a3
+                s_base <<= 4
+                t1 = mem64[s_vm + 56]
+                s_base += t1
+                a1 := s_base
+                t1 := t0
+                t1 <<= 4
+                t1 += s_base
+                mem64[stack + frame.nat_slot] = a2 // save extra = nargs
+                a2 = 0
+                while a1 <u t1 do
+                    mem64[a1 + 0] = a2
+                    mem64[a1 + 8] = a2
+                    a1 += 16
+                end
+                a2 = mem64[stack + frame.nat_slot]
+                // Push CallFrame with tagged vararg_tab = (nargs << 1) | 1
+                s_fr += 48
+                mem64[s_fr + 0] = a4        // fr.closure
+                t1 := a2
+                t1 <<= 1
+                t1 |= 1
+                mem64[s_fr + 8] = t1        // fr.vararg_tab = (nargs << 1) | 1
+                t1 = 0
+                mem32[s_fr + 16] = t1       // fr.pc = 0
+                mem32[s_fr + 20] = a3       // fr.base = cbase
+                a1 := a3
+                a1 -= a2
+                a1 -= 1                     // call_slot = cbase - nargs - 1
+                mem32[s_fr + 24] = a1       // fr.func_slot
+                a1 := a0
+                a1 >>= 24                   // C
+                if a1 == 0 then
+                    a1 = 0xFFFF
+                else
+                    a1 -= 1
+                end
+                mem32[s_fr + 28] = a1       // fr.ret_want
+                t1 = 0
+                mem32[s_fr + 32] = t1       // fr.is_pcall = 0
+                mem32[s_fr + 36] = t0       // fr.num_locals = cms
+                mem32[s_fr + 40] = t1       // fr.msgh_slot = 0
+                t1 = mem32[s_vm + 140]
+                t1 += 1
+                mem32[s_vm + 140] = t1
+                a3 += t0
+                mem32[s_vm + 136] = a3      // vm.stack_top = cbase + cms
+                t0 = mem64[a5 + 16]
+                s_pc = mem64[t0 + 0]
+                mem64[stack + frame.code_base] = s_pc
+                t0 = mem64[a5 + 24]
+                mem64[stack + frame.consts] = t0
+                goto .dispatch
             end
             // Check stack headroom: cbase + cms + 16 <= vm.stack_cap
             t1 = mem32[s_fr + 20]           // caller fr.base
@@ -1668,6 +3679,7 @@ vm_run_fast:
             mem64[stack + frame.consts] = t0
 
             // Tier 1 JIT function-entry trigger (opt-in via vm.jit_seal_fn)
+        .op_call_jit_check:
             t0 = mem64[s_vm + 216]
             if t0 ~= 0 then
                 t1 = mem32[a5 + 72]         // cp.hot_count
@@ -1702,6 +3714,7 @@ vm_run_fast:
 
         // ---- Tier 1 JIT Invocation & OSR Deopt Handoff (a1=jit_code, a5=entry_pc) ----
         .enter_jit:
+            mem64[stack + frame.entry_fuel] = s_fuel
             mem64[s_vm + 120] = s_fuel      // sync vm.fuel for 4-arg jit_invoke
             // O(1) LRU touch when bounded code-cache slab is active
             t0 = mem64[s_vm + 232]          // vm.small_bins
@@ -1767,7 +3780,13 @@ vm_run_fast:
             // OSR deopt at bytecode PC (r0 - 1)
             r0 -= 1
             mem32[s_fr + 16] = r0           // fr.pc = deopt_pc
-            // 3-strike OSR deopt blacklist in upper 16 bits of p.hot_count
+            // Smart anti-thrashing blacklist: only strike when JIT did <= 2 fuel of work (true thrashing)
+            t0 = mem64[stack + frame.entry_fuel]
+            t0 -= s_fuel
+            if t0 >u 2 then
+                goto .reload_frame
+            end
+            // 8-strike OSR deopt blacklist in upper 16 bits of p.hot_count
             a1 = mem64[s_fr + 0]            // cl
             a1 = mem64[a1 + 16]             // p = cl.proto
             a2 = mem32[a1 + 72]             // hc = p.hot_count
@@ -1777,8 +3796,8 @@ vm_run_fast:
                 t1 = 1
                 t1 <<= 16                   // 0x10000
                 a2 += t1
-                t1 = 3
-                t1 <<= 16                   // 0x30000
+                t1 = 8
+                t1 <<= 16                   // 0x80000
                 if a2 >=u t1 then
                     mem32[a1 + 72] = t0     // blacklisted; demote LRU to 0 so slab reclaims it first
                     t0 = mem64[s_vm + 232]
@@ -1836,6 +3855,60 @@ vm_run_fast:
             a3 += s_base                    // &R(A) = fn_v
             t0 = mem32[a3 + 0]
             if t0 ~= KVAL_CLOSURE then
+                // Fast inline tailcall `return setmetatable(tbl, mt)` (2 args, non-pcall, ret_want == 1)
+                if t0 == KVAL_NATIVE then
+                    if a2 == 2 then
+                        t1 = mem32[a3 + 4]
+                        if t1 == NATIVE_SETMETATABLE then
+                            t0 = mem32[s_fr + 32]   // fr.is_pcall
+                            t1 = mem32[s_fr + 28]   // fr.ret_want
+                            if t0 == 0 then
+                                if t1 == 1 then
+                                    t0 = mem32[a3 + 16] // tbl.tag
+                                    t1 = mem32[a3 + 32] // mt.tag
+                                    if t0 == KVAL_TABLE then
+                                        if t1 == KVAL_TABLE then
+                                            a4 = mem64[a3 + 24] // tbl
+                                            t0 = mem64[a4 + 56] // old metatable
+                                            if t0 == 0 then
+                                                if s_fuel == 0 then
+                                                    goto .fuel_zero
+                                                end
+                                                s_fuel -= 1
+                                                a5 = mem64[a3 + 40] // mt
+                                                mem64[a4 + 56] = a5
+                                                // Backward GC barrier on tbl (a4)
+                                                t0 = mem8[a4 + 9]
+                                                if t0 == 3 then
+                                                    t1 = mem8[s_vm + 204]
+                                                    if t1 == 1 then
+                                                        t0 = 2
+                                                        mem8[a4 + 9] = t0
+                                                        t1 = mem64[s_vm + 184]
+                                                        mem64[a4 + 48] = t1
+                                                        mem64[s_vm + 184] = a4
+                                                    end
+                                                end
+                                                // Write tbl to vm.stack[fr.func_slot] and pop frame!
+                                                a2 = mem32[s_fr + 24] // fslot
+                                                a3 := a2
+                                                a3 <<= 4
+                                                t0 = mem64[s_vm + 56] // vm.stack
+                                                a3 += t0
+                                                t1 = KVAL_TABLE
+                                                mem64[a3 + 0] = t1
+                                                mem64[a3 + 8] = a4
+                                                a2 += 1
+                                                mem32[s_vm + 148] = a2
+                                                goto .op_ret_pop
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
                 goto .slow
             end
             a4 = mem64[a3 + 8]              // ccl
@@ -1931,16 +4004,70 @@ vm_run_fast:
             end
             goto .dispatch
 
-        // ---- OP_RETURN (single return, non-pcall, no frame-local open_upvals fast path!) ----
+        // ---- OP_VARARG: copy C-1 unnamed stack-backed varargs into R(A..) ----
+        .op_vararg:
+            a2 := a0
+            a2 >>= 24                       // C
+            if a2 == 0 then
+                goto .slow                  // MULTRET handled in slow path
+            end
+            a2 -= 1                         // count = C - 1
+            a3 = mem64[s_fr + 8]            // fr.vararg_tab
+            t0 := a3
+            t0 &= 1
+            if t0 == 0 then
+                goto .slow                  // named vararg KTable -> slow path
+            end
+            a3 >>= 1                        // extra = n
+            if s_fuel <u a2 then
+                goto .slow
+            end
+            s_fuel -= a2
+            a1 := a0
+            a1 >>= 8
+            a1 &= 0xFF                      // A
+            t0 = mem32[s_fr + 20]           // fr.base
+            t0 += a1                        // dst_s = base + A
+            t0 += a2                        // dst_s + count
+            t1 = mem32[s_vm + 192]          // stack_cap
+            if t0 >=u t1 then
+                goto .slow
+            end
+            mem32[s_vm + 148] = t0          // vm.last_nret = dst_s + count
+            t1 = mem32[s_vm + 136]          // vm.stack_top
+            if t0 >u t1 then
+                mem32[s_vm + 136] = t0
+            end
+            a1 <<= 4
+            a1 += s_base                    // dst = &R(A)
+            a4 := a3
+            a4 <<= 4
+            a5 := s_base
+            a5 -= a4                        // src = &vm.stack[base - extra]
+            a4 = 0                          // i = 0
+            while a4 <u a2 do
+                if a4 <u a3 then
+                    t0 = mem64[a5 + 0]
+                    t1 = mem64[a5 + 8]
+                    mem64[a1 + 0] = t0
+                    mem64[a1 + 8] = t1
+                    a5 += 16
+                else
+                    t0 = 0
+                    mem64[a1 + 0] = t0
+                    mem64[a1 + 8] = t0
+                end
+                a1 += 16
+                a4 += 1
+            end
+            goto .dispatch
+
+        // ---- OP_RETURN (single return, non-pcall/pcall, sorted open_upvals fast path!) ----
         .op_return:
-            t0 = mem64[s_vm + 88]           // vm.open_upvals
+            t0 = mem64[s_vm + 88]           // vm.open_upvals (sorted descending)
             if t0 ~= 0 then
-                // If current frame's proto has no child protos (proto_len == 0), it cannot have open upvals in its own frame!
-                t1 = mem64[s_fr + 0]        // cur cl
-                t1 = mem64[t1 + 16]         // cur p
-                t1 = mem64[t1 + 16]         // cur p.imm
-                t1 = mem32[t1 + 32]         // cur imm.proto_len
-                if t1 ~= 0 then
+                t0 = mem64[t0 + 16]         // head uv.v
+                if t0 >=u s_base then
                     goto .slow
                 end
             end
@@ -1951,10 +4078,43 @@ vm_run_fast:
                 goto .slow
             end
             t0 = mem32[s_fr + 32]           // fr.is_pcall
-            if t0 ~= 0 then
-                goto .slow
-            end
             t1 = mem32[s_fr + 28]           // fr.ret_want
+            if t0 ~= 0 then
+                // Fast pcall single-return path (is_pcall == 1, ret_want <= 2)
+                if t0 ~= 1 then
+                    goto .slow
+                end
+                if t1 >u 2 then
+                    goto .slow
+                end
+                a1 := a0
+                a1 >>= 8
+                a1 &= 0xFF
+                a1 <<= 4
+                a1 += s_base                // &R(A)
+                a2 = mem32[s_fr + 24]       // fslot
+                a3 := a2
+                a3 <<= 4
+                t0 = mem64[s_vm + 56]       // vm.stack
+                a3 += t0                    // &vm.stack[fslot]
+                if t1 >=u 1 then
+                    a4 = KVAL_BOOL
+                    mem32[a3 + 0] = a4
+                    a4 = 1
+                    mem32[a3 + 4] = a4
+                    a4 = 0
+                    mem64[a3 + 8] = a4
+                end
+                if t1 == 2 then
+                    a4 = mem64[a1 + 0]
+                    a5 = mem64[a1 + 8]
+                    mem64[a3 + 16] = a4
+                    mem64[a3 + 24] = a5
+                end
+                a2 += t1                    // fslot + ret_want
+                mem32[s_vm + 148] = a2
+                goto .op_ret_pop
+            end
             if t1 ~= 1 then
                 goto .slow
             end
@@ -1978,6 +4138,7 @@ vm_run_fast:
             a2 += 1
             mem32[s_vm + 148] = a2          // vm.last_nret = fslot + 1
 
+        .op_ret_pop:
             // Pop frame
             t1 = mem32[s_vm + 140]
             t1 -= 1
@@ -2052,6 +4213,23 @@ vm_run_fast:
             // r0 = -1
 
         .done:
+            t1 = mem64[stack + frame.stop_fc]
+            if t1 == 0 then
+                t0 = mem64[s_vm + 248]      // vm.running_coro
+                if t0 ~= 0 then
+                    t1 = mem32[t0 + 12]     // co.gc.aux32 (direct-switch flag)
+                    if t1 ~= 0 then
+                        mem64[s_vm + 120] = s_fuel
+                        a1 := r0            // err_rc (0 or -1)
+                        a0 := s_vm
+                        invoke vm.vm_coro_finish_direct
+                        s_fuel = mem64[s_vm + 120]
+                        if r0 == 1 then
+                            goto .reload_frame
+                        end
+                    end
+                end
+            end
         end
         ret
     end

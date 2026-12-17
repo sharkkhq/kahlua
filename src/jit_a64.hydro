@@ -29,6 +29,11 @@ const KVAL_FLOAT:   u32 = 3
 const KVAL_STR:     u32 = 4
 const KVAL_TABLE:   u32 = 5
 const KVAL_CLOSURE: u32 = 6
+const KVAL_NATIVE:  u32 = 7
+const KVAL_TOMB:    u32 = 9
+
+const NATIVE_MATH_ABS:  u32 = 40
+const NATIVE_MATH_SQRT: u32 = 48
 
 const OP_NOP:          u32 = 0
 const OP_MOVE:         u32 = 1
@@ -36,11 +41,13 @@ const OP_LOAD_BOOL:    u32 = 3
 const OP_LOAD_I:       u32 = 4
 const OP_LOAD_K:       u32 = 5
 const OP_GET_UPVAL:    u32 = 8
+const OP_SET_UPVAL:    u32 = 9
 const OP_CLOSE:        u32 = 10
 const OP_GET_TABLE:    u32 = 15
 const OP_SET_TABLE:    u32 = 16
 const OP_GET_FIELD:    u32 = 17
 const OP_SET_FIELD:    u32 = 18
+const OP_SELF:         u32 = 20
 const OP_ADD:          u32 = 21
 const OP_SUB:          u32 = 22
 const OP_MUL:          u32 = 23
@@ -48,6 +55,13 @@ const OP_DIV:          u32 = 24
 const OP_IDIV:         u32 = 25
 const OP_MOD:          u32 = 26
 const OP_ADDI:         u32 = 28
+const OP_BAND:         u32 = 29
+const OP_BOR:          u32 = 30
+const OP_BXOR:         u32 = 31
+const OP_SHL:          u32 = 32
+const OP_SHR:          u32 = 33
+const OP_UNM:          u32 = 34
+const OP_BNOT:         u32 = 35
 const OP_EQ:           u32 = 39
 const OP_NEQ:          u32 = 40
 const OP_LT:           u32 = 41
@@ -770,14 +784,40 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
     jb_patch_b26(jb, j_after, jb.len)
 end
 
+// Guard that no open upvalue lives at >= &R(thresh) using descending-sorted vm.open_upvals head.
+function emit_guard_no_open_uv(jb: *JitBuf, thresh_disp: u32, pc: u32, epi_sent: u32)
+    emit_ldr_x(jb, 15, 19, 88)
+    local j_ok: u32 = emit_cbz_placeholder(jb, true, 15)
+    emit_ldr_x(jb, 15, 15, 16)
+    if thresh_disp == 0 then
+        emit_cmp_x_rr(jb, 15, 20)
+    else
+        emit_add_x_u32(jb, 14, 20, thresh_disp)
+        emit_cmp_x_rr(jb, 15, 14)
+    end
+    emit_guard_deopt(jb, CC_LO, pc, epi_sent)
+    jb_patch_b19(jb, j_ok, jb.len)
+end
+
 // ---- Factored Opcode Emitters ----
 
-function jit_emit_div(jb: *JitBuf, instr: u32, pc: u32, epi_sent: u32)
-    local da: u32 = ((instr >> 8) & 0xFF) * 16
-    local db: u32 = ((instr >> 16) & 0xFF) * 16
-    local dc: u32 = ((instr >> 24) & 0xFF) * 16
-    emit_load_f64_d(jb, 0, db, pc, epi_sent)
-    emit_load_f64_d(jb, 1, dc, pc, epi_sent)
+function jit_emit_div(jb: *JitBuf, instr: u32, known_flt: u64, pc: u32, epi_sent: u32)
+    local a: u32 = (instr >> 8) & 0xFF
+    local b: u32 = (instr >> 16) & 0xFF
+    local cc: u32 = (instr >> 24) & 0xFF
+    local da: u32 = a * 16
+    local db: u32 = b * 16
+    local dc: u32 = cc * 16
+    if is_known_int(known_flt, b) then
+        emit_ldr_d(jb, 0, 20, db + 8)
+    else
+        emit_load_f64_d(jb, 0, db, pc, epi_sent)
+    end
+    if is_known_int(known_flt, cc) then
+        emit_ldr_d(jb, 1, 20, dc + 8)
+    else
+        emit_load_f64_d(jb, 1, dc, pc, epi_sent)
+    end
     // fdiv d0, d0, d1
     jb_u32(jb, 0x1E611800)
     emit_st_tag(jb, da, KVAL_FLOAT)
@@ -826,7 +866,7 @@ function jit_emit_mod_idiv(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi
     return ki
 end
 
-function jit_emit_arith(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_sent: u32): u64
+function jit_emit_arith(jb: *JitBuf, instr: u32, known_int: u64, known_flt: u64, pc: u32, epi_sent: u32): (u64, u64)
     local op: u32 = instr & 0xFF
     local a: u32 = (instr >> 8) & 0xFF
     local b: u32 = (instr >> 16) & 0xFF
@@ -848,7 +888,31 @@ function jit_emit_arith(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_se
         end
         emit_st_tag(jb, da, KVAL_INT)
         emit_str_x(jb, 9, 20, da + 8)
-        return set_known_int(known_int, a)
+        return set_known_int(known_int, a), clr_known_int(known_flt, a)
+    end
+    local b_flt: bool = is_known_int(known_flt, b)
+    local c_flt: bool = is_known_int(known_flt, cc)
+    if b_flt or c_flt then
+        if b_flt then
+            emit_ldr_d(jb, 0, 20, db + 8)
+        else
+            emit_load_f64_d(jb, 0, db, pc, epi_sent)
+        end
+        if c_flt then
+            emit_ldr_d(jb, 1, 20, dc + 8)
+        else
+            emit_load_f64_d(jb, 1, dc, pc, epi_sent)
+        end
+        if op == OP_ADD then
+            jb_u32(jb, 0x1E612800) // fadd d0, d0, d1
+        elseif op == OP_SUB then
+            jb_u32(jb, 0x1E613800) // fsub d0, d0, d1
+        else
+            jb_u32(jb, 0x1E610800) // fmul d0, d0, d1
+        end
+        emit_st_tag(jb, da, KVAL_FLOAT)
+        emit_str_d(jb, 0, 20, da + 8)
+        return clr_known_int(known_int, a), set_known_int(known_flt, a)
     end
     local j_flt1: u32 = 0
     local has_f1: bool = false
@@ -860,7 +924,7 @@ function jit_emit_arith(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_se
         j_flt1 = emit_bcond_placeholder(jb, CC_NE)
         has_f1 = true
     end
-    if not c_int then
+    if (not c_int) and (cc ~= b) then
         emit_ldr_w(jb, 15, 20, dc)
         emit_cmp_w_imm(jb, 15, KVAL_INT)
         j_flt2 = emit_bcond_placeholder(jb, CC_NE)
@@ -883,19 +947,29 @@ function jit_emit_arith(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_se
     if has_f1 then jb_patch_b19(jb, j_flt1, jb.len) end
     if has_f2 then jb_patch_b19(jb, j_flt2, jb.len) end
     emit_load_f64_d(jb, 0, db, pc, epi_sent)
-    emit_load_f64_d(jb, 1, dc, pc, epi_sent)
-    if op == OP_ADD then
-        jb_u32(jb, 0x1E612800) // fadd d0, d0, d1
-    elseif op == OP_SUB then
-        jb_u32(jb, 0x1E613800) // fsub d0, d0, d1
+    if cc == b then
+        if op == OP_ADD then
+            jb_u32(jb, 0x1E602800) // fadd d0, d0, d0
+        elseif op == OP_SUB then
+            jb_u32(jb, 0x1E603800) // fsub d0, d0, d0
+        else
+            jb_u32(jb, 0x1E600800) // fmul d0, d0, d0
+        end
     else
-        jb_u32(jb, 0x1E610800) // fmul d0, d0, d1
+        emit_load_f64_d(jb, 1, dc, pc, epi_sent)
+        if op == OP_ADD then
+            jb_u32(jb, 0x1E612800) // fadd d0, d0, d1
+        elseif op == OP_SUB then
+            jb_u32(jb, 0x1E613800) // fsub d0, d0, d1
+        else
+            jb_u32(jb, 0x1E610800) // fmul d0, d0, d1
+        end
     end
     emit_st_tag(jb, da, KVAL_FLOAT)
     emit_str_d(jb, 0, 20, da + 8)
 
     jb_patch_b26(jb, j_done, jb.len)
-    return clr_known_int(known_int, a)
+    return clr_known_int(known_int, a), clr_known_int(known_flt, a)
 end
 
 function jit_emit_cmp(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_sent: u32): u64
@@ -978,6 +1052,157 @@ function jit_emit_cmp(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_sent
     return clr_known_int(known_int, a)
 end
 
+function jit_emit_bitwise(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_sent: u32): u64
+    local op: u32 = instr & 0xFF
+    local a: u32 = (instr >> 8) & 0xFF
+    local b: u32 = (instr >> 16) & 0xFF
+    local cc: u32 = (instr >> 24) & 0xFF
+    local da: u32 = a * 16
+    local db: u32 = b * 16
+    local dc: u32 = cc * 16
+    if op == OP_BNOT then
+        if not is_known_int(known_int, b) then
+            emit_guard_tag(jb, db, KVAL_INT, pc, epi_sent)
+        end
+        emit_ldr_x(jb, 9, 20, db + 8)
+        jb_u32(jb, 0xAA2903E9) // mvn x9, x9
+        emit_st_tag(jb, da, KVAL_INT)
+        emit_str_x(jb, 9, 20, da + 8)
+        return set_known_int(set_known_int(known_int, b), a)
+    end
+    if not is_known_int(known_int, b) then
+        emit_guard_tag(jb, db, KVAL_INT, pc, epi_sent)
+    end
+    if not is_known_int(known_int, cc) then
+        emit_guard_tag(jb, dc, KVAL_INT, pc, epi_sent)
+    end
+    emit_ldr_x(jb, 9, 20, db + 8)
+    emit_ldr_x(jb, 10, 20, dc + 8)
+    if op == OP_BAND then
+        jb_u32(jb, 0x8A0A0129) // and x9, x9, x10
+    elseif op == OP_BOR then
+        jb_u32(jb, 0xAA0A0129) // orr x9, x9, x10
+    elseif op == OP_BXOR then
+        jb_u32(jb, 0xCA0A0129) // eor x9, x9, x10
+    else
+        // OP_SHL or OP_SHR: if x10 <u 64 -> hardware shift; else if x10 >= 0 -> 0; else deopt
+        emit_cmp_x_imm(jb, 10, 64)
+        local j_big: u32 = emit_bcond_placeholder(jb, CC_HS)
+        if op == OP_SHL then
+            jb_u32(jb, 0x9ACA2129) // lslv x9, x9, x10
+        else
+            jb_u32(jb, 0x9ACA2529) // lsrv x9, x9, x10
+        end
+        local j_sh_done: u32 = emit_b_placeholder(jb)
+        jb_patch_b19(jb, j_big, jb.len)
+        emit_cmp_x_imm(jb, 10, 0)
+        emit_guard_deopt(jb, CC_GE, pc, epi_sent)
+        emit_movz_x(jb, 9, 0, 0)
+        jb_patch_b26(jb, j_sh_done, jb.len)
+    end
+    emit_st_tag(jb, da, KVAL_INT)
+    emit_str_x(jb, 9, 20, da + 8)
+    local ki: u64 = set_known_int(known_int, b)
+    ki = set_known_int(ki, cc)
+    return set_known_int(ki, a)
+end
+
+function jit_emit_unm(jb: *JitBuf, instr: u32, known_int: u64, pc: u32, epi_sent: u32): u64
+    local a: u32 = (instr >> 8) & 0xFF
+    local b: u32 = (instr >> 16) & 0xFF
+    local da: u32 = a * 16
+    local db: u32 = b * 16
+    if is_known_int(known_int, b) then
+        emit_ldr_x(jb, 9, 20, db + 8)
+        jb_u32(jb, 0xCB0903E9) // neg x9, x9
+        emit_st_tag(jb, da, KVAL_INT)
+        emit_str_x(jb, 9, 20, da + 8)
+        return set_known_int(known_int, a)
+    end
+    emit_ldr_w(jb, 10, 20, db)
+    emit_cmp_w_imm(jb, 10, KVAL_INT)
+    local j_flt: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 9, 20, db + 8)
+    jb_u32(jb, 0xCB0903E9) // neg x9, x9
+    emit_st_tag(jb, da, KVAL_INT)
+    emit_str_x(jb, 9, 20, da + 8)
+    local j_done: u32 = emit_b_placeholder(jb)
+    jb_patch_b19(jb, j_flt, jb.len)
+    emit_cmp_w_imm(jb, 10, KVAL_FLOAT)
+    emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+    emit_ldr_x(jb, 9, 20, db + 8)
+    emit_mov_u64(jb, 10, 0x8000000000000000)
+    jb_u32(jb, 0xCA0A0129) // eor x9, x9, x10
+    emit_st_tag(jb, da, KVAL_FLOAT)
+    emit_str_x(jb, 9, 20, da + 8)
+    jb_patch_b26(jb, j_done, jb.len)
+    return clr_known_int(known_int, a)
+end
+
+// Compare ek (*KStr in x15) against compile-time constant kstr; returns j_hit b19 placeholder (or 0 if deopt-only), falls through on mismatch.
+// Clobbers x0, x14, x15.
+function emit_a64_short_kstr_eq(jb: *JitBuf, kstr: *core.KStr, kh: u32, pc: u32, epi_sent: u32): u32
+    emit_ldr_w(jb, 14, 15, 20) // w14 = ek.hash
+    emit_mov_u32(jb, 0, kh)
+    emit_cmp_w_rr(jb, 14, 0)
+    local j_ne1: u32 = emit_bcond_placeholder(jb, CC_NE)
+    local slen: u32 = kstr.len
+    if slen >= 1 and slen <= 8 then
+        emit_ldr_w(jb, 14, 15, 16) // w14 = ek.len
+        emit_cmp_w_imm(jb, 14, slen)
+        local j_ne2: u32 = emit_bcond_placeholder(jb, CC_NE)
+        emit_ldr_x(jb, 15, 15, 24) // x15 = ek.ptr
+        local sp: *const u8 = kstr.ptr
+        local j_hit: u32 = 0
+        if slen == 1 then
+            jb_u32(jb, 0x39400000 | (15 << 5) | 14) // ldrb w14, [x15]
+            emit_cmp_w_imm(jb, 14, sp[0] as u32)
+            j_hit = emit_bcond_placeholder(jb, CC_EQ)
+        elseif slen == 2 then
+            local w0: u32 = (sp[0] as u32) | ((sp[1] as u32) << 8)
+            jb_u32(jb, 0x79400000 | (15 << 5) | 14) // ldrh w14, [x15]
+            emit_mov_u32(jb, 0, w0)
+            emit_cmp_w_rr(jb, 14, 0)
+            j_hit = emit_bcond_placeholder(jb, CC_EQ)
+        elseif slen == 3 then
+            local w0: u32 = (sp[0] as u32) | ((sp[1] as u32) << 8)
+            jb_u32(jb, 0x79400000 | (15 << 5) | 14) // ldrh w14, [x15]
+            emit_mov_u32(jb, 0, w0)
+            emit_cmp_w_rr(jb, 14, 0)
+            local j_ne3: u32 = emit_bcond_placeholder(jb, CC_NE)
+            jb_u32(jb, 0x39400000 | (2 << 10) | (15 << 5) | 14) // ldrb w14, [x15, #2]
+            emit_cmp_w_imm(jb, 14, sp[2] as u32)
+            j_hit = emit_bcond_placeholder(jb, CC_EQ)
+            jb_patch_b19(jb, j_ne3, jb.len)
+        elseif slen == 4 then
+            local d0: u32 = (sp[0] as u32) | ((sp[1] as u32) << 8) | ((sp[2] as u32) << 16) | ((sp[3] as u32) << 24)
+            emit_ldr_w(jb, 14, 15, 0)
+            emit_mov_u32(jb, 0, d0)
+            emit_cmp_w_rr(jb, 14, 0)
+            j_hit = emit_bcond_placeholder(jb, CC_EQ)
+        else
+            local d0: u32 = (sp[0] as u32) | ((sp[1] as u32) << 8) | ((sp[2] as u32) << 16) | ((sp[3] as u32) << 24)
+            local off2: u32 = slen - 4
+            local d1: u32 = (sp[off2 as u64] as u32) | ((sp[(off2 + 1) as u64] as u32) << 8) | ((sp[(off2 + 2) as u64] as u32) << 16) | ((sp[(off2 + 3) as u64] as u32) << 24)
+            emit_ldr_w(jb, 14, 15, 0)
+            emit_mov_u32(jb, 0, d0)
+            emit_cmp_w_rr(jb, 14, 0)
+            local j_ne3: u32 = emit_bcond_placeholder(jb, CC_NE)
+            jb_u32(jb, 0xB8400000 | ((off2 & 0x1FF) << 12) | (15 << 5) | 14) // ldur w14, [x15, #off2]
+            emit_mov_u32(jb, 0, d1)
+            emit_cmp_w_rr(jb, 14, 0)
+            j_hit = emit_bcond_placeholder(jb, CC_EQ)
+            jb_patch_b19(jb, j_ne3, jb.len)
+        end
+        jb_patch_b19(jb, j_ne2, jb.len)
+        jb_patch_b19(jb, j_ne1, jb.len)
+        return j_hit
+    end
+    emit_deopt(jb, pc, epi_sent)
+    jb_patch_b19(jb, j_ne1, jb.len)
+    return 0
+end
+
 function jit_emit_get_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     local epi_sent: u32 = p.imm.code_len
     local da: u32 = ((instr >> 8) & 0xFF) * 16
@@ -993,32 +1218,209 @@ function jit_emit_get_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
 
     emit_guard_tag(jb, db, KVAL_TABLE, pc, epi_sent)
     emit_ldr_x(jb, 9, 20, db + 8)                 // x9 = tbl
-    emit_ldr_w(jb, 10, 9, 36)                     // w10 = tbl.hash_cap
-    emit_guard_cbnz_ok(jb, false, 10, pc, epi_sent)
-    // w10 = mask = hcap - 1
-    jb_u32(jb, 0x51000400 | (10 << 5) | 10)
-    emit_mov_u32(jb, 11, kh)                      // w11 = kh
-    // and w11, w11, w10 (zero-extends to x11)
-    jb_u32(jb, 0x0A000000 | (10 << 16) | (11 << 5) | 11)
-    emit_ldr_x(jb, 12, 9, 24)                     // x12 = tbl.entries
-    emit_add_x_lsl(jb, 11, 12, 11, 5)             // x11 = ent = entries + idx * 32
-    emit_ldr_w(jb, 10, 11, 0)                     // ent.key.tag
-    emit_cmp_w_imm(jb, 10, KVAL_STR)
-    emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
-    emit_mov_u64(jb, 12, kstr_u64)
-    emit_ldr_x(jb, 10, 11, 8)                     // ent.key.data
-    emit_cmp_x_rr(jb, 10, 12)
-    emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+    emit_ldr_w(jb, 11, 9, 36)                     // w11 = tbl.hash_cap
+    emit_guard_cbnz_ok(jb, false, 11, pc, epi_sent)
+    jb_u32(jb, 0x51000400 | (11 << 5) | 11)       // sub w11, w11, #1 (mask)
+    emit_ldr_x(jb, 10, 9, 24)                     // x10 = tbl.entries
+    emit_mov_u32(jb, 12, kh)                      // w12 = kh
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12) // and w12, w12, w11 (idx)
+    emit_mov_u32(jb, 13, 16)                      // w13 = 16 (probe cap)
+    emit_mov_u64(jb, 16, kstr_u64)                // x16 = kstr_u64
+
+    // .gf_loop:
+    local loop_off: u32 = jb.len
+    emit_add_x_lsl(jb, 17, 10, 12, 5)             // x17 = ent = entries + idx * 32
+    emit_ldr_w(jb, 14, 17, 0)                     // w14 = ent.key.tag
+    emit_cmp_w_imm(jb, 14, KVAL_STR)
+    local j_not_str: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 17, 8)                     // x15 = ek
+    emit_cmp_x_rr(jb, 15, 16)
+    local j_hit1: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    local j_hit2: u32 = emit_a64_short_kstr_eq(jb, kstr, kh, pc, epi_sent)
+    local j_next1: u32 = emit_b_placeholder(jb)
+
+    // .gf_not_str:
+    jb_patch_b19(jb, j_not_str, jb.len)
+    local j_next2: u32 = emit_cbnz_placeholder(jb, false, 14) // cbnz w14, .gf_next
+    // Empty slot: if tbl.metatable ~= 0 deopt (__index), else R(A) = nil
+    emit_ldr_x(jb, 14, 9, 56)
+    emit_guard_cbz_ok(jb, true, 14, pc, epi_sent)
+    emit_str_x(jb, 31, 20, da)
+    emit_str_x(jb, 31, 20, da + 8)
+    local j_done_nil: u32 = emit_b_placeholder(jb)
+
+    // .gf_next:
+    jb_patch_b26(jb, j_next1, jb.len)
+    jb_patch_b19(jb, j_next2, jb.len)
+    jb_u32(jb, 0x51000400 | (13 << 5) | 13)       // sub w13, w13, #1
+    emit_guard_cbnz_ok(jb, false, 13, pc, epi_sent)
+    jb_u32(jb, 0x11000400 | (12 << 5) | 12)       // add w12, w12, #1
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12) // and w12, w12, w11
+    local j_back: u32 = emit_b_placeholder(jb)
+    jb_patch_b26(jb, j_back, loop_off)
+
+    // .gf_hit:
+    jb_patch_b19(jb, j_hit1, jb.len)
+    if j_hit2 ~= 0 then jb_patch_b19(jb, j_hit2, jb.len) end
     // If ent.val.tag == KVAL_NIL and tbl.metatable ~= 0 -> deopt (__index)
-    emit_ldr_w(jb, 12, 11, 16)
-    local j_mt_ok: u32 = emit_cbnz_placeholder(jb, false, 12)
-    emit_ldr_x(jb, 12, 9, 56)
-    emit_guard_cbz_ok(jb, true, 12, pc, epi_sent)
+    emit_ldr_w(jb, 14, 17, 16)
+    local j_mt_ok: u32 = emit_cbnz_placeholder(jb, false, 14)
+    emit_ldr_x(jb, 14, 9, 56)
+    emit_guard_cbz_ok(jb, true, 14, pc, epi_sent)
     jb_patch_b19(jb, j_mt_ok, jb.len)
-    emit_ldr_x(jb, 9, 11, 16)
-    emit_ldr_x(jb, 10, 11, 24)
-    emit_str_x(jb, 9, 20, da)
-    emit_str_x(jb, 10, 20, da + 8)
+    emit_ldr_x(jb, 14, 17, 16)
+    emit_ldr_x(jb, 15, 17, 24)
+    emit_str_x(jb, 14, 20, da)
+    emit_str_x(jb, 15, 20, da + 8)
+    jb_patch_b26(jb, j_done_nil, jb.len)
+end
+
+function jit_emit_self(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
+    local epi_sent: u32 = p.imm.code_len
+    local a: u32 = (instr >> 8) & 0xFF
+    local da: u32 = a * 16
+    local da1: u32 = (a + 1) * 16
+    local db: u32 = ((instr >> 16) & 0xFF) * 16
+    local cc: u32 = (instr >> 24) & 0xFF
+    if cc >= p.imm.const_len or p.consts[cc as u64].tag ~= KVAL_STR then
+        emit_deopt(jb, pc, epi_sent)
+        return
+    end
+    local kstr: *core.KStr = p.consts[cc as u64].data as *core.KStr
+    local kstr_u64: u64 = kstr as u64
+    local kh: u32 = kstr.hash
+
+    emit_guard_tag(jb, db, KVAL_TABLE, pc, epi_sent)
+    emit_ldr_x(jb, 14, 20, db)
+    emit_ldr_x(jb, 9, 20, db + 8)                 // x9 = tbl
+    emit_str_x(jb, 14, 20, da1)
+    emit_str_x(jb, 9, 20, da1 + 8)
+
+    // Probe tbl directly if hash_cap != 0
+    emit_ldr_w(jb, 11, 9, 36)
+    local j_try_mt0: u32 = emit_cbz_placeholder(jb, false, 11)
+    jb_u32(jb, 0x51000400 | (11 << 5) | 11)
+    emit_ldr_x(jb, 10, 9, 24)
+    emit_mov_u32(jb, 12, kh)
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12)
+    emit_mov_u32(jb, 13, 8)
+    emit_mov_u64(jb, 16, kstr_u64)
+
+    local p0_loop: u32 = jb.len
+    emit_add_x_lsl(jb, 17, 10, 12, 5)
+    emit_ldr_w(jb, 14, 17, 0)
+    emit_cmp_w_imm(jb, 14, KVAL_STR)
+    local j_p0_nstr: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 17, 8)
+    emit_cmp_x_rr(jb, 15, 16)
+    local j_p0_hit1: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    local j_p0_hit2: u32 = emit_a64_short_kstr_eq(jb, kstr, kh, pc, epi_sent)
+    local j_p0_next1: u32 = emit_b_placeholder(jb)
+    jb_patch_b19(jb, j_p0_nstr, jb.len)
+    local j_try_mt1: u32 = emit_cbz_placeholder(jb, false, 14)
+    jb_patch_b26(jb, j_p0_next1, jb.len)
+    jb_u32(jb, 0x51000400 | (13 << 5) | 13)
+    emit_guard_cbnz_ok(jb, false, 13, pc, epi_sent)
+    jb_u32(jb, 0x11000400 | (12 << 5) | 12)
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12)
+    local j_p0_back: u32 = emit_b_placeholder(jb)
+    jb_patch_b26(jb, j_p0_back, p0_loop)
+
+    jb_patch_b19(jb, j_p0_hit1, jb.len)
+    if j_p0_hit2 ~= 0 then jb_patch_b19(jb, j_p0_hit2, jb.len) end
+    emit_ldr_w(jb, 14, 17, 16)
+    local j_hit_direct: u32 = emit_cbnz_placeholder(jb, false, 14)
+
+    // .try_mt: x9 = tbl.metatable
+    jb_patch_b19(jb, j_try_mt0, jb.len)
+    jb_patch_b19(jb, j_try_mt1, jb.len)
+    emit_ldr_x(jb, 9, 9, 56)
+    emit_guard_cbnz_ok(jb, true, 9, pc, epi_sent)
+    emit_ldr_w(jb, 11, 9, 36)
+    emit_guard_cbnz_ok(jb, false, 11, pc, epi_sent)
+    jb_u32(jb, 0x51000400 | (11 << 5) | 11)
+    emit_ldr_x(jb, 16, 19, 232)                   // vm.small_bins
+    emit_guard_cbnz_ok(jb, true, 16, pc, epi_sent)
+    emit_ldr_w(jb, 16, 16, 328)                   // w16 = hash("__index")
+    emit_ldr_x(jb, 10, 9, 24)
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (16 << 5) | 12) // w12 = w16 & w11
+    emit_mov_u32(jb, 13, 8)
+
+    local mt_loop: u32 = jb.len
+    emit_add_x_lsl(jb, 17, 10, 12, 5)
+    emit_ldr_w(jb, 14, 17, 0)
+    emit_guard_cbnz_ok(jb, false, 14, pc, epi_sent)
+    emit_cmp_w_imm(jb, 14, KVAL_STR)
+    local j_mt_n1: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 17, 8)
+    emit_ldr_w(jb, 14, 15, 16)
+    emit_cmp_w_imm(jb, 14, 7)
+    local j_mt_n2: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_w(jb, 14, 15, 20)
+    emit_cmp_w_rr(jb, 14, 16)
+    local j_mt_n3: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 15, 24)
+    emit_ldr_w(jb, 14, 15, 0)
+    emit_mov_u32(jb, 0, 0x6E695F5F)
+    emit_cmp_w_rr(jb, 14, 0)
+    local j_mt_n4: u32 = emit_bcond_placeholder(jb, CC_NE)
+    jb_u32(jb, 0xB8400000 | (3 << 12) | (15 << 5) | 14) // ldur w14, [x15, #3]
+    emit_mov_u32(jb, 0, 0x7865646E)
+    emit_cmp_w_rr(jb, 14, 0)
+    local j_mt_found: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    jb_patch_b19(jb, j_mt_n1, jb.len)
+    jb_patch_b19(jb, j_mt_n2, jb.len)
+    jb_patch_b19(jb, j_mt_n3, jb.len)
+    jb_patch_b19(jb, j_mt_n4, jb.len)
+    jb_u32(jb, 0x51000400 | (13 << 5) | 13)
+    emit_guard_cbnz_ok(jb, false, 13, pc, epi_sent)
+    jb_u32(jb, 0x11000400 | (12 << 5) | 12)
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12)
+    local j_mt_back: u32 = emit_b_placeholder(jb)
+    jb_patch_b26(jb, j_mt_back, mt_loop)
+
+    jb_patch_b19(jb, j_mt_found, jb.len)
+    emit_ldr_w(jb, 14, 17, 16)
+    emit_cmp_w_imm(jb, 14, KVAL_TABLE)
+    emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+    emit_ldr_x(jb, 9, 17, 24)
+    emit_ldr_w(jb, 11, 9, 36)
+    emit_guard_cbnz_ok(jb, false, 11, pc, epi_sent)
+    jb_u32(jb, 0x51000400 | (11 << 5) | 11)
+    emit_ldr_x(jb, 10, 9, 24)
+    emit_mov_u32(jb, 12, kh)
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12)
+    emit_mov_u32(jb, 13, 8)
+    emit_mov_u64(jb, 16, kstr_u64)
+
+    local p1_loop: u32 = jb.len
+    emit_add_x_lsl(jb, 17, 10, 12, 5)
+    emit_ldr_w(jb, 14, 17, 0)
+    emit_guard_cbnz_ok(jb, false, 14, pc, epi_sent)
+    emit_cmp_w_imm(jb, 14, KVAL_STR)
+    local j_p1_nstr: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 17, 8)
+    emit_cmp_x_rr(jb, 15, 16)
+    local j_p1_hit1: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    local j_p1_hit2: u32 = emit_a64_short_kstr_eq(jb, kstr, kh, pc, epi_sent)
+    jb_patch_b19(jb, j_p1_nstr, jb.len)
+    jb_u32(jb, 0x51000400 | (13 << 5) | 13)
+    emit_guard_cbnz_ok(jb, false, 13, pc, epi_sent)
+    jb_u32(jb, 0x11000400 | (12 << 5) | 12)
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12)
+    local j_p1_back: u32 = emit_b_placeholder(jb)
+    jb_patch_b26(jb, j_p1_back, p1_loop)
+
+    jb_patch_b19(jb, j_p1_hit1, jb.len)
+    if j_p1_hit2 ~= 0 then jb_patch_b19(jb, j_p1_hit2, jb.len) end
+    emit_ldr_w(jb, 14, 17, 16)
+    emit_guard_cbnz_ok(jb, false, 14, pc, epi_sent)
+
+    jb_patch_b19(jb, j_hit_direct, jb.len)
+    emit_ldr_x(jb, 14, 17, 16)
+    emit_ldr_x(jb, 15, 17, 24)
+    emit_str_x(jb, 14, 20, da)
+    emit_str_x(jb, 15, 20, da + 8)
 end
 
 // Inline incremental GC backward write barrier for KTable in x_tbl (clobbers x14, x15; x19 = vm).
@@ -1055,38 +1457,60 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     emit_ldr_w(jb, 15, 20, dc)
     emit_guard_cbnz_ok(jb, false, 15, pc, epi_sent) // R(C).tag != KVAL_NIL
     emit_ldr_x(jb, 9, 20, da + 8)                   // x9 = tbl
-    emit_ldr_w(jb, 10, 9, 36)                       // w10 = hcap
-    emit_guard_cbnz_ok(jb, false, 10, pc, epi_sent)
-    // w11 = mask = hcap - 1 (keep hcap in w10)
-    jb_u32(jb, 0x51000400 | (10 << 5) | 11)
+    emit_ldr_w(jb, 11, 9, 36)                       // w11 = hcap
+    emit_guard_cbnz_ok(jb, false, 11, pc, epi_sent)
+    jb_u32(jb, 0x51000400 | (11 << 5) | 11)         // sub w11, w11, #1 (mask)
+    emit_ldr_x(jb, 10, 9, 24)                       // x10 = tbl.entries
     emit_mov_u32(jb, 12, kh)
     jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12) // w12 = kh & mask
-    emit_ldr_x(jb, 13, 9, 24)                       // x13 = tbl.entries
-    emit_add_x_lsl(jb, 11, 13, 12, 5)               // x11 = ent
-    emit_ldr_w(jb, 12, 11, 0)                       // w12 = ent.key.tag
-    emit_cmp_w_imm(jb, 12, KVAL_STR)
-    local j_not_str: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_mov_u32(jb, 13, 16)                        // w13 = 16 (probe cap)
+    emit_mov_u64(jb, 16, kstr_u64)                  // x16 = kstr_u64
 
-    // Existing string slot: check kstr pointer equality
-    emit_mov_u64(jb, 13, kstr_u64)
-    emit_ldr_x(jb, 14, 11, 8)
-    emit_cmp_x_rr(jb, 14, 13)
-    emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
-    // If ent.val.tag == 0 -> check tbl.metatable == 0, then tbl.hash_live += 1
+    // .sf_loop:
+    local loop_off: u32 = jb.len
+    emit_add_x_lsl(jb, 17, 10, 12, 5)               // x17 = ent
+    emit_ldr_w(jb, 14, 17, 0)                       // w14 = ent.key.tag
+    emit_cmp_w_imm(jb, 14, KVAL_STR)
+    local j_not_str: u32 = emit_bcond_placeholder(jb, CC_NE)
+    emit_ldr_x(jb, 15, 17, 8)                       // x15 = ek
+    emit_cmp_x_rr(jb, 15, 16)
+    local j_hit1: u32 = emit_bcond_placeholder(jb, CC_EQ)
+    local j_hit2: u32 = emit_a64_short_kstr_eq(jb, kstr, kh, pc, epi_sent)
+    local j_next1: u32 = emit_b_placeholder(jb)
+
+    // .sf_not_str:
+    jb_patch_b19(jb, j_not_str, jb.len)
+    local j_nil: u32 = emit_cbz_placeholder(jb, false, 14) // cbz w14, .sf_nil
+    emit_cmp_w_imm(jb, 14, KVAL_TOMB)
+    emit_guard_deopt(jb, CC_NE, pc, epi_sent)       // tomb -> slow reuse
+
+    // .sf_next:
+    jb_patch_b26(jb, j_next1, jb.len)
+    jb_u32(jb, 0x51000400 | (13 << 5) | 13)         // sub w13, w13, #1
+    emit_guard_cbnz_ok(jb, false, 13, pc, epi_sent)
+    jb_u32(jb, 0x11000400 | (12 << 5) | 12)         // add w12, w12, #1
+    jb_u32(jb, 0x0A000000 | (11 << 16) | (12 << 5) | 12)
+    local j_back: u32 = emit_b_placeholder(jb)
+    jb_patch_b26(jb, j_back, loop_off)
+
+    // .sf_hit:
+    jb_patch_b19(jb, j_hit1, jb.len)
+    if j_hit2 ~= 0 then jb_patch_b19(jb, j_hit2, jb.len) end
     // Keep old ent.val.tag in w12 for soft-deleted revival barrier check.
-    emit_ldr_w(jb, 12, 11, 16)
+    emit_ldr_w(jb, 12, 17, 16)
     local j_live_ok: u32 = emit_cbnz_placeholder(jb, false, 12)
     emit_ldr_x(jb, 14, 9, 56)
     emit_guard_cbz_ok(jb, true, 14, pc, epi_sent)
+    emit_str_x(jb, 16, 17, 8)                       // replace soft-deleted key with live kstr
     emit_ldr_w(jb, 14, 9, 44)
-    jb_u32(jb, 0x11000400 | (14 << 5) | 14) // add w14, w14, #1
+    jb_u32(jb, 0x11000400 | (14 << 5) | 14)         // add w14, w14, #1
     emit_str_w(jb, 14, 9, 44)
     jb_patch_b19(jb, j_live_ok, jb.len)
-    // Copy R(C) -> [x11 + 16..31]
+    // Copy R(C) -> [x17 + 16..31]
     emit_ldr_x(jb, 13, 20, dc)
     emit_ldr_x(jb, 14, 20, dc + 8)
-    emit_str_x(jb, 13, 11, 16)
-    emit_str_x(jb, 14, 11, 24)
+    emit_str_x(jb, 13, 17, 16)
+    emit_str_x(jb, 14, 17, 24)
     // Skip barrier only if old tag (w12) != 0 AND new val.tag (w13) < KVAL_STR (4)
     local j_bar_rev: u32 = emit_cbz_placeholder(jb, false, 12)
     emit_cmp_w_imm(jb, 13, KVAL_STR)
@@ -1096,28 +1520,27 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_patch_b19(jb, j_skip_bar, jb.len)
     local j_done: u32 = emit_b_placeholder(jb)
 
-    // .check_nil:
-    jb_patch_b19(jb, j_not_str, jb.len)
-    emit_guard_cbz_ok(jb, false, 12, pc, epi_sent)
+    // .sf_nil:
+    jb_patch_b19(jb, j_nil, jb.len)
     // Empty slot: if tbl.metatable ~= 0 -> deopt (__newindex)
     emit_ldr_x(jb, 13, 9, 56)
     emit_guard_cbz_ok(jb, true, 13, pc, epi_sent)
     // max_load = hcap - (hcap >> 2)
-    jb_u32(jb, 0x53027C00 | (10 << 5) | 13)              // lsr w13, w10, #2
+    emit_ldr_w(jb, 10, 9, 36)                       // w10 = hcap
+    jb_u32(jb, 0x53027C00 | (10 << 5) | 13)         // lsr w13, w10, #2
     jb_u32(jb, 0x4B000000 | (13 << 16) | (10 << 5) | 10) // sub w10, w10, w13
-    emit_ldr_w(jb, 13, 9, 40)                            // w13 = tbl.hash_used
+    emit_ldr_w(jb, 13, 9, 40)                       // w13 = tbl.hash_used
     emit_cmp_w_rr(jb, 13, 10)
     emit_guard_deopt(jb, CC_LO, pc, epi_sent)
-    // Store KVAL_STR + kstr_u64 to [x11 + 0..15]
+    // Store KVAL_STR + kstr_u64 (x16) to [x17 + 0..15]
     emit_movz_x(jb, 14, KVAL_STR, 0)
-    emit_str_x(jb, 14, 11, 0)
-    emit_mov_u64(jb, 14, kstr_u64)
-    emit_str_x(jb, 14, 11, 8)
-    // Copy R(C) -> [x11 + 16..31]
+    emit_str_x(jb, 14, 17, 0)
+    emit_str_x(jb, 16, 17, 8)
+    // Copy R(C) -> [x17 + 16..31]
     emit_ldr_x(jb, 14, 20, dc)
     emit_ldr_x(jb, 15, 20, dc + 8)
-    emit_str_x(jb, 14, 11, 16)
-    emit_str_x(jb, 15, 11, 24)
+    emit_str_x(jb, 14, 17, 16)
+    emit_str_x(jb, 15, 17, 24)
     // tbl.hash_used += 1; tbl.hash_live += 1
     jb_u32(jb, 0x11000400 | (13 << 5) | 13)
     emit_str_w(jb, 13, 9, 40)
@@ -1139,7 +1562,52 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     local nargs: u32 = b - 1
     local can_self_rec: bool = ((p.imm.flags & PROTO_VARARG) == 0)
 
-    emit_guard_tag(jb, da, KVAL_CLOSURE, pc, epi_sent)
+    local j_nat_done1: u32 = 0
+    local j_nat_done2: u32 = 0
+    local j_nat_done3: u32 = 0
+    if nargs == 1 then
+        emit_ldr_w(jb, 9, 20, da)
+        emit_cmp_w_imm(jb, 9, KVAL_CLOSURE)
+        local j_is_cl: u32 = emit_bcond_placeholder(jb, CC_EQ)
+        emit_cmp_w_imm(jb, 9, KVAL_NATIVE)
+        emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+        emit_ldr_w(jb, 9, 20, da + 4)               // w9 = nat_id
+        emit_cmp_w_imm(jb, 9, NATIVE_MATH_SQRT)
+        local j_not_sqrt: u32 = emit_bcond_placeholder(jb, CC_NE)
+        emit_load_f64_d(jb, 0, da + 16, pc, epi_sent)
+        emit_fuel_check(jb, fuel_sent)
+        jb_u32(jb, 0x1E61C000)                      // fsqrt d0, d0
+        emit_st_tag(jb, da, KVAL_FLOAT)
+        emit_str_d(jb, 0, 20, da + 8)
+        j_nat_done1 = emit_b_placeholder(jb)
+        // .not_sqrt: check math.abs
+        jb_patch_b19(jb, j_not_sqrt, jb.len)
+        emit_cmp_w_imm(jb, 9, NATIVE_MATH_ABS)
+        emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+        emit_ldr_w(jb, 10, 20, da + 16)
+        emit_cmp_w_imm(jb, 10, KVAL_INT)
+        local j_abs_flt: u32 = emit_bcond_placeholder(jb, CC_NE)
+        emit_fuel_check(jb, fuel_sent)
+        emit_ldr_x(jb, 9, 20, da + 24)
+        emit_cmp_x_imm(jb, 9, 0)
+        jb_u32(jb, 0xDA800400 | (9 << 16) | (CC_PL << 12) | (9 << 5) | 9) // csneg x9, x9, x9, pl
+        emit_st_tag(jb, da, KVAL_INT)
+        emit_str_x(jb, 9, 20, da + 8)
+        j_nat_done2 = emit_b_placeholder(jb)
+        jb_patch_b19(jb, j_abs_flt, jb.len)
+        emit_cmp_w_imm(jb, 10, KVAL_FLOAT)
+        emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+        emit_fuel_check(jb, fuel_sent)
+        emit_ldr_x(jb, 9, 20, da + 24)
+        emit_mov_u64(jb, 10, 0x7FFFFFFFFFFFFFFF)
+        jb_u32(jb, 0x8A0A0129)                      // and x9, x9, x10
+        emit_st_tag(jb, da, KVAL_FLOAT)
+        emit_str_x(jb, 9, 20, da + 8)
+        j_nat_done3 = emit_b_placeholder(jb)
+        jb_patch_b19(jb, j_is_cl, jb.len)
+    else
+        emit_guard_tag(jb, da, KVAL_CLOSURE, pc, epi_sent)
+    end
     emit_ldr_x(jb, 9, 20, da + 8) // x9 = ccl (*KClosure)
 
     local has_self: bool = (can_self_rec and b == (p.imm.num_params + 1))
@@ -1272,6 +1740,9 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     if has_self then
         jb_patch_b26(jb, j_done, jb.len)
     end
+    if j_nat_done1 ~= 0 then jb_patch_b26(jb, j_nat_done1, jb.len) end
+    if j_nat_done2 ~= 0 then jb_patch_b26(jb, j_nat_done2, jb.len) end
+    if j_nat_done3 ~= 0 then jb_patch_b26(jb, j_nat_done3, jb.len) end
 end
 
 // ---- Prologue & Epilogue Emitters ----
@@ -1542,16 +2013,21 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
 
     // ==== BYTECODE TRANSLATION LOOP ====
     local known_int: u64 = 0
+    local known_flt: u64 = 0
     local pci: u64 = 0
     while pci < code_len_u64 and jb.oom == 0 do
         local pc: u32 = pci as u32
-        if is_target[pci] ~= 0 then known_int = 0 end
+        if is_target[pci] ~= 0 then
+            known_int = 0
+            known_flt = 0
+        end
 
         if pin_loop_end[pci] ~= 0 then
             local loop_pc: u32 = pin_loop_end[pci]
             jit_emit_pinned_loop(&jb, p, pc_off, pc, loop_pc)
             pci = (loop_pc + 1) as u64
             known_int = 0
+            known_flt = 0
         else
             pc_off[pci] = jb.len
             local instr: u32 = p.imm.code[pci]
@@ -1569,8 +2045,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 // nothing
             elseif op == OP_CLOSE then
                 if not is_leaf then
-                    emit_ldr_x(&jb, 15, 19, 88)
-                    emit_guard_cbz_ok(&jb, true, 15, pc, epi_sent)
+                    emit_guard_no_open_uv(&jb, bx * 16, pc, epi_sent)
                 end
             elseif op == OP_MOVE then
                 emit_ldr_x(&jb, 9, 20, db)
@@ -1582,11 +2057,17 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 else
                     known_int = clr_known_int(known_int, a)
                 end
+                if is_known_int(known_flt, b) then
+                    known_flt = set_known_int(known_flt, a)
+                else
+                    known_flt = clr_known_int(known_flt, a)
+                end
             elseif op == OP_LOAD_I then
                 emit_st_tag(&jb, da, KVAL_INT)
                 emit_mov_i64(&jb, 9, sbx as i64)
                 emit_str_x(&jb, 9, 20, da + 8)
                 known_int = set_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_LOAD_BOOL then
                 local bv: u32 = 0
                 if b ~= 0 then bv = 1 end
@@ -1602,6 +2083,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                     emit_b_pc(&jb, pc + 2)
                 end
                 known_int = clr_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_LOAD_K then
                 local kd: u32 = bx * 16
                 if kd + 8 <= 32760 then
@@ -1617,8 +2099,13 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_str_x(&jb, 10, 20, da + 8)
                 if bx < p.imm.const_len and p.consts[bx as u64].tag == KVAL_INT then
                     known_int = set_known_int(known_int, a)
+                    known_flt = clr_known_int(known_flt, a)
+                elseif bx < p.imm.const_len and p.consts[bx as u64].tag == KVAL_FLOAT then
+                    known_int = clr_known_int(known_int, a)
+                    known_flt = set_known_int(known_flt, a)
                 else
                     known_int = clr_known_int(known_int, a)
+                    known_flt = clr_known_int(known_flt, a)
                 end
             elseif op == OP_GET_UPVAL then
                 // x9 = self_closure.upvals[bx]
@@ -1637,13 +2124,43 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_str_x(&jb, 9, 20, da)
                 emit_str_x(&jb, 11, 20, da + 8)
                 known_int = clr_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
+            elseif op == OP_SET_UPVAL then
+                emit_ldr_x(&jb, 9, 24, 24)
+                local ud: u32 = bx * 8
+                if ud <= 32760 then
+                    emit_ldr_x(&jb, 9, 9, ud)
+                else
+                    emit_mov_u32(&jb, 10, ud)
+                    emit_add_x_rr(&jb, 9, 9, 10)
+                    emit_ldr_x(&jb, 9, 9, 0)
+                end
+                emit_ldr_x(&jb, 10, 9, 16) // uv.v: *KVal
+                emit_ldr_x(&jb, 11, 20, da)
+                emit_ldr_x(&jb, 12, 20, da + 8)
+                emit_str_x(&jb, 11, 10, 0)
+                emit_str_x(&jb, 12, 10, 8)
+                emit_cmp_w_imm(&jb, 11, KVAL_STR)
+                local j_suv_skip: u32 = emit_bcond_placeholder(&jb, CC_LO)
+                emit_gc_barrier_tbl_a64(&jb, 9) // same +9/+48 offsets for KUpval
+                jb_patch_b19(&jb, j_suv_skip, jb.len)
             elseif op == OP_ADD or op == OP_SUB or op == OP_MUL then
-                known_int = jit_emit_arith(&jb, instr, known_int, pc, epi_sent)
+                local ki, kf = jit_emit_arith(&jb, instr, known_int, known_flt, pc, epi_sent)
+                known_int = ki
+                known_flt = kf
             elseif op == OP_DIV then
-                jit_emit_div(&jb, instr, pc, epi_sent)
+                jit_emit_div(&jb, instr, known_flt, pc, epi_sent)
                 known_int = clr_known_int(known_int, a)
+                known_flt = set_known_int(known_flt, a)
             elseif op == OP_IDIV or op == OP_MOD then
                 known_int = jit_emit_mod_idiv(&jb, instr, known_int, pc, epi_sent)
+                known_flt = clr_known_int(known_flt, a)
+            elseif op == OP_BAND or op == OP_BOR or op == OP_BXOR or op == OP_SHL or op == OP_SHR or op == OP_BNOT then
+                known_int = jit_emit_bitwise(&jb, instr, known_int, pc, epi_sent)
+                known_flt = clr_known_int(known_flt, a)
+            elseif op == OP_UNM then
+                known_int = jit_emit_unm(&jb, instr, known_int, pc, epi_sent)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_ADDI then
                 if not is_known_int(known_int, b) then
                     emit_guard_tag(&jb, db, KVAL_INT, pc, epi_sent)
@@ -1659,8 +2176,10 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_str_x(&jb, 9, 20, da + 8)
                 known_int = set_known_int(known_int, b)
                 known_int = set_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_EQ or op == OP_NEQ or op == OP_LT or op == OP_LE then
                 known_int = jit_emit_cmp(&jb, instr, known_int, pc, epi_sent)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_TEST_LTI then
                 if not is_known_int(known_int, a) then
                     emit_guard_tag(&jb, da, KVAL_INT, pc, epi_sent)
@@ -1685,6 +2204,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 end
                 emit_b_pc(&jb, ((pc as i32) + 1 + sj) as u32)
                 known_int = 0
+                known_flt = 0
             elseif op == OP_JMP_FALSE or op == OP_JMP_TRUE then
                 local tgt: u32 = ((pc as i32) + 1 + sbx) as u32
                 emit_ldr_w(&jb, 9, 20, da)
@@ -1734,10 +2254,13 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 known_int = set_known_int(known_int, a + 1)
                 known_int = set_known_int(known_int, a + 2)
                 known_int = set_known_int(known_int, a + 3)
+                known_flt = clr_known_int(known_flt, a)
+                known_flt = clr_known_int(known_flt, a + 1)
+                known_flt = clr_known_int(known_flt, a + 2)
+                known_flt = clr_known_int(known_flt, a + 3)
             elseif op == OP_FOR_LOOP or op == OP_FOR_LOOP_I1 then
                 if not is_leaf then
-                    emit_ldr_x(&jb, 15, 19, 88)
-                    emit_guard_cbz_ok(&jb, true, 15, pc, epi_sent)
+                    emit_guard_no_open_uv(&jb, da + 48, pc, epi_sent)
                 end
                 if not is_known_int(known_int, a) then
                     emit_guard_tag(&jb, da, KVAL_INT, pc, epi_sent)
@@ -1758,6 +2281,8 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 jb_patch_b19(&jb, j_end, jb.len)
                 known_int = set_known_int(known_int, a)
                 known_int = set_known_int(known_int, a + 3)
+                known_flt = clr_known_int(known_flt, a)
+                known_flt = clr_known_int(known_flt, a + 3)
             elseif op == OP_GET_TABLE then
                 emit_guard_tag(&jb, db, KVAL_TABLE, pc, epi_sent)
                 if not is_known_int(known_int, cc) then
@@ -1783,6 +2308,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_str_x(&jb, 10, 20, da + 8)
                 known_int = set_known_int(known_int, cc)
                 known_int = clr_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_SET_TABLE then
                 emit_guard_tag(&jb, da, KVAL_TABLE, pc, epi_sent)
                 if not is_known_int(known_int, b) then
@@ -1816,15 +2342,20 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
             elseif op == OP_GET_FIELD then
                 jit_emit_get_field(&jb, p, instr, pc)
                 known_int = clr_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
             elseif op == OP_SET_FIELD then
                 jit_emit_set_field(&jb, p, instr, pc)
+            elseif op == OP_SELF then
+                jit_emit_self(&jb, p, instr, pc)
+                known_int = clr_known_int(clr_known_int(known_int, a), a + 1)
+                known_flt = clr_known_int(clr_known_int(known_flt, a), a + 1)
             elseif op == OP_CALL and b ~= 0 and cc == 2 then
                 jit_emit_call(&jb, p, instr, self_entry_off, pc)
                 known_int = 0
+                known_flt = 0
             elseif op == OP_TAILCALL and can_self_rec and b == (p.imm.num_params + 1) then
                 if not is_leaf then
-                    emit_ldr_x(&jb, 15, 19, 88)
-                    emit_guard_cbz_ok(&jb, true, 15, pc, epi_sent)
+                    emit_guard_no_open_uv(&jb, 0, pc, epi_sent)
                 end
                 emit_guard_tag(&jb, da, KVAL_CLOSURE, pc, epi_sent)
                 emit_ldr_x(&jb, 9, 20, da + 8)
@@ -1842,6 +2373,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 local tpos: u32 = emit_b_placeholder(&jb)
                 jb_patch_b26(&jb, tpos, self_entry_off)
                 known_int = 0
+                known_flt = 0
             elseif op == OP_RETURN and b == 2 then
                 local j_outer: u32 = emit_cbz_placeholder(&jb, true, 26)
                 // Inner native self-call return: copy R(a) -> [x20 - 16], ret!
@@ -1853,8 +2385,7 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 // Outer return:
                 jb_patch_b19(&jb, j_outer, jb.len)
                 if not is_leaf then
-                    emit_ldr_x(&jb, 15, 19, 88)
-                    emit_guard_cbz_ok(&jb, true, 15, pc, epi_sent)
+                    emit_guard_no_open_uv(&jb, 0, pc, epi_sent)
                 end
                 emit_ldr_w(&jb, 15, 22, 32) // fr.is_pcall == 0
                 emit_guard_cbz_ok(&jb, false, 15, pc, epi_sent)
@@ -1863,14 +2394,19 @@ export function jit_compile_proto(vm: *core.VmState, p: *core.KProto): *u8
                 emit_guard_deopt(&jb, CC_EQ, pc, epi_sent)
                 emit_ldr_x(&jb, 9, 20, da)
                 emit_ldr_x(&jb, 10, 20, da + 8)
-                emit_stur_x(&jb, 9, 20, -16)
-                emit_stur_x(&jb, 10, 20, -8)
+                // Write single return value to vm.stack[fr.func_slot] (handles both normal & stack-backed vararg frames!)
+                emit_ldr_w(&jb, 11, 22, 24)        // w11 = fr.func_slot
+                emit_add_x_lsl(&jb, 11, 27, 11, 4) // x11 = vm.stack + (func_slot << 4)
+                emit_str_x(&jb, 9, 11, 0)
+                emit_str_x(&jb, 10, 11, 8)
                 emit_movz_x(&jb, 0, 0, 0)
                 emit_b_pc(&jb, epi_sent)
                 known_int = 0
+                known_flt = 0
             else
                 emit_deopt(&jb, pc, epi_sent)
                 known_int = 0
+                known_flt = 0
             end
             pci += 1
         end

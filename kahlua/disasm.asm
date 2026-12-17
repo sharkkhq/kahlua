@@ -216,13 +216,13 @@ end
 contract db_f64
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract db_kval
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_op_name
@@ -234,7 +234,7 @@ end
 contract emit_const_annot
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract emit_jmp_annot
@@ -246,7 +246,7 @@ end
 contract disasm_one_proto
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function kahlua_vm_disasm_proto(vm: *core.VmState, fn_val: *const core.KVal, verbose: u32, out_buf: *u8, out_cap: u64): (u64, i32)
@@ -254,14 +254,14 @@ if_abi win64_x64
     contract kahlua_vm_disasm_proto
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0, abi.ret1
-        clobbers  abi.volatile_gp, flags
+        clobbers  abi.volatile, flags
         stack_net 0
     end
 else
 contract kahlua_vm_disasm_proto
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 end
@@ -617,7 +617,7 @@ hex_digit:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0
-        frame save abi.s0, locals(e0: u64), align 16
+        frame save abi.s0, align 16
             r_s0 := a0
             r_s0 = zext8(r_s0)
         // @loc disasm.hydro:170
@@ -631,13 +631,10 @@ hex_digit:
             goto .ret
             end
         // @loc disasm.hydro:173
-            t0 = 65
-            mem64[stack + frame.e0] = t0
             t0 := r_s0
             t0 -= 10
             t0 = zext8(t0)
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 65
             t0 += t1
             t0 = zext8(t0)
             t0 = zext8(t0)
@@ -822,14 +819,11 @@ db_frac6:
         // @loc disasm.hydro:206
             r_s1 -= 1
         // @loc disasm.hydro:207
-            t0 = 48
-            mem64[stack + frame.e0] = t0
             a0 := r_s2
             a1 = 10
             invoke rt.rt_umod_u64
             t0 := r0
-            t1 := t0
-            t0 = mem64[stack + frame.e0]
+            t1 = 48
             t0 += t1
             t0 = zext8(t0)
             addr_stack @t1, frame.l2
@@ -4549,9 +4543,9 @@ kahlua_vm_disasm_proto:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=702470a316c5c4676ed0b07d088053cc210bb7a4cee25d6ba7bc04b3d2c888a2 target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=d9e24c3fe22b5a2cd8949d4e905677b3c94edb9b5f4b4eb693619ac75e0aa362 target=portable
 // @hydro-input kind=hydro path=disasm.hydro ver=0.0.0 blake3=37f4401689c6c592000123141aee4c2508e601a68350ae4f8b658a0b12f63265
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=2e72f8ba90a4d4a4702421c9258ce1d57cf516e9e9d93cabe2a8b475f0cf016a
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=53333513b84318c0790280bda7dd4562849f2c4271dd5f75eeb00f350998b700
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=32e89b4fdc0d05c6bd37eb132e7b118543ab141031b12c0c50323c4484d28295
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=e1dc54979348f79626ead7f82483d4c3103fa009f7ed2c0cc525de7d5ee5e478
 // @hydro-provenance-end
