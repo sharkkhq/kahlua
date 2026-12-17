@@ -40,6 +40,10 @@
 // hydro: function rt_find_mem(hay: *const u8, hay_len: u64, needle: *const u8, needle_len: u64): (u64, bool)
 // hydro: function rt_scan_i64(cur: *const u8, end_ptr: *const u8): (*const u8, i64)
 // hydro: function rt_scan_f64_bits(cur: *const u8, end_ptr: *const u8): (*const u8, u64)
+// hydro: function rt_seg_init(a: *u8, base: *u8, size: u64, hooks: *const u8): bool
+// hydro: function rt_seg_alloc(a: *u8, size: u64): *u8
+// hydro: function rt_seg_free(a: *u8, ptr: *u8)
+// hydro: function rt_seg_realloc(a: *u8, ptr: *u8, new_size: u64): *u8
 // hydro: function rt_siphash13_64(k0: u64, k1: u64, ptr: *const u8, len: u32): u64
 // hydro: function rt_str_ptr(id: u32): *const u8
 // hydro: function rt_str_len(id: u32): u64
@@ -50,6 +54,7 @@ import "std/simd/mem.asm" as smem
 import "std/simd/scan.asm" as sscan
 import "std/math_f64_bits.asm" as mf64
 import "std/parse.asm" as sparse
+import "std/alloc/seg.asm" as seg
 
 if_arch x86
     bits 64
@@ -273,6 +278,30 @@ contract rt_scan_f64_bits
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_seg_init
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract rt_seg_alloc
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract rt_seg_free
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract rt_seg_realloc
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract rt_siphash13_64
@@ -1484,6 +1513,30 @@ region text
     rt_scan_f64_bits:
         do
             tail_invoke sparse.scan_f64_bits
+        end
+
+    align 4
+    rt_seg_init:
+        do
+            tail_invoke seg.seg_init
+        end
+
+    align 4
+    rt_seg_alloc:
+        do
+            tail_invoke seg.seg_alloc
+        end
+
+    align 4
+    rt_seg_free:
+        do
+            tail_invoke seg.seg_free
+        end
+
+    align 4
+    rt_seg_realloc:
+        do
+            tail_invoke seg.seg_realloc
         end
 
     align 4

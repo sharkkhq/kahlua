@@ -33,10 +33,6 @@ assert core.VmState.stack_cap == 192
 assert core.VmState.frame_cap == 196
 assert core.VmState.gc_phase == 204
 assert core.VmState.gc_white == 205
-assert core.BlockHdr.size == 0
-assert core.BlockHdr.flags == 4
-assert core.BlockHdr.next_free == 8
-assert core.BlockHdr.SIZE == 16
 assert core.VmState.jit_alloc_fn == 208
 assert core.VmState.jit_seal_fn == 216
 assert core.VmState.small_bins == 232
@@ -778,19 +774,17 @@ vm_run_fast:
                                 t0 += 224
                                 t1 = mem64[s_vm + 40] // vm.gc_threshold
                                 if t0 <u t1 then
-                                    // Pop BlockHdr (a4) from small_bins[14]
-                                    t1 = mem64[a4 + 8]  // cur.next_free
+                                    // Pop user pointer t (a4) from small_bins[14] (SegAlloc 8B header at a4 - 8)
+                                    t1 = mem64[a4 + 0]  // next_free stored in idle payload
                                     mem64[a3 + 112] = t1
-                                    t1 = 1              // BLK_USED
-                                    mem32[a4 + 4] = t1
-                                    t1 = 0
-                                    mem64[a4 + 8] = t1  // cur.next_free = nil
-                                    t0 = mem32[a4 + 0]  // cur.size
+                                    t0 = mem64[a4 - 8]  // SegAlloc header
+                                    t0 &= ~4            // clear SEG_FLAG_CACHED
+                                    mem64[a4 - 8] = t0
+                                    t0 &= ~15           // actual block size
                                     t1 = mem64[s_vm + 32]
                                     t1 += t0
-                                    mem64[s_vm + 32] = t1 // vm.gc_used += cur.size
-                                    // Init GCHdr + link onto vm.gc_all (t = a4 + 16)
-                                    a4 += 16
+                                    mem64[s_vm + 32] = t1 // vm.gc_used += bsz
+                                    // Init GCHdr + link onto vm.gc_all (t = a4)
                                     t0 = mem64[s_vm + 24] // old vm.gc_all
                                     mem64[a4 + 0] = t0    // t.gc.next_gc
                                     t0 = mem8[s_vm + 205] // vm.gc_white

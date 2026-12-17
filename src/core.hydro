@@ -48,8 +48,10 @@ const PROTO_IMM_RO:     u32 = 4
 const PROTO_IMM_SHARED: u32 = 8
 
 // ---- Block Flags ----
-const BLK_FREE: u32 = 0
-const BLK_USED: u32 = 1
+// SegAlloc block header flags (8B header at ptr - 8; bits 0..1 owned by std/alloc/seg.asm, bit 2 = small_bins cached)
+const SEG_FLAG_USED:   u64 = 1
+const SEG_FLAG_CACHED: u64 = 4
+const SEG_SIZE_MASK:   u64 = ~(15 as u64)
 
 // ---- VM Limits & Defaults ----
 const STACK_CAP:              u32 = 512
@@ -138,13 +140,6 @@ export struct KVal
     data: u64
 end
 const assert(sizeof(KVal) == 16)
-
-export struct BlockHdr
-    size:      u32
-    flags:     u32
-    next_free: *BlockHdr
-end
-const assert(sizeof(BlockHdr) == 16)
 
 export struct GCHdr
     next_gc: *GCHdr
@@ -302,7 +297,7 @@ const assert(sizeof(JitSlab) == 80)
 export struct VmState
     heap_base:        *u8
     heap_size:        u64
-    free_list:        *BlockHdr
+    seg_alloc:        *u8        // +16: *SegAlloc (312B header inside caller's heap buffer)
     gc_all:           *GCHdr
     gc_used:          u64
     gc_threshold:     u64
@@ -500,58 +495,22 @@ export function vm_out_bytes(vm: *VmState, ptr: *const u8, len: u64)
     end
 end
 
-// ---- Coalescing Free-List Heap Allocator & Mark-Sweep GC ----
-
-function heap_insert_free(vm: *VmState, blk: *BlockHdr)
-    // Insert into address-sorted free_list and coalesce with prev/next
-    local prev: *BlockHdr = nil
-    local cur: *BlockHdr = vm.free_list
-    while (cur as u64) ~= 0 do
-        if (cur as u64) > (blk as u64) then
-            break
-        end
-        prev = cur
-        cur = cur.next_free
-    end
-
-    blk.next_free = cur
-    if (prev as u64) == 0 then
-        vm.free_list = blk
-    else
-        prev.next_free = blk
-    end
-
-    // Coalesce with next
-    if (cur as u64) ~= 0 then
-        local blk_end: u64 = (blk as u64) + (blk.size as u64)
-        if blk_end == (cur as u64) then
-            blk.size += cur.size
-            blk.next_free = cur.next_free
-        end
-    end
-
-    // Coalesce with prev
-    if (prev as u64) ~= 0 then
-        local prev_end: u64 = (prev as u64) + (prev.size as u64)
-        if prev_end == (blk as u64) then
-            prev.size += blk.size
-            prev.next_free = blk.next_free
-        end
-    end
-end
+// ---- Free-List Magazine (small_bins[2..17]) Layered on std/alloc/seg.asm (SegAlloc, 8B headers) ----
 
 function heap_flush_bins(vm: *VmState)
     if (vm.small_bins as u64) == 0 then
         return
     end
     for bi in 2 ..< 18 do
-        local blk: *BlockHdr = vm.small_bins[bi] as *BlockHdr
-        if (blk as u64) ~= 0 then
+        local cur: u64 = vm.small_bins[bi]
+        if cur ~= 0 then
             vm.small_bins[bi] = 0
-            while (blk as u64) ~= 0 do
-                local nxt: *BlockHdr = blk.next_free
-                heap_insert_free(vm, blk)
-                blk = nxt
+            while cur ~= 0 do
+                local nxt: u64 = (cur as *u64)[0]
+                local hp: *u64 = (cur - 8) as *u64
+                hp[0] = hp[0] & (~SEG_FLAG_CACHED)
+                rt.rt_seg_free(vm.seg_alloc, cur as *u8)
+                cur = nxt
             end
         end
     end
@@ -561,74 +520,26 @@ export function heap_free_raw(vm: *VmState, ptr: *u8)
     if (ptr as u64) == 0 then
         return
     end
-    local blk: *BlockHdr = ((ptr as u64) - 16) as *BlockHdr
-    if blk.flags == BLK_FREE then
+    local hp: *u64 = ((ptr as u64) - 8) as *u64
+    local hdr: u64 = hp[0]
+    if (hdr & SEG_FLAG_USED) == 0 or (hdr & SEG_FLAG_CACHED) ~= 0 then
         return
     end
-    blk.flags = BLK_FREE
-    local bsz: u64 = blk.size as u64
+    local bsz: u64 = hdr & SEG_SIZE_MASK
     if vm.gc_used >= bsz then
         vm.gc_used -= bsz
     else
         vm.gc_used = 0
     end
-
     local bin: u64 = bsz >> 4
     if (vm.small_bins as u64) ~= 0 and bin >= 2 and bin <= 17 then
-        blk.next_free = vm.small_bins[bin] as *BlockHdr
-        vm.small_bins[bin] = blk as u64
+        hp[0] = hdr | SEG_FLAG_CACHED
+        local np: *u64 = ptr as *u64
+        np[0] = vm.small_bins[bin]
+        vm.small_bins[bin] = ptr as u64
         return
     end
-
-    heap_insert_free(vm, blk)
-end
-
-function heap_try_alloc(vm: *VmState, need: u64): *u8
-    local bin: u64 = need >> 4
-    if (vm.small_bins as u64) ~= 0 and bin >= 2 and bin <= 17 then
-        local head: u64 = vm.small_bins[bin]
-        if head ~= 0 then
-            local cur: *BlockHdr = head as *BlockHdr
-            vm.small_bins[bin] = cur.next_free as u64
-            cur.flags = BLK_USED
-            cur.next_free = nil
-            vm.gc_used += cur.size as u64
-            return ((cur as u64) + 16) as *u8
-        end
-    end
-    local prev: *BlockHdr = nil
-    local cur: *BlockHdr = vm.free_list
-    while (cur as u64) ~= 0 do
-        local csz: u64 = cur.size as u64
-        if csz >= need then
-            local rem: u64 = csz - need
-            if rem >= 32 then
-                local split: *BlockHdr = ((cur as u64) + need) as *BlockHdr
-                split.size = rem as u32
-                split.flags = BLK_FREE
-                split.next_free = cur.next_free
-                cur.size = need as u32
-                if (prev as u64) == 0 then
-                    vm.free_list = split
-                else
-                    prev.next_free = split
-                end
-            else
-                if (prev as u64) == 0 then
-                    vm.free_list = cur.next_free
-                else
-                    prev.next_free = cur.next_free
-                end
-            end
-            cur.flags = BLK_USED
-            cur.next_free = nil
-            vm.gc_used += cur.size as u64
-            return ((cur as u64) + 16) as *u8
-        end
-        prev = cur
-        cur = cur.next_free
-    end
-    return nil
+    rt.rt_seg_free(vm.seg_alloc, ptr)
 end
 
 export function gc_push_root(vm: *VmState, obj: *GCHdr)
@@ -1263,12 +1174,12 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
         vm.err_kind = ERR_OOM
         return nil
     end
-    local need: u64 = ((bytes + 15) & (~(15 as u64))) + 16
+    // Match SegAlloc sizing: (bytes + 23) & ~15, min 32 (8B header at ptr - 8)
+    local need: u64 = (bytes + 23) & SEG_SIZE_MASK
     if need < 32 then
         need = 32
     end
     if vm.gc_paused == 0 and (vm.gc_used + need) >= vm.gc_threshold then
-        // Budget-paced incremental GC step proportional to allocation size
         local step_budget: u64 = (need * 2) + 256
         vm.gc_paused = 1
         gc_step_unguarded(vm, step_budget)
@@ -1278,33 +1189,36 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
     if (vm.small_bins as u64) ~= 0 and bin >= 2 and bin <= 17 then
         local head: u64 = vm.small_bins[bin]
         if head ~= 0 then
-            local cur: *BlockHdr = head as *BlockHdr
-            vm.small_bins[bin] = cur.next_free as u64
-            cur.flags = BLK_USED
-            cur.next_free = nil
-            vm.gc_used += cur.size as u64
-            return ((cur as u64) + 16) as *u8
+            vm.small_bins[bin] = (head as *u64)[0]
+            local hp: *u64 = (head - 8) as *u64
+            local hdr: u64 = hp[0] & (~SEG_FLAG_CACHED)
+            hp[0] = hdr
+            vm.gc_used += hdr & SEG_SIZE_MASK
+            return head as *u8
         end
     end
-    local p: *u8 = heap_try_alloc(vm, need)
+    local p: *u8 = rt.rt_seg_alloc(vm.seg_alloc, bytes)
     if (p as u64) ~= 0 then
+        vm.gc_used += (((p as u64) - 8) as *u64)[0] & SEG_SIZE_MASK
         return p
     end
     heap_flush_bins(vm)
-    p = heap_try_alloc(vm, need)
+    p = rt.rt_seg_alloc(vm.seg_alloc, bytes)
     if (p as u64) ~= 0 then
+        vm.gc_used += (((p as u64) - 8) as *u64)[0] & SEG_SIZE_MASK
         return p
     end
     if vm.gc_paused == 0 then
-        // Emergency full collection before reporting OOM (handles tight 128 KiB heaps cleanly)
         gc_collect(vm)
-        p = heap_try_alloc(vm, need)
+        p = rt.rt_seg_alloc(vm.seg_alloc, bytes)
         if (p as u64) ~= 0 then
+            vm.gc_used += (((p as u64) - 8) as *u64)[0] & SEG_SIZE_MASK
             return p
         end
         heap_flush_bins(vm)
-        p = heap_try_alloc(vm, need)
+        p = rt.rt_seg_alloc(vm.seg_alloc, bytes)
         if (p as u64) ~= 0 then
+            vm.gc_used += (((p as u64) - 8) as *u64)[0] & SEG_SIZE_MASK
             return p
         end
     end
@@ -1314,8 +1228,8 @@ end
 
 function gc_alloc_obj_hdr(vm: *VmState, kind: u8, total_bytes: u64, zero_bytes: u64): *GCHdr
     local p: *u8 = nil
-    if total_bytes > 0 and total_bytes <= 256 and (vm.small_bins as u64) ~= 0 then
-        local need: u64 = ((total_bytes + 15) & (~(15 as u64))) + 16
+    if total_bytes > 0 and total_bytes <= 264 and (vm.small_bins as u64) ~= 0 then
+        local need: u64 = (total_bytes + 23) & SEG_SIZE_MASK
         if need < 32 then
             need = 32
         end
@@ -1323,12 +1237,12 @@ function gc_alloc_obj_hdr(vm: *VmState, kind: u8, total_bytes: u64, zero_bytes: 
             local bin: u64 = need >> 4
             local head: u64 = vm.small_bins[bin]
             if head ~= 0 then
-                local cur: *BlockHdr = head as *BlockHdr
-                vm.small_bins[bin] = cur.next_free as u64
-                cur.flags = BLK_USED
-                cur.next_free = nil
-                vm.gc_used += cur.size as u64
-                p = ((cur as u64) + 16) as *u8
+                vm.small_bins[bin] = (head as *u64)[0]
+                local hp: *u64 = (head - 8) as *u64
+                local hdr: u64 = hp[0] & (~SEG_FLAG_CACHED)
+                hp[0] = hdr
+                vm.gc_used += hdr & SEG_SIZE_MASK
+                p = head as *u8
             end
         end
     end
@@ -3477,15 +3391,16 @@ export function vm_init_core_seeded(vm: *VmState, heap_ptr: *u8, heap_bytes: u64
         avail -= 512
     end
 
-    // BlockHdr.size is u32: clamp initial free block to 4 GiB - 16 so large heaps never truncate
-    if avail > 0xFFFFFFF0 then
-        avail = 0xFFFFFFF0
+    // Reserve 320B (16B-aligned >= SegAlloc.SIZE=312) for Sapphire std/alloc/seg.asm
+    if avail < 1024 then
+        return -1
     end
-    local init_blk: *BlockHdr = base_addr as *BlockHdr
-    init_blk.size = avail as u32
-    init_blk.flags = BLK_FREE
-    init_blk.next_free = nil
-    vm.free_list = init_blk
+    vm.seg_alloc = base_addr as *u8
+    base_addr += 320
+    avail -= 320
+    if not rt.rt_seg_init(vm.seg_alloc, base_addr as *u8, avail, nil) then
+        return -1
+    end
     vm.gc_used = 0
     local init_th: u64 = avail >> 1
     if init_th > 262144 then

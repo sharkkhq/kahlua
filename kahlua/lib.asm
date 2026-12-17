@@ -101,6 +101,7 @@ import "std/simd/mem.asm" as smem
 import "std/simd/scan.asm" as sscan
 import "std/math_f64_bits.asm" as mf64
 import "std/parse.asm" as sparse
+import "std/alloc/seg.asm" as seg
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
@@ -240,4 +241,5 @@ region text
     emit mf64.text
     emit sparse.text
     emit sparse.text_fp
+    emit seg.text
 end
