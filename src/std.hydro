@@ -254,83 +254,11 @@ const F64_FRAC_MASK: u64 = 0x000FFFFFFFFFFFFF
 const F64_HALF:      u64 = 0x3FE0000000000000
 const F64_ONE:       u64 = 0x3FF0000000000000
 const F64_TWO:       u64 = 0x4000000000000000
-const F64_THREE:     u64 = 0x4008000000000000
 const F64_TEN:       u64 = 0x4024000000000000
 const F64_PI:        u64 = 0x400921FB54442D18
-const F64_PIO2:      u64 = 0x3FF921FB54442D18
-const F64_PIO4:      u64 = 0x3FE921FB54442D18
-const F64_PIO6:      u64 = 0x3FE0C152382D7365
 const F64_DEG_TO_RAD: u64 = 0x3F91DF46A2529D39
 const F64_RAD_TO_DEG: u64 = 0x404CA5DC1A63C1F8
-const F64_LN2:       u64 = 0x3FE62E42FEFA39EF
-const F64_INV_LN2:   u64 = 0x3FF71547652B82FE
-const F64_LN2_HI:    u64 = 0x3FE62E42FEE00000
-const F64_LN2_LO:    u64 = 0x3DEA39EF35793C76
-const F64_SQRT2:     u64 = 0x3FF6A09E667F3BCD
-const F64_SQRT3:     u64 = 0x3FFBB67AE8584CAA
-const F64_TAN_PIO12: u64 = 0x3FD126145E9ECD58
-const F64_2P54:      u64 = 0x4350000000000000
-const F64_2M54:      u64 = 0x3C90000000000000
 const F64_2M53:      u64 = 0x3CA0000000000000
-const F64_EXP_HI:    u64 = 0x40862E42FEFA39EF
-const F64_EXP_LO:    u64 = 0xC0874910D52D3052
-const F64_INV_PIO2:  u64 = 0x3FE45F306DC9C883
-const F64_PIO2_HI:   u64 = 0x3FF921FB54400000
-const F64_PIO2_MID:  u64 = 0x3DD0B4611A600000
-const F64_PIO2_LO:   u64 = 0x3BA3198A2E037073
-
-const F64_EXP_C2:  u64 = 0x3FE0000000000000
-const F64_EXP_C3:  u64 = 0x3FC5555555555555
-const F64_EXP_C4:  u64 = 0x3FA5555555555555
-const F64_EXP_C5:  u64 = 0x3F81111111111111
-const F64_EXP_C6:  u64 = 0x3F56C16C16C16C17
-const F64_EXP_C7:  u64 = 0x3F2A01A01A01A01A
-const F64_EXP_C8:  u64 = 0x3EFA01A01A01A01A
-const F64_EXP_C9:  u64 = 0x3EC71DE3A556C734
-const F64_EXP_C10: u64 = 0x3E927E4FB7789F5C
-const F64_EXP_C11: u64 = 0x3E5AE64567F544E4
-const F64_EXP_C12: u64 = 0x3E21EED8EFF8D898
-
-const F64_LOG_C3:  u64 = 0x3FD5555555555555
-const F64_LOG_C5:  u64 = 0x3FC999999999999A
-const F64_LOG_C7:  u64 = 0x3FC2492492492492
-const F64_LOG_C9:  u64 = 0x3FBC71C71C71C71C
-const F64_LOG_C11: u64 = 0x3FB745D1745D1746
-const F64_LOG_C13: u64 = 0x3FB3B13B13B13B14
-const F64_LOG_C15: u64 = 0x3FB1111111111111
-const F64_LOG_C17: u64 = 0x3FAE1E1E1E1E1E1E
-const F64_LOG_C19: u64 = 0x3FAAF286BCA1AF28
-
-const F64_SIN_C3:  u64 = 0xBFC5555555555555
-const F64_SIN_C5:  u64 = 0x3F81111111111111
-const F64_SIN_C7:  u64 = 0xBF2A01A01A01A01A
-const F64_SIN_C9:  u64 = 0x3EC71DE3A556C734
-const F64_SIN_C11: u64 = 0xBE5AE64567F544E4
-const F64_SIN_C13: u64 = 0x3DE6124613A86D09
-const F64_SIN_C15: u64 = 0xBD6AE7F3E733B81F
-const F64_SIN_C17: u64 = 0x3CE952C77030AD4A
-
-const F64_COS_C2:  u64 = 0xBFE0000000000000
-const F64_COS_C4:  u64 = 0x3FA5555555555555
-const F64_COS_C6:  u64 = 0xBF56C16C16C16C17
-const F64_COS_C8:  u64 = 0x3EFA01A01A01A01A
-const F64_COS_C10: u64 = 0xBE927E4FB7789F5C
-const F64_COS_C12: u64 = 0x3E21EED8EFF8D898
-const F64_COS_C14: u64 = 0xBDA93974A8C07C9D
-const F64_COS_C16: u64 = 0x3D2AE7F3E733B81F
-
-const F64_ATAN_C3:  u64 = 0xBFD5555555555555
-const F64_ATAN_C5:  u64 = 0x3FC999999999999A
-const F64_ATAN_C7:  u64 = 0xBFC2492492492492
-const F64_ATAN_C9:  u64 = 0x3FBC71C71C71C71C
-const F64_ATAN_C11: u64 = 0xBFB745D1745D1746
-const F64_ATAN_C13: u64 = 0x3FB3B13B13B13B14
-const F64_ATAN_C15: u64 = 0xBFB1111111111111
-const F64_ATAN_C17: u64 = 0x3FAE1E1E1E1E1E1E
-const F64_ATAN_C19: u64 = 0xBFAAF286BCA1AF28
-const F64_ATAN_C21: u64 = 0x3FA8618618618618
-const F64_ATAN_C23: u64 = 0xBFA642C8590B2164
-const F64_ATAN_C25: u64 = 0x3FA47AE147AE147B
 
 const PACK_KIND_EOF:   u32 = 0
 const PACK_KIND_ERR:   u32 = 1
@@ -4469,18 +4397,7 @@ function nat_math_fmod(vm: *core.VmState, base: u32, nargs: u32): i64
     local f1, ok1 = core.kval_to_f64(a0)
     local f2, ok2 = core.kval_to_f64(a1)
     if (not ok1) or (not ok2) then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    if core.f64_is_inf(f2) and (not core.f64_is_nan(f1)) and (not core.f64_is_inf(f1)) then
-        core.kval_set_float(a0, f1)
-        return 1
-    end
-    local q: u64 = rt.rt_f64_div(f1, f2)
-    local t: u64 = 0
-    if rt.rt_f64_cmp(q, 0) < 0 then
-        t = rt.rt_f64_ceil(q)
-    else
-        t = rt.rt_f64_floor(q)
-    end
-    core.kval_set_float(a0, rt.rt_f64_sub(f1, rt.rt_f64_mul(t, f2)))
+    core.kval_set_float(a0, rt.rt_f64_fmod(f1, f2))
     return 1
 end
 
@@ -4878,71 +4795,6 @@ function nat_math_random(vm: *core.VmState, base: u32, nargs: u32): i64
     return 1
 end
 
-function f64_exp(x: u64): u64
-    if core.f64_is_nan(x) then return x end
-    if rt.rt_f64_cmp(x, F64_EXP_HI) > 0 then return F64_POS_INF end
-    if rt.rt_f64_cmp(x, F64_EXP_LO) < 0 then return 0 end
-    local kf: u64 = rt.rt_f64_floor(rt.rt_f64_add(rt.rt_f64_mul(x, F64_INV_LN2), F64_HALF))
-    local k: i64 = rt.rt_f64_to_i64(kf)
-    local r: u64 = rt.rt_f64_sub(rt.rt_f64_sub(x, rt.rt_f64_mul(kf, F64_LN2_HI)), rt.rt_f64_mul(kf, F64_LN2_LO))
-    local p: u64 = F64_EXP_C12
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C11)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C10)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C9)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C8)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C7)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C6)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C5)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C4)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C3)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, r), F64_EXP_C2)
-    p = rt.rt_f64_add(rt.rt_f64_add(F64_ONE, r), rt.rt_f64_mul(rt.rt_f64_mul(r, r), p))
-    if k > 1023 then
-        local s1: u64 = (2046 as u64) << 52
-        local s2: u64 = (((k - 1023) + 1023) as u64) << 52
-        return rt.rt_f64_mul(rt.rt_f64_mul(p, s1), s2)
-    elseif k < -1022 then
-        local s1: u64 = (((k + 54) + 1023) as u64) << 52
-        return rt.rt_f64_mul(rt.rt_f64_mul(p, s1), F64_2M54)
-    end
-    local scale: u64 = ((k + 1023) as u64) << 52
-    return rt.rt_f64_mul(p, scale)
-end
-
-function f64_ln(x: u64): u64
-    if core.f64_is_nan(x) then return x end
-    if (x & (~F64_SIGN_MASK)) == 0 then return F64_POS_INF | F64_SIGN_MASK end
-    if (x & F64_SIGN_MASK) ~= 0 then return F64_QNAN end
-    if core.f64_is_inf(x) then return F64_POS_INF end
-    local e: i64 = 0
-    local exp_bits: u64 = (x >> 52) & 0x7FF
-    if exp_bits == 0 then
-        x = rt.rt_f64_mul(x, F64_2P54)
-        e = -54
-        exp_bits = (x >> 52) & 0x7FF
-    end
-    e += (exp_bits as i64) - 1023
-    local m: u64 = (x & F64_FRAC_MASK) | F64_ONE
-    if rt.rt_f64_cmp(m, F64_SQRT2) > 0 then
-        m = rt.rt_f64_mul(m, F64_HALF)
-        e += 1
-    end
-    local t: u64 = rt.rt_f64_div(rt.rt_f64_sub(m, F64_ONE), rt.rt_f64_add(m, F64_ONE))
-    local t2: u64 = rt.rt_f64_mul(t, t)
-    local p: u64 = F64_LOG_C19
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C17)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C15)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C13)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C11)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C9)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C7)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C5)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, t2), F64_LOG_C3)
-    local ln_m: u64 = rt.rt_f64_mul(rt.rt_f64_mul(F64_TWO, t), rt.rt_f64_add(F64_ONE, rt.rt_f64_mul(t2, p)))
-    local ef: u64 = rt.rt_i64_to_f64(e)
-    return rt.rt_f64_add(rt.rt_f64_add(rt.rt_f64_mul(ef, F64_LN2_HI), ln_m), rt.rt_f64_mul(ef, F64_LN2_LO))
-end
-
 function f64_is_int_and_odd(b: u64): (bool, bool)
     local abs_b: u64 = b & (~F64_SIGN_MASK)
     if abs_b == 0 then return true, false end
@@ -5027,220 +4879,19 @@ export function std_f64_pow(a: u64, b: u64): u64
         end
     end
 
-    // General case: exp(b * ln(|a|))
-    local res: u64 = f64_exp(rt.rt_f64_mul(b, f64_ln(abs_a)))
+    // Exact & fast IEEE-754 sqrt path for x^0.5 and x^-0.5
+    if abs_b == 0x3FE0000000000000 then
+        local sq: u64 = rt.rt_f64_sqrt(abs_a)
+        if b_neg then return rt.rt_f64_div(F64_ONE, sq) end
+        return sq
+    end
+
+    // General case: exp(b * ln(|a|)) via Sapphire std/math_f64_bits.asm
+    local res: u64 = rt.rt_f64_exp(rt.rt_f64_mul(b, rt.rt_f64_log(abs_a)))
     if a_neg and b_is_odd then
         res = res ^ F64_SIGN_MASK
     end
     return res
-end
-
-function f64_bits_to_f(bits: u64): f64
-    local b: u64 = bits
-    return ((&b) as *f64)[0]
-end
-
-function f64_f_to_bits(v: f64): u64
-    local f: f64 = v
-    return ((&f) as *u64)[0]
-end
-
-function f64_sin_poly(r: f64, r2: f64): f64
-    local sp: f64 = 2.8114572543455206e-15
-    sp = sp * r2 + (-7.647163731819816e-13)
-    sp = sp * r2 + 1.6059043836821613e-10
-    sp = sp * r2 + (-2.505210838544172e-08)
-    sp = sp * r2 + 2.7557319223985893e-06
-    sp = sp * r2 + (-0.0001984126984126984)
-    sp = sp * r2 + 0.008333333333333333
-    sp = sp * r2 + (-0.16666666666666666)
-    return r + (r * r2) * sp
-end
-
-function f64_cos_poly(r2: f64): f64
-    local cp: f64 = 4.779477332387385e-14
-    cp = cp * r2 + (-1.1470745597729725e-11)
-    cp = cp * r2 + 2.08767569878681e-09
-    cp = cp * r2 + (-2.755731922398589e-07)
-    cp = cp * r2 + 2.48015873015873e-05
-    cp = cp * r2 + (-0.001388888888888889)
-    cp = cp * r2 + 0.041666666666666664
-    cp = cp * r2 + (-0.5)
-    return 1.0 + r2 * cp
-end
-
-// Fast single-component trig (is_cos == 0 -> sin, is_cos == 1 -> cos) using native Hydro f64!
-function f64_trig_one(x: u64, is_cos: u32): u64
-    if core.f64_is_nan(x) or core.f64_is_inf(x) then
-        return F64_QNAN
-    end
-    if (x & (~F64_SIGN_MASK)) == 0 then
-        if is_cos ~= 0 then return F64_ONE end
-        return x
-    end
-    local xf: f64 = f64_bits_to_f(x)
-    local k: i64 = 0
-    local kf: f64 = 0.0
-    local exp_bits: u64 = (x >> 52) & 0x7FF
-    if exp_bits < 1053 then
-        local scaled: f64 = xf * 0.6366197723675814
-        if scaled >= 0.0 then
-            k = (scaled + 0.5) as i64
-        else
-            k = (scaled - 0.5) as i64
-        end
-        kf = k as f64
-    else
-        local kf_u: u64 = rt.rt_f64_floor(f64_f_to_bits(xf * 0.6366197723675814 + 0.5))
-        k = rt.rt_f64_to_i64(kf_u)
-        kf = f64_bits_to_f(kf_u)
-    end
-    local r: f64 = ((xf - kf * 1.5707963267341256) - kf * 6.077100506303966e-11) - kf * 2.0222662487959506e-21
-    local r2: f64 = r * r
-    local q: u64 = ((k as u64) + (is_cos as u64)) & 3
-    if (q & 1) == 0 then
-        local res: u64 = f64_f_to_bits(f64_sin_poly(r, r2))
-        if q == 2 then return res ^ F64_SIGN_MASK end
-        return res
-    end
-    local res: u64 = f64_f_to_bits(f64_cos_poly(r2))
-    if q == 3 then return res ^ F64_SIGN_MASK end
-    return res
-end
-
-function f64_sincos(x: u64): (u64, u64)
-    if core.f64_is_nan(x) or core.f64_is_inf(x) then
-        return F64_QNAN, F64_QNAN
-    end
-    if (x & (~F64_SIGN_MASK)) == 0 then
-        return x, F64_ONE
-    end
-    local xf: f64 = f64_bits_to_f(x)
-    local k: i64 = 0
-    local kf: f64 = 0.0
-    local exp_bits: u64 = (x >> 52) & 0x7FF
-    if exp_bits < 1053 then
-        local scaled: f64 = xf * 0.6366197723675814
-        if scaled >= 0.0 then
-            k = (scaled + 0.5) as i64
-        else
-            k = (scaled - 0.5) as i64
-        end
-        kf = k as f64
-    else
-        local kf_u: u64 = rt.rt_f64_floor(f64_f_to_bits(xf * 0.6366197723675814 + 0.5))
-        k = rt.rt_f64_to_i64(kf_u)
-        kf = f64_bits_to_f(kf_u)
-    end
-    local r: f64 = ((xf - kf * 1.5707963267341256) - kf * 6.077100506303966e-11) - kf * 2.0222662487959506e-21
-    local r2: f64 = r * r
-    local sr: u64 = f64_f_to_bits(f64_sin_poly(r, r2))
-    local cr: u64 = f64_f_to_bits(f64_cos_poly(r2))
-    local q: u64 = (k as u64) & 3
-    if q == 0 then
-        return sr, cr
-    elseif q == 1 then
-        return cr, sr ^ F64_SIGN_MASK
-    elseif q == 2 then
-        return sr ^ F64_SIGN_MASK, cr ^ F64_SIGN_MASK
-    end
-    return cr ^ F64_SIGN_MASK, sr
-end
-
-function f64_atan1(y: u64): u64
-    if core.f64_is_nan(y) then return y end
-    local sign: u64 = y & F64_SIGN_MASK
-    local ay: u64 = y & (~F64_SIGN_MASK)
-    if ay == 0 then return y end
-    if core.f64_is_inf(ay) then return F64_PIO2 | sign end
-    local inv: bool = false
-    local hi_seg: bool = false
-    local z: u64 = ay
-    if rt.rt_f64_cmp(z, F64_ONE) > 0 then
-        z = rt.rt_f64_div(F64_ONE, z)
-        inv = true
-    end
-    if rt.rt_f64_cmp(z, F64_TAN_PIO12) > 0 then
-        z = rt.rt_f64_div(rt.rt_f64_sub(rt.rt_f64_mul(z, F64_SQRT3), F64_ONE), rt.rt_f64_add(F64_SQRT3, z))
-        hi_seg = true
-    end
-    local z2: u64 = rt.rt_f64_mul(z, z)
-    local p: u64 = F64_ATAN_C25
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C23)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C21)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C19)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C17)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C15)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C13)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C11)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C9)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C7)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C5)
-    p = rt.rt_f64_add(rt.rt_f64_mul(p, z2), F64_ATAN_C3)
-    local res: u64 = rt.rt_f64_add(z, rt.rt_f64_mul(rt.rt_f64_mul(z, z2), p))
-    if hi_seg then
-        res = rt.rt_f64_add(F64_PIO6, res)
-    end
-    if inv then
-        res = rt.rt_f64_sub(F64_PIO2, res)
-    end
-    return res ^ sign
-end
-
-function f64_atan2(y: u64, x: u64): u64
-    if core.f64_is_nan(y) or core.f64_is_nan(x) then return F64_QNAN end
-    local ysign: u64 = y & F64_SIGN_MASK
-    local xsign: u64 = x & F64_SIGN_MASK
-    local ay: u64 = y & (~F64_SIGN_MASK)
-    local ax: u64 = x & (~F64_SIGN_MASK)
-    if ay == 0 then
-        if xsign ~= 0 then return F64_PI | ysign end
-        return ysign
-    end
-    if ax == 0 then
-        return F64_PIO2 | ysign
-    end
-    if core.f64_is_inf(ay) and core.f64_is_inf(ax) then
-        if xsign ~= 0 then
-            return rt.rt_f64_mul(F64_THREE, F64_PIO4) | ysign
-        end
-        return F64_PIO4 | ysign
-    end
-    if core.f64_is_inf(ax) then
-        if xsign ~= 0 then return F64_PI | ysign end
-        return ysign
-    end
-    if core.f64_is_inf(ay) then
-        return F64_PIO2 | ysign
-    end
-    local a: u64 = f64_atan1(rt.rt_f64_div(ay, ax))
-    if xsign ~= 0 then
-        a = rt.rt_f64_sub(F64_PI, a)
-    end
-    return a | ysign
-end
-
-function f64_asin(x: u64): u64
-    if core.f64_is_nan(x) then return x end
-    local sign: u64 = x & F64_SIGN_MASK
-    local ax: u64 = x & (~F64_SIGN_MASK)
-    if rt.rt_f64_cmp(ax, F64_ONE) > 0 then return F64_QNAN end
-    if ax == F64_ONE then return F64_PIO2 | sign end
-    local denom: u64 = rt.rt_f64_sqrt(rt.rt_f64_sub(F64_ONE, rt.rt_f64_mul(ax, ax)))
-    return f64_atan1(rt.rt_f64_div(ax, denom)) | sign
-end
-
-function f64_acos(x: u64): u64
-    if core.f64_is_nan(x) then return x end
-    local ax: u64 = x & (~F64_SIGN_MASK)
-    if rt.rt_f64_cmp(ax, F64_ONE) > 0 then return F64_QNAN end
-    if x == F64_ONE then return 0 end
-    if x == (F64_ONE | F64_SIGN_MASK) then return F64_PI end
-    if rt.rt_f64_cmp(x, F64_HALF) >= 0 then
-        local t: u64 = rt.rt_f64_sqrt(rt.rt_f64_mul(rt.rt_f64_sub(F64_ONE, x), F64_HALF))
-        return rt.rt_f64_mul(F64_TWO, f64_asin(t))
-    end
-    return rt.rt_f64_sub(F64_PIO2, f64_asin(x))
 end
 
 function nat_math_sin(vm: *core.VmState, base: u32, nargs: u32): i64
@@ -5263,8 +4914,7 @@ function nat_math_tan(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local f, ok = core.kval_to_f64(slot_ptr(vm, base))
     if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    local s, c = f64_sincos(f)
-    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_div(s, c))
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_tan(f))
     return 1
 end
 
@@ -5272,7 +4922,7 @@ function nat_math_asin(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local f, ok = core.kval_to_f64(slot_ptr(vm, base))
     if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    core.kval_set_float(slot_ptr(vm, base), f64_asin(f))
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_asin(f))
     return 1
 end
 
@@ -5280,7 +4930,7 @@ function nat_math_acos(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local f, ok = core.kval_to_f64(slot_ptr(vm, base))
     if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    core.kval_set_float(slot_ptr(vm, base), f64_acos(f))
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_acos(f))
     return 1
 end
 
@@ -5291,10 +4941,10 @@ function nat_math_atan(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs >= 2 and slot_ptr(vm, base + 1).tag ~= KVAL_NIL then
         local x, ok2 = core.kval_to_f64(slot_ptr(vm, base + 1))
         if not ok2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-        core.kval_set_float(slot_ptr(vm, base), f64_atan2(y, x))
+        core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_atan2(y, x))
         return 1
     end
-    core.kval_set_float(slot_ptr(vm, base), f64_atan1(y))
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_atan(y))
     return 1
 end
 
@@ -5302,7 +4952,7 @@ function nat_math_exp(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local f, ok = core.kval_to_f64(slot_ptr(vm, base))
     if not ok then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    core.kval_set_float(slot_ptr(vm, base), f64_exp(f))
+    core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_exp(f))
     return 1
 end
 
@@ -5310,11 +4960,11 @@ function nat_math_log(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local x, ok1 = core.kval_to_f64(slot_ptr(vm, base))
     if not ok1 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-    local lx: u64 = f64_ln(x)
+    local lx: u64 = rt.rt_f64_log(x)
     if nargs >= 2 and slot_ptr(vm, base + 1).tag ~= KVAL_NIL then
         local b, ok2 = core.kval_to_f64(slot_ptr(vm, base + 1))
         if not ok2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
-        core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_div(lx, f64_ln(b)))
+        core.kval_set_float(slot_ptr(vm, base), rt.rt_f64_div(lx, rt.rt_f64_log(b)))
         return 1
     end
     core.kval_set_float(slot_ptr(vm, base), lx)

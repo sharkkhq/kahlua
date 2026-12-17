@@ -21,6 +21,14 @@
 // hydro: function rt_f64_sqrt(a: u64): u64
 // hydro: function rt_f64_sin(a: u64): u64
 // hydro: function rt_f64_cos(a: u64): u64
+// hydro: function rt_f64_tan(a: u64): u64
+// hydro: function rt_f64_asin(a: u64): u64
+// hydro: function rt_f64_acos(a: u64): u64
+// hydro: function rt_f64_atan(a: u64): u64
+// hydro: function rt_f64_atan2(y: u64, x: u64): u64
+// hydro: function rt_f64_exp(a: u64): u64
+// hydro: function rt_f64_log(a: u64): u64
+// hydro: function rt_f64_fmod(x: u64, y: u64): u64
 // hydro: function rt_sin_addr(): u64
 // hydro: function rt_cos_addr(): u64
 // hydro: function rt_memcpy(dst: *u8, src: *const u8, n: u64): *u8
@@ -37,6 +45,7 @@
 
 import "std/simd/mem.asm" as smem
 import "std/simd/scan.asm" as sscan
+import "std/math_f64_bits.asm" as mf64
 
 if_arch x86
     bits 64
@@ -146,6 +155,54 @@ contract rt_f64_sin
 end
 contract rt_f64_cos
     inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_tan
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_asin
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_acos
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_atan
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_atan2
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_exp
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_log
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_f64_fmod
+    inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_net 0
@@ -992,77 +1049,61 @@ region text
     align 4
     rt_f64_floor:
         do
-            let x @ abi.s0, trunc_f @ abi.s1, exp @ abi.t0
-            let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-            frame save abi.lr, abi.s0, abi.s1, align 16
-                x := a0
-                exp := x
-                exp >>= 52
-                exp &= 0x7ff
-                if exp >=u 1075 then
-                    r0 := x
-                else
-                    a0 := x
-                    invoke rt_f64_to_i64
-                    a0 := r0
-                    invoke rt_i64_to_f64
-                    trunc_f := r0
-                    a0 := x
-                    a1 := trunc_f
-                    invoke rt_f64_cmp
-                    if r0 <s 0 then
-                        a0 := trunc_f
-                        movi @a1, 0x3ff0000000000000
-                        invoke rt_f64_sub
-                    else
-                        r0 := trunc_f
-                        if r0 == 0 then
-                            if x <s 0 then
-                                movi @r0, 0x8000000000000000
-                            end
-                        end
-                    end
-                end
-            end
-            ret
+            tail_invoke mf64.floor
         end
 
     align 4
     rt_f64_ceil:
         do
-            let x @ abi.s0, trunc_f @ abi.s1, exp @ abi.t0
-            let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-            frame save abi.lr, abi.s0, abi.s1, align 16
-                x := a0
-                exp := x
-                exp >>= 52
-                exp &= 0x7ff
-                if exp >=u 1075 then
-                    r0 := x
-                else
-                    a0 := x
-                    invoke rt_f64_to_i64
-                    a0 := r0
-                    invoke rt_i64_to_f64
-                    trunc_f := r0
-                    a0 := x
-                    a1 := trunc_f
-                    invoke rt_f64_cmp
-                    if r0 == 1 then
-                        a0 := trunc_f
-                        movi @a1, 0x3ff0000000000000
-                        invoke rt_f64_add
-                    else
-                        r0 := trunc_f
-                        if r0 == 0 then
-                            if x <s 0 then
-                                movi @r0, 0x8000000000000000
-                            end
-                        end
-                    end
-                end
-            end
-            ret
+            tail_invoke mf64.ceil
+        end
+
+    align 4
+    rt_f64_tan:
+        do
+            tail_invoke mf64.tan
+        end
+
+    align 4
+    rt_f64_asin:
+        do
+            tail_invoke mf64.asin
+        end
+
+    align 4
+    rt_f64_acos:
+        do
+            tail_invoke mf64.acos
+        end
+
+    align 4
+    rt_f64_atan:
+        do
+            tail_invoke mf64.atan
+        end
+
+    align 4
+    rt_f64_atan2:
+        do
+            tail_invoke mf64.atan2
+        end
+
+    align 4
+    rt_f64_exp:
+        do
+            tail_invoke mf64.exp
+        end
+
+    align 4
+    rt_f64_log:
+        do
+            tail_invoke mf64.log
+        end
+
+    align 4
+    rt_f64_fmod:
+        do
+            tail_invoke mf64.fmod
         end
 
     align 4

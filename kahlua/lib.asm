@@ -99,6 +99,7 @@
 
 import "std/simd/mem.asm" as smem
 import "std/simd/scan.asm" as sscan
+import "std/math_f64_bits.asm" as mf64
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
@@ -216,9 +217,6 @@ alias kahlua_coro_resume       = vm_loop.kahlua_vm_coro_resume
 region rodata, align=16
     emit rt.rodata
     emit sscan.rodata
-    emit vm.rodata
-    emit std.rodata
-    emit disasm.rodata
 end
 
 region text
@@ -238,4 +236,5 @@ region text
     emit smem.text
     emit sscan.text
     emit sscan.text_simd
+    emit mf64.text
 end

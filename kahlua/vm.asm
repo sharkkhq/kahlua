@@ -32847,6 +32847,68 @@ vm_step_slow:
         ret
     end
 
+align 4
+vm_step_slow__jt_1:
+    dword _L694 - vm_step_slow__jt_1
+    dword _L695 - vm_step_slow__jt_1
+    dword _L696 - vm_step_slow__jt_1
+    dword _L697 - vm_step_slow__jt_1
+    dword _L698 - vm_step_slow__jt_1
+    dword _L699 - vm_step_slow__jt_1
+    dword _L700 - vm_step_slow__jt_1
+    dword _L701 - vm_step_slow__jt_1
+    dword _L702 - vm_step_slow__jt_1
+    dword _L703 - vm_step_slow__jt_1
+    dword _L704 - vm_step_slow__jt_1
+    dword _L705 - vm_step_slow__jt_1
+    dword _L706 - vm_step_slow__jt_1
+    dword _L707 - vm_step_slow__jt_1
+    dword _L708 - vm_step_slow__jt_1
+    dword _L709 - vm_step_slow__jt_1
+    dword _L710 - vm_step_slow__jt_1
+    dword _L711 - vm_step_slow__jt_1
+    dword _L712 - vm_step_slow__jt_1
+    dword _L713 - vm_step_slow__jt_1
+    dword _L715 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L717 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L718 - vm_step_slow__jt_1
+    dword _L719 - vm_step_slow__jt_1
+    dword _L719 - vm_step_slow__jt_1
+    dword _L720 - vm_step_slow__jt_1
+    dword _L721 - vm_step_slow__jt_1
+    dword _L722 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
+    dword _L724 - vm_step_slow__jt_1
+    dword _L725 - vm_step_slow__jt_1
+    dword _L726 - vm_step_slow__jt_1
+    dword _L727 - vm_step_slow__jt_1
+    dword _L728 - vm_step_slow__jt_1
+    dword _L729 - vm_step_slow__jt_1
+    dword _L730 - vm_step_slow__jt_1
+    dword _L731 - vm_step_slow__jt_1
+    dword _L732 - vm_step_slow__jt_1
+    dword _L733 - vm_step_slow__jt_1
+    dword _L734 - vm_step_slow__jt_1
+    dword _L735 - vm_step_slow__jt_1
+    dword _L736 - vm_step_slow__jt_1
+    dword _L714 - vm_step_slow__jt_1
+    dword _L716 - vm_step_slow__jt_1
+    dword _L735 - vm_step_slow__jt_1
+    dword _L723 - vm_step_slow__jt_1
+
 // @hydro-local vm_run vm *core.VmState vm.hydro 5375 1 0 0 8 7
 // @hydro-local vm_run stop_fc u32 vm.hydro 5375 0 0 0 4 3
 // @hydro-local vm_run run_fast u64 vm.hydro 5377 0 0 8 8 2
@@ -37034,75 +37096,15 @@ kahlua_vm_set_global_str:
 
 end
 
-region rodata, align=4
-vm_step_slow__jt_1:
-    dword _L694 - vm_step_slow__jt_1
-    dword _L695 - vm_step_slow__jt_1
-    dword _L696 - vm_step_slow__jt_1
-    dword _L697 - vm_step_slow__jt_1
-    dword _L698 - vm_step_slow__jt_1
-    dword _L699 - vm_step_slow__jt_1
-    dword _L700 - vm_step_slow__jt_1
-    dword _L701 - vm_step_slow__jt_1
-    dword _L702 - vm_step_slow__jt_1
-    dword _L703 - vm_step_slow__jt_1
-    dword _L704 - vm_step_slow__jt_1
-    dword _L705 - vm_step_slow__jt_1
-    dword _L706 - vm_step_slow__jt_1
-    dword _L707 - vm_step_slow__jt_1
-    dword _L708 - vm_step_slow__jt_1
-    dword _L709 - vm_step_slow__jt_1
-    dword _L710 - vm_step_slow__jt_1
-    dword _L711 - vm_step_slow__jt_1
-    dword _L712 - vm_step_slow__jt_1
-    dword _L713 - vm_step_slow__jt_1
-    dword _L715 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L717 - vm_step_slow__jt_1
-    dword _L718 - vm_step_slow__jt_1
-    dword _L718 - vm_step_slow__jt_1
-    dword _L718 - vm_step_slow__jt_1
-    dword _L718 - vm_step_slow__jt_1
-    dword _L718 - vm_step_slow__jt_1
-    dword _L719 - vm_step_slow__jt_1
-    dword _L719 - vm_step_slow__jt_1
-    dword _L720 - vm_step_slow__jt_1
-    dword _L721 - vm_step_slow__jt_1
-    dword _L722 - vm_step_slow__jt_1
-    dword _L724 - vm_step_slow__jt_1
-    dword _L724 - vm_step_slow__jt_1
-    dword _L724 - vm_step_slow__jt_1
-    dword _L724 - vm_step_slow__jt_1
-    dword _L725 - vm_step_slow__jt_1
-    dword _L726 - vm_step_slow__jt_1
-    dword _L727 - vm_step_slow__jt_1
-    dword _L728 - vm_step_slow__jt_1
-    dword _L729 - vm_step_slow__jt_1
-    dword _L730 - vm_step_slow__jt_1
-    dword _L731 - vm_step_slow__jt_1
-    dword _L732 - vm_step_slow__jt_1
-    dword _L733 - vm_step_slow__jt_1
-    dword _L734 - vm_step_slow__jt_1
-    dword _L735 - vm_step_slow__jt_1
-    dword _L736 - vm_step_slow__jt_1
-    dword _L714 - vm_step_slow__jt_1
-    dword _L716 - vm_step_slow__jt_1
-    dword _L735 - vm_step_slow__jt_1
-    dword _L723 - vm_step_slow__jt_1
-end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=3f718e923a9c4512503a472a16393c1b49038a42187a1bfd998bb4cee6df5ab6 target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=421a75678af39b40aa74c43cef8b2dfe9d337af9eb1893228aa3960778fa29f5
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=e6fdb46b5242ffffdaa18eef7f55365524e0e60e46102589775eb20c77813a02
+// @hydro-tool ver=0.1.0 commit=dev blake3=af6156ce0dfa01e8e0019601a00f408c7965d6837493e2d52b94d9ad5972f612 target=portable
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=42e2bbec6459b3257e8c22dc5db43f03807176e2efa3215063314b58459779fe
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=f75434680137306286a6078dc255d304b0357e564ac911876990b41efa83fdc8
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=f44b2cebbd5169bcd61bd5f81cc9fe69912695237dbd18d71910e57ca51640b5
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=8348399ddc6e99b2c0aba4ded4a37ce9966ce678ad1a0df04174ec2a07235d3c
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=4a58df6a378a9f04c71049c352e8d523be9f185a448349ccbf2938ad04a472d9
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=631027775f65e9fe4ecbe96a375fd4c039c1d6cac0dca7e152fc1f464516103f
+// @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
+// @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae
 // @hydro-input kind=asm path=std/simd/mem.asm ver=1.0.0 blake3=92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b
 // @hydro-input kind=asm path=std/simd/scan.asm ver=1.0.0 blake3=f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e
 // @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=ef789d27d51a550f9e45c4aefaad1e05f4610040ab90a9c798cbaf6145bfbfdf

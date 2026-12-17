@@ -1608,6 +1608,20 @@ db_kval:
         ret
     end
 
+align 4
+db_kval__jt_1:
+    dword _L41 - db_kval__jt_1
+    dword _L42 - db_kval__jt_1
+    dword _L43 - db_kval__jt_1
+    dword _L44 - db_kval__jt_1
+    dword _L45 - db_kval__jt_1
+    dword _L46 - db_kval__jt_1
+    dword _L47 - db_kval__jt_1
+    dword _L47 - db_kval__jt_1
+    dword _L50 - db_kval__jt_1
+    dword _L48 - db_kval__jt_1
+    dword _L47 - db_kval__jt_1
+
 // @hydro-local emit_op_name b *DisBuf disasm.hydro 379 1 0 0 8 7
 // @hydro-local emit_op_name op u32 disasm.hydro 379 1 1 0 4 7
 // @loc disasm.hydro:379
@@ -2868,6 +2882,68 @@ emit_op_name:
         end
         ret
     end
+
+align 4
+emit_op_name__jt_2:
+    dword _L52 - emit_op_name__jt_2
+    dword _L53 - emit_op_name__jt_2
+    dword _L54 - emit_op_name__jt_2
+    dword _L55 - emit_op_name__jt_2
+    dword _L56 - emit_op_name__jt_2
+    dword _L57 - emit_op_name__jt_2
+    dword _L58 - emit_op_name__jt_2
+    dword _L59 - emit_op_name__jt_2
+    dword _L60 - emit_op_name__jt_2
+    dword _L61 - emit_op_name__jt_2
+    dword _L62 - emit_op_name__jt_2
+    dword _L63 - emit_op_name__jt_2
+    dword _L64 - emit_op_name__jt_2
+    dword _L65 - emit_op_name__jt_2
+    dword _L66 - emit_op_name__jt_2
+    dword _L67 - emit_op_name__jt_2
+    dword _L68 - emit_op_name__jt_2
+    dword _L69 - emit_op_name__jt_2
+    dword _L70 - emit_op_name__jt_2
+    dword _L71 - emit_op_name__jt_2
+    dword _L72 - emit_op_name__jt_2
+    dword _L73 - emit_op_name__jt_2
+    dword _L74 - emit_op_name__jt_2
+    dword _L75 - emit_op_name__jt_2
+    dword _L76 - emit_op_name__jt_2
+    dword _L77 - emit_op_name__jt_2
+    dword _L78 - emit_op_name__jt_2
+    dword _L79 - emit_op_name__jt_2
+    dword _L80 - emit_op_name__jt_2
+    dword _L81 - emit_op_name__jt_2
+    dword _L82 - emit_op_name__jt_2
+    dword _L83 - emit_op_name__jt_2
+    dword _L84 - emit_op_name__jt_2
+    dword _L85 - emit_op_name__jt_2
+    dword _L86 - emit_op_name__jt_2
+    dword _L87 - emit_op_name__jt_2
+    dword _L88 - emit_op_name__jt_2
+    dword _L89 - emit_op_name__jt_2
+    dword _L90 - emit_op_name__jt_2
+    dword _L92 - emit_op_name__jt_2
+    dword _L93 - emit_op_name__jt_2
+    dword _L94 - emit_op_name__jt_2
+    dword _L95 - emit_op_name__jt_2
+    dword _L96 - emit_op_name__jt_2
+    dword _L97 - emit_op_name__jt_2
+    dword _L98 - emit_op_name__jt_2
+    dword _L99 - emit_op_name__jt_2
+    dword _L100 - emit_op_name__jt_2
+    dword _L101 - emit_op_name__jt_2
+    dword _L102 - emit_op_name__jt_2
+    dword _L103 - emit_op_name__jt_2
+    dword _L104 - emit_op_name__jt_2
+    dword _L105 - emit_op_name__jt_2
+    dword _L106 - emit_op_name__jt_2
+    dword _L107 - emit_op_name__jt_2
+    dword _L108 - emit_op_name__jt_2
+    dword _L109 - emit_op_name__jt_2
+    dword _L110 - emit_op_name__jt_2
+    dword _L91 - emit_op_name__jt_2
 
 // @hydro-local emit_const_annot b *DisBuf disasm.hydro 505 1 0 0 8 7
 // @hydro-local emit_const_annot p const*core.KProto disasm.hydro 505 1 1 0 8 7
@@ -4521,86 +4597,14 @@ kahlua_vm_disasm_proto:
 
 end
 
-region rodata, align=4
-db_kval__jt_1:
-    dword _L41 - db_kval__jt_1
-    dword _L42 - db_kval__jt_1
-    dword _L43 - db_kval__jt_1
-    dword _L44 - db_kval__jt_1
-    dword _L45 - db_kval__jt_1
-    dword _L46 - db_kval__jt_1
-    dword _L47 - db_kval__jt_1
-    dword _L47 - db_kval__jt_1
-    dword _L50 - db_kval__jt_1
-    dword _L48 - db_kval__jt_1
-    dword _L47 - db_kval__jt_1
-emit_op_name__jt_2:
-    dword _L52 - emit_op_name__jt_2
-    dword _L53 - emit_op_name__jt_2
-    dword _L54 - emit_op_name__jt_2
-    dword _L55 - emit_op_name__jt_2
-    dword _L56 - emit_op_name__jt_2
-    dword _L57 - emit_op_name__jt_2
-    dword _L58 - emit_op_name__jt_2
-    dword _L59 - emit_op_name__jt_2
-    dword _L60 - emit_op_name__jt_2
-    dword _L61 - emit_op_name__jt_2
-    dword _L62 - emit_op_name__jt_2
-    dword _L63 - emit_op_name__jt_2
-    dword _L64 - emit_op_name__jt_2
-    dword _L65 - emit_op_name__jt_2
-    dword _L66 - emit_op_name__jt_2
-    dword _L67 - emit_op_name__jt_2
-    dword _L68 - emit_op_name__jt_2
-    dword _L69 - emit_op_name__jt_2
-    dword _L70 - emit_op_name__jt_2
-    dword _L71 - emit_op_name__jt_2
-    dword _L72 - emit_op_name__jt_2
-    dword _L73 - emit_op_name__jt_2
-    dword _L74 - emit_op_name__jt_2
-    dword _L75 - emit_op_name__jt_2
-    dword _L76 - emit_op_name__jt_2
-    dword _L77 - emit_op_name__jt_2
-    dword _L78 - emit_op_name__jt_2
-    dword _L79 - emit_op_name__jt_2
-    dword _L80 - emit_op_name__jt_2
-    dword _L81 - emit_op_name__jt_2
-    dword _L82 - emit_op_name__jt_2
-    dword _L83 - emit_op_name__jt_2
-    dword _L84 - emit_op_name__jt_2
-    dword _L85 - emit_op_name__jt_2
-    dword _L86 - emit_op_name__jt_2
-    dword _L87 - emit_op_name__jt_2
-    dword _L88 - emit_op_name__jt_2
-    dword _L89 - emit_op_name__jt_2
-    dword _L90 - emit_op_name__jt_2
-    dword _L92 - emit_op_name__jt_2
-    dword _L93 - emit_op_name__jt_2
-    dword _L94 - emit_op_name__jt_2
-    dword _L95 - emit_op_name__jt_2
-    dword _L96 - emit_op_name__jt_2
-    dword _L97 - emit_op_name__jt_2
-    dword _L98 - emit_op_name__jt_2
-    dword _L99 - emit_op_name__jt_2
-    dword _L100 - emit_op_name__jt_2
-    dword _L101 - emit_op_name__jt_2
-    dword _L102 - emit_op_name__jt_2
-    dword _L103 - emit_op_name__jt_2
-    dword _L104 - emit_op_name__jt_2
-    dword _L105 - emit_op_name__jt_2
-    dword _L106 - emit_op_name__jt_2
-    dword _L107 - emit_op_name__jt_2
-    dword _L108 - emit_op_name__jt_2
-    dword _L109 - emit_op_name__jt_2
-    dword _L110 - emit_op_name__jt_2
-    dword _L91 - emit_op_name__jt_2
-end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=3f718e923a9c4512503a472a16393c1b49038a42187a1bfd998bb4cee6df5ab6 target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=af6156ce0dfa01e8e0019601a00f408c7965d6837493e2d52b94d9ad5972f612 target=portable
 // @hydro-input kind=hydro path=disasm.hydro ver=0.0.0 blake3=57614be332ee09b1d8261bd2a893e2eef1fc8bf18556749fff3c8e4dca3cbeec
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=e6fdb46b5242ffffdaa18eef7f55365524e0e60e46102589775eb20c77813a02
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=f75434680137306286a6078dc255d304b0357e564ac911876990b41efa83fdc8
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=f44b2cebbd5169bcd61bd5f81cc9fe69912695237dbd18d71910e57ca51640b5
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=4a58df6a378a9f04c71049c352e8d523be9f185a448349ccbf2938ad04a472d9
+// @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
+// @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae
 // @hydro-input kind=asm path=std/simd/mem.asm ver=1.0.0 blake3=92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b
 // @hydro-input kind=asm path=std/simd/scan.asm ver=1.0.0 blake3=f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e
 // @hydro-provenance-end
