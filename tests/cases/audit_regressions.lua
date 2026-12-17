@@ -272,6 +272,69 @@ do
     local long_h = string.rep("Q", 200) .. long_n .. "end"
     local fa, fb = string.find(long_h, long_n, 1, true)
     assert(fa == 201 and fb == 281)
+
+    -- (f) Wave 2 JIT: math.floor/sin/cos (incl. recursion), OP_LEN, table.insert/remove, OP_GET_GLOBAL
+    local floor, sin, cos, abs = math.floor, math.sin, math.cos, math.abs
+    local function w2_trig(n)
+        local s = 0.0
+        for i = 1, n do
+            assert(floor(-1.5) == -2 and math.type(floor(-1.5)) == "integer")
+            assert(floor(-0.0) == 0 and math.type(floor(-0.0)) == "integer")
+            assert(floor(7) == 7 and math.type(floor(7)) == "integer")
+            s = s + sin(i) + cos(i * 0.5)
+        end
+        local big = floor(9223372036854775808.0)
+        assert(math.type(big) == "float" and big == 9223372036854775808.0)
+        return s
+    end
+    local function w2_rec_trig(k)
+        if k <= 0 then return 0.0 end
+        return sin(k * 0.1) + cos(k * 0.2) + w2_rec_trig(k - 1)
+    end
+    local function w2_tbl(n)
+        local t = {}
+        for i = 1, n do table.insert(t, i) end
+        assert(#t == n)
+        local r = table.insert(t, "gc_str")
+        assert(r == nil and #t == n + 1 and t[n + 1] == "gc_str")
+        table.insert(t, nil)
+        assert(#t == n + 1)
+        table.remove(t)
+        assert(#t == n)
+        local sum = 0
+        for i = 1, n do sum = sum + table.remove(t) end
+        assert(#t == 0 and table.remove(t) == nil)
+        for i = 1, n do t[#t + 1] = i end
+        assert(#t == n and #"abcde" == 5)
+        return sum
+    end
+    -- (g) Wave 2 Pinned Float Loop: int-init accumulator, var_reg in FP, sqrt, UNM -0.0, a==c DIV aliasing
+    local function w2_pin_flt(n)
+        local sqrt = math.sqrt
+        local sum = 0 -- KVAL_INT initial accumulator!
+        local x = 2.0
+        for i = 1, n do
+            local t = i * 0.5
+            local d = sqrt(t + 1.0)
+            x = 1.0 / x + 0.5
+            sum = sum + (-(-d)) + x
+        end
+        return sum
+    end
+    for r = 1, 6 do
+        assert(abs(w2_trig(15) - w2_trig(15)) == 0.0)
+        assert(abs(w2_rec_trig(8) - w2_rec_trig(8)) == 0.0)
+        assert(w2_tbl(30) == 465)
+        assert(abs(w2_pin_flt(20) - w2_pin_flt(20)) == 0.0)
+    end
+    -- (h) NATIVE_NEXT soft-delete & revive during pairs() iteration
+    local pt = { a = 1, b = 2, c = 3, d = 4 }
+    local psum = 0
+    for k, v in pairs(pt) do
+        psum = psum + v
+        pt[k] = nil
+    end
+    assert(psum == 10 and next(pt) == nil)
 end
 
 print("ok-self-assign")
