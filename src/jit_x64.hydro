@@ -391,6 +391,55 @@ function emit_imul_rr(j: *JitBuf, dst: u32, src: u32)
     jb_u8(j, rex); jb_u8(j, 0x0F); jb_u8(j, 0xAF); jb_u8(j, modrm)
 end
 
+function emit_and_rr(j: *JitBuf, dst: u32, src: u32)
+    local rex: u8 = (0x48 | (((src >> 3) & 1) << 2) | ((dst >> 3) & 1)) as u8
+    local modrm: u8 = (0xC0 | ((src & 7) << 3) | (dst & 7)) as u8
+    jb_u8(j, rex); jb_u8(j, 0x21); jb_u8(j, modrm)
+end
+
+function emit_or_rr(j: *JitBuf, dst: u32, src: u32)
+    local rex: u8 = (0x48 | (((src >> 3) & 1) << 2) | ((dst >> 3) & 1)) as u8
+    local modrm: u8 = (0xC0 | ((src & 7) << 3) | (dst & 7)) as u8
+    jb_u8(j, rex); jb_u8(j, 0x09); jb_u8(j, modrm)
+end
+
+function emit_xor_rr(j: *JitBuf, dst: u32, src: u32)
+    local rex: u8 = (0x48 | (((src >> 3) & 1) << 2) | ((dst >> 3) & 1)) as u8
+    local modrm: u8 = (0xC0 | ((src & 7) << 3) | (dst & 7)) as u8
+    jb_u8(j, rex); jb_u8(j, 0x31); jb_u8(j, modrm)
+end
+
+function emit_not_r(j: *JitBuf, dst: u32)
+    local rex: u8 = (0x48 | ((dst >> 3) & 1)) as u8
+    local modrm: u8 = (0xD0 | (dst & 7)) as u8
+    jb_u8(j, rex); jb_u8(j, 0xF7); jb_u8(j, modrm)
+end
+
+function emit_shl_ri8(j: *JitBuf, dst: u32, imm8: u8)
+    local rex: u8 = (0x48 | ((dst >> 3) & 1)) as u8
+    local modrm: u8 = (0xE0 | (dst & 7)) as u8
+    jb_u8(j, rex); jb_u8(j, 0xC1); jb_u8(j, modrm); jb_u8(j, imm8)
+end
+
+function emit_shr_ri8(j: *JitBuf, dst: u32, imm8: u8)
+    local rex: u8 = (0x48 | ((dst >> 3) & 1)) as u8
+    local modrm: u8 = (0xE8 | (dst & 7)) as u8
+    jb_u8(j, rex); jb_u8(j, 0xC1); jb_u8(j, modrm); jb_u8(j, imm8)
+end
+
+function emit_mov_ri64(j: *JitBuf, dst: u32, val: u64)
+    if val <= 0xFFFFFFFF then
+        if dst >= 8 then jb_u8(j, 0x41) end
+        jb_u8(j, (0xB8 | (dst & 7)) as u8); jb_u32(j, val as u32)
+    elseif val >= 0xFFFFFFFF80000000 then
+        emit_mov_ri32(j, dst, val as i32)
+    else
+        jb_u8(j, (0x48 | ((dst >> 3) & 1)) as u8)
+        jb_u8(j, (0xB8 | (dst & 7)) as u8)
+        jb_u64(j, val)
+    end
+end
+
 // add dst, sext8(imm8) (83 /0 ib: rm=dst)
 function emit_add_ri8(j: *JitBuf, dst: u32, imm8: u8)
     local rex: u8 = (0x48 | ((dst >> 3) & 1)) as u8
@@ -550,6 +599,9 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                 if ok then
                     local tmp_regs: [4]u32
                     local tmp_cnt: u32 = 0
+                    local has_arr_tbl: bool = false
+                    local arr_tbl_reg: u32 = 0
+                    local get_tbl_cnt: u32 = 0
                     for kpc in (body_pc as u64) ..< lpc do
                         if not ok then break end
                         local ki: u32 = p.imm.code[kpc]
@@ -557,22 +609,49 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                         local ka: u32 = (ki >> 8) & 0xFF
                         local kb: u32 = (ki >> 16) & 0xFF
                         local kc: u32 = (ki >> 24) & 0xFF
+                        local kbx: u32 = (ki >> 16) & 0xFFFF
                         if kop == OP_NOP then
                             // ok
-                        elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I then
+                        elseif kop == OP_GET_TABLE then
+                            if ka >= for_base and ka <= var_reg then ok = false
+                            elseif kc ~= var_reg or (kb >= for_base and kb <= var_reg) then ok = false
+                            elseif has_arr_tbl and arr_tbl_reg ~= kb then ok = false
+                            elseif get_tbl_cnt >= 8 then ok = false
+                            else
+                                has_arr_tbl = true
+                                arr_tbl_reg = kb
+                                get_tbl_cnt += 1
+                                if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 3 then ok = false end
+                            end
+                        elseif kop == OP_SET_TABLE then
+                            if kb ~= var_reg or (ka >= for_base and ka <= var_reg) then ok = false
+                            elseif (kc >= for_base and kc < var_reg) then ok = false
+                            elseif has_arr_tbl and arr_tbl_reg ~= ka then ok = false
+                            else
+                                has_arr_tbl = true
+                                arr_tbl_reg = ka
+                                if kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 3 then ok = false end
+                            end
+                        elseif kop == OP_LOAD_K then
+                            if (ka >= for_base and ka <= var_reg) or kbx >= p.imm.const_len or p.consts[kbx as u64].tag ~= KVAL_INT then
+                                ok = false
+                            else
+                                if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
+                            end
+                        elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_SHL or kop == OP_SHR or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I or kop == OP_BNOT then
                             if ka >= for_base and ka <= var_reg then
                                 ok = false
                             else
                                 if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
                             end
-                            if ok and (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL) then
+                            if ok and (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_SHL or kop == OP_SHR) then
                                 if (kb >= for_base and kb < var_reg) or (kc >= for_base and kc < var_reg) then
                                     ok = false
                                 else
                                     if kb ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kb) >= 4 then ok = false end
                                     if kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 4 then ok = false end
                                 end
-                            elseif ok and (kop == OP_ADDI or kop == OP_MOVE) then
+                            elseif ok and (kop == OP_ADDI or kop == OP_MOVE or kop == OP_BNOT) then
                                 if kb >= for_base and kb < var_reg then
                                     ok = false
                                 else
@@ -581,6 +660,16 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                             end
                         else
                             ok = false
+                        end
+                    end
+                    if ok and has_arr_tbl then
+                        // Only LICM-pin array loops that read t[i] (not empty-table init loops!), and verify arr_tbl_reg is loop-invariant & <= 3 body int regs
+                        if get_tbl_cnt == 0 or tmp_cnt > 3 then
+                            ok = false
+                        else
+                            for zi in 0 ..< (tmp_cnt as u64) do
+                                if tmp_regs[zi] == arr_tbl_reg then ok = false end
+                            end
                         end
                     end
                     if ok then
@@ -753,11 +842,13 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
     local for_base: u32 = (linstr >> 8) & 0xFF
     local var_reg: u32 = for_base + 3
 
-    // Collect pinned body registers, live-in (read before write), and written flags
+    // Collect pinned body registers, live-in (read before write), written flags, and optional loop-invariant array table
     local pin_regs: [4]u32
     local pin_live_in: [4]u8
     local pin_written: [4]u8
     local pin_cnt: u32 = 0
+    local has_arr_tbl: bool = false
+    local arr_tbl_reg: u32 = 0
     for k in 0 ..< 4 do
         pin_regs[k] = 0
         pin_live_in[k] = 0
@@ -769,8 +860,22 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         local ka: u32 = (ki >> 8) & 0xFF
         local kb: u32 = (ki >> 16) & 0xFF
         local kc: u32 = (ki >> 24) & 0xFF
-        if kop ~= OP_NOP then
-            if kop == OP_ADD or kop == OP_SUB or kop == OP_MUL then
+        if kop == OP_NOP then
+            // skip
+        elseif kop == OP_GET_TABLE then
+            has_arr_tbl = true
+            arr_tbl_reg = kb
+            local sa: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, ka)
+            pin_written[sa as u64] = 1
+        elseif kop == OP_SET_TABLE then
+            has_arr_tbl = true
+            arr_tbl_reg = ka
+            if kc ~= var_reg then
+                local sc: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kc)
+                if pin_written[sc as u64] == 0 then pin_live_in[sc as u64] = 1 end
+            end
+        else
+            if kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_SHL or kop == OP_SHR then
                 if kb ~= var_reg then
                     local sb: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kb)
                     if pin_written[sb as u64] == 0 then pin_live_in[sb as u64] = 1 end
@@ -779,7 +884,7 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
                     local sc: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kc)
                     if pin_written[sc as u64] == 0 then pin_live_in[sc as u64] = 1 end
                 end
-            elseif kop == OP_ADDI or kop == OP_MOVE then
+            elseif kop == OP_ADDI or kop == OP_MOVE or kop == OP_BNOT then
                 if kb ~= var_reg then
                     local sb: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kb)
                     if pin_written[sb as u64] == 0 then pin_live_in[sb as u64] = 1 end
@@ -787,6 +892,12 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
             end
             local sa: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, ka)
             pin_written[sa as u64] = 1
+        end
+    end
+    if has_arr_tbl then
+        // Outer locals (< for_base) written in an array loop may be live on mid-loop bailout -> mark live_in
+        for k in 0 ..< (pin_cnt as u64) do
+            if pin_regs[k] < for_base then pin_live_in[k] = 1 end
         end
     end
 
@@ -797,18 +908,62 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
     emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
     jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xBB); jb_i32(jb, fda + 40); jb_u8(jb, 1)
     emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+    emit_ld_r_rbx(jb, 8, fda + 8)                                                   // r8 = iv
+    emit_ld_r_rbx(jb, 9, fda + 24)                                                  // r9 = lv
+    // Guard iv <= lv, lv < INT64_MAX (so inc r8 never overflows), and fuel r12 > (u64)(lv - iv) (exact hoisted fuel!)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x39); jb_u8(jb, 0xC8)                               // cmp r8, r9
+    emit_guard_deopt(jb, 0x7E, body_pc, epi_sent)                                   // jle ok
+    jb_u8(jb, 0x48); jb_u8(jb, 0xB8); jb_u64(jb, 0x7FFFFFFFFFFFFFFF)                // movabs rax, INT64_MAX
+    jb_u8(jb, 0x49); jb_u8(jb, 0x39); jb_u8(jb, 0xC1)                               // cmp r9, rax
+    emit_guard_deopt(jb, 0x7C, body_pc, epi_sent)                                   // jl ok
+    jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xC8)                               // mov rax, r9
+    jb_u8(jb, 0x4C); jb_u8(jb, 0x29); jb_u8(jb, 0xC0)                               // sub rax, r8 (iters - 1, unsigned)
+    jb_u8(jb, 0x4C); jb_u8(jb, 0x39); jb_u8(jb, 0xE0)                               // cmp rax, r12
+    emit_guard_deopt(jb, 0x72, body_pc, epi_sent)                                   // jb ok (r12 >= iters!)
+    if has_arr_tbl then
+        // Guard R(arr_tbl_reg) is KVAL_TABLE with metatable == 0, iv >= 1, lv <= arr_cap
+        local tda: i32 = (arr_tbl_reg * 16) as i32
+        emit_cmp_tag_rbx(jb, tda, KVAL_TABLE as u8)
+        emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+        emit_ld_rcx_rbx(jb, tda + 8)                                                // rcx = tbl
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0x79); jb_u8(jb, 56); jb_u8(jb, 0) // cmp qword [rcx + 56], 0
+        emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+        jb_u8(jb, 0x8B); jb_u8(jb, 0x41); jb_u8(jb, 32)                             // mov eax, [rcx + 32] (arr_cap)
+        jb_u8(jb, 0x49); jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, 1)             // cmp r8, 1
+        emit_guard_deopt(jb, 0x7D, body_pc, epi_sent)                               // jge ok
+        jb_u8(jb, 0x49); jb_u8(jb, 0x39); jb_u8(jb, 0xC1)                           // cmp r9, rax
+        emit_guard_deopt(jb, 0x7E, body_pc, epi_sent)                               // jle ok
+    end
     for k in 0 ..< (pin_cnt as u64) do
         if pin_live_in[k] ~= 0 then
             emit_cmp_tag_rbx(jb, (pin_regs[k] * 16) as i32, KVAL_INT as u8)
             emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
         end
     end
-    emit_ld_r_rbx(jb, 8, fda + 8)
-    emit_ld_r_rbx(jb, 9, fda + 24)
+    if has_arr_tbl then
+        // rdx (slot 3) = &tbl.arr[iv - 1] = [rcx + 16] + (r8 - 1) * 16 (cursor advances +16 per iter!)
+        jb_u8(jb, 0x49); jb_u8(jb, 0x8D); jb_u8(jb, 0x50); jb_u8(jb, 0xFF)          // lea rdx, [r8 - 1]
+        jb_u8(jb, 0x48); jb_u8(jb, 0xC1); jb_u8(jb, 0xE2); jb_u8(jb, 0x04)          // shl rdx, 4
+        jb_u8(jb, 0x48); jb_u8(jb, 0x03); jb_u8(jb, 0x51); jb_u8(jb, 16)            // add rdx, [rcx + 16]
+    end
     for k in 0 ..< (pin_cnt as u64) do
         if pin_live_in[k] ~= 0 then
             emit_ld_r_rbx(jb, pin_slot_gpr(k as u32), (pin_regs[k] * 16 + 8) as i32)
         end
+    end
+
+    // Track per-slot compile-time constants inside the straight-line body (for imm shift folding)
+    // and track GET_TABLE bailouts (up to 8 per loop) so non-int array elements deopt 100% cleanly!
+    local c_valid: [4]u8
+    local c_val: [4]u64
+    for zc in 0 ..< 4 do c_valid[zc] = 0; c_val[zc] = 0 end
+    local bail_patch: [8]u32
+    local bail_pc: [8]u32
+    local bail_mask: [8]u32
+    local bail_cnt: u32 = 0
+    local def_mask: u32 = 0
+    for k in 0 ..< (pin_cnt as u64) do
+        if pin_live_in[k] ~= 0 then def_mask = def_mask | ((1 as u32) << (k as u32)) end
     end
 
     // Inner Loop Top
@@ -824,109 +979,245 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
         local kc: u32 = (ki >> 24) & 0xFF
         local kbx: u32 = (ki >> 16) & 0xFFFF
         local ksbx: i32 = (((kbx as i32) << 16) >> 16)
+        local sa: u32 = 4
+        if kop ~= OP_NOP and kop ~= OP_SET_TABLE then
+            sa = pin_find_or_add(&pin_regs[0], &pin_cnt, ka)
+        end
         if kop == OP_NOP then
             // nothing
+        elseif kop == OP_GET_TABLE then
+            local ga: u32 = pin_slot_gpr(sa)
+            // rdx directly points to &tbl.arr[i - 1]!
+            jb_u8(jb, 0x83); jb_u8(jb, 0x3A); jb_u8(jb, KVAL_INT as u8)            // cmp dword [rdx], 2
+            local jb_p: u32 = emit_jcc_placeholder(jb, 0x85)                       // jne .bail
+            if bail_cnt < 8 then
+                bail_patch[bail_cnt as u64] = jb_p
+                bail_pc[bail_cnt as u64] = kpc as u32
+                bail_mask[bail_cnt as u64] = def_mask
+                bail_cnt += 1
+            else
+                jb_patch_rel32(jb, jb_p, jb.len)
+            end
+            // mov ga, [rdx + 8]
+            jb_u8(jb, (0x48 | (((ga >> 3) & 1) << 2)) as u8)
+            jb_u8(jb, 0x8B)
+            jb_u8(jb, (0x42 | ((ga & 7) << 3)) as u8)
+            jb_u8(jb, 0x08)
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_SET_TABLE then
+            local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
+            jb_u8(jb, 0x48); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_INT) // mov qword [rdx], 2
+            jb_u8(jb, (0x48 | (((gc >> 3) & 1) << 2)) as u8)
+            jb_u8(jb, 0x89)
+            jb_u8(jb, (0x42 | ((gc & 7) << 3)) as u8)
+            jb_u8(jb, 0x08)                                                         // mov [rdx + 8], gc
         elseif kop == OP_MOVE then
             local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
             local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
             emit_mov_rr(jb, ga, gb)
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
         elseif kop == OP_LOAD_I then
             local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
             emit_mov_ri32(jb, ga, ksbx)
+            c_valid[sa as u64] = 1
+            c_val[sa as u64] = (ksbx as i64) as u64
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_LOAD_K then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local kv: u64 = p.consts[kbx as u64].data
+            emit_mov_ri64(jb, ga, kv)
+            c_valid[sa as u64] = 1
+            c_val[sa as u64] = kv
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_BNOT then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            if ka ~= kb then emit_mov_rr(jb, ga, gb) end
+            emit_not_r(jb, ga)
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
         elseif kop == OP_ADDI then
             local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
             local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
             if ka == kb then
                 emit_add_ri8(jb, ga, kc as u8)
             else
-                emit_mov_rr(jb, 0, gb)
-                emit_add_ri8(jb, 0, kc as u8)
-                emit_mov_rr(jb, ga, 0)
+                // lea ga, [gb + disp8] (note: gb is never rsp(4)/r12(12)/rbp(5)/r13(13) here)
+                local lrex: u8 = (0x48 | (((ga >> 3) & 1) << 2) | ((gb >> 3) & 1)) as u8
+                jb_u8(jb, lrex); jb_u8(jb, 0x8D)
+                jb_u8(jb, (0x40 | ((ga & 7) << 3) | (gb & 7)) as u8)
+                jb_u8(jb, kc as u8)
             end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
         elseif kop == OP_ADD then
             local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
             local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
             local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
-            if ka == kb then
-                emit_add_rr(jb, ga, gc)
-            elseif ka == kc then
-                emit_add_rr(jb, ga, gb)
-            else
-                emit_mov_rr(jb, 0, gb)
-                emit_add_rr(jb, 0, gc)
-                emit_mov_rr(jb, ga, 0)
-            end
+            if ka == kb then emit_add_rr(jb, ga, gc)
+            elseif ka == kc then emit_add_rr(jb, ga, gb)
+            else emit_mov_rr(jb, 0, gb); emit_add_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
         elseif kop == OP_SUB then
             local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
             local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
             local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
-            if ka == kb then
-                emit_sub_rr(jb, ga, gc)
-            else
-                emit_mov_rr(jb, 0, gb)
-                emit_sub_rr(jb, 0, gc)
-                emit_mov_rr(jb, ga, 0)
-            end
+            if ka == kb then emit_sub_rr(jb, ga, gc)
+            else emit_mov_rr(jb, 0, gb); emit_sub_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
         elseif kop == OP_MUL then
             local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
             local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
             local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
-            if ka == kb then
-                emit_imul_rr(jb, ga, gc)
-            elseif ka == kc then
-                emit_imul_rr(jb, ga, gb)
+            if ka == kb then emit_imul_rr(jb, ga, gc)
+            elseif ka == kc then emit_imul_rr(jb, ga, gb)
+            else emit_mov_rr(jb, 0, gb); emit_imul_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_BAND then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
+            local sc_slot: u32 = 4
+            if kc ~= var_reg then
+                for q in 0 ..< (pin_cnt as u64) do
+                    if pin_regs[q] == kc then sc_slot = q as u32 end
+                end
+            end
+            if sc_slot < 4 and c_valid[sc_slot as u64] ~= 0 and c_val[sc_slot as u64] == 0xFFFFFFFF then
+                // 32-bit mov ga32, gb32 zero-extends to 64-bit (exact & 0xFFFFFFFF in 1 cycle / mov-elim!)
+                local rex32: u8 = (0x40 | (((gb >> 3) & 1) << 2) | ((ga >> 3) & 1)) as u8
+                if rex32 ~= 0x40 then jb_u8(jb, rex32) end
+                jb_u8(jb, 0x89)
+                jb_u8(jb, (0xC0 | ((gb & 7) << 3) | (ga & 7)) as u8)
+            elseif ka == kb then emit_and_rr(jb, ga, gc)
+            elseif ka == kc then emit_and_rr(jb, ga, gb)
+            else emit_mov_rr(jb, 0, gb); emit_and_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_BOR then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
+            if ka == kb then emit_or_rr(jb, ga, gc)
+            elseif ka == kc then emit_or_rr(jb, ga, gb)
+            else emit_mov_rr(jb, 0, gb); emit_or_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_BXOR then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
+            if ka == kb then emit_xor_rr(jb, ga, gc)
+            elseif ka == kc then emit_xor_rr(jb, ga, gb)
+            else emit_mov_rr(jb, 0, gb); emit_xor_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_SHL or kop == OP_SHR then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            local gc: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kc)
+            local sc_slot: u32 = 4
+            if kc ~= var_reg then
+                for q in 0 ..< (pin_cnt as u64) do
+                    if pin_regs[q] == kc then sc_slot = q as u32 end
+                end
+            end
+            if sc_slot < 4 and c_valid[sc_slot as u64] ~= 0 and c_val[sc_slot as u64] < 64 then
+                local sh: u8 = c_val[sc_slot as u64] as u8
+                if ka ~= kb then emit_mov_rr(jb, ga, gb) end
+                if sh ~= 0 then
+                    if kop == OP_SHL then emit_shl_ri8(jb, ga, sh) else emit_shr_ri8(jb, ga, sh) end
+                end
             else
                 emit_mov_rr(jb, 0, gb)
-                emit_imul_rr(jb, 0, gc)
+                emit_mov_rr(jb, 1, gc)
+                jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xF9); jb_u8(jb, 64)   // cmp rcx, 64
+                local j_ge: u32 = emit_jcc_placeholder(jb, 0x83)                   // jae .slow_sh
+                jb_u8(jb, 0x48); jb_u8(jb, 0xD3)
+                if kop == OP_SHL then jb_u8(jb, 0xE0) else jb_u8(jb, 0xE8) end     // shl/shr rax, cl
+                local j_sh_done1: u32 = emit_jmp_placeholder(jb)
+                jb_patch_rel32(jb, j_ge, jb.len)
+                jb_u8(jb, 0x48); jb_u8(jb, 0x85); jb_u8(jb, 0xC9)                  // test rcx, rcx
+                local j_pos: u32 = emit_jcc_placeholder(jb, 0x89)                  // jns .sh_zero
+                jb_u8(jb, 0x48); jb_u8(jb, 0xF7); jb_u8(jb, 0xD9)                  // neg rcx
+                jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xF9); jb_u8(jb, 64)   // cmp rcx, 64
+                local j_ge2: u32 = emit_jcc_placeholder(jb, 0x83)                  // jae .sh_zero
+                jb_u8(jb, 0x48); jb_u8(jb, 0xD3)
+                if kop == OP_SHL then jb_u8(jb, 0xE8) else jb_u8(jb, 0xE0) end     // opposite shift!
+                local j_sh_done2: u32 = emit_jmp_placeholder(jb)
+                jb_patch_rel32(jb, j_pos, jb.len)
+                jb_patch_rel32(jb, j_ge2, jb.len)
+                jb_u8(jb, 0x31); jb_u8(jb, 0xC0)                                   // xor eax, eax
+                jb_patch_rel32(jb, j_sh_done1, jb.len)
+                jb_patch_rel32(jb, j_sh_done2, jb.len)
                 emit_mov_rr(jb, ga, 0)
             end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
         end
     end
 
-    // Loop Latch at loop_pc
+    // Loop Latch at loop_pc: single-branch backedge! (fuel already verified >= iters in preheader)
     pc_off[loop_pc as u64] = jb.len
-    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4) // test r12, r12
-    local j_fuel: u32 = emit_jcc_placeholder(jb, 0x84) // jz .spill_fuel
-    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC) // dec r12
-    jb_u8(jb, 0x4D); jb_u8(jb, 0x39); jb_u8(jb, 0xC8) // cmp r8, r9
-    local j_done: u32 = emit_jcc_placeholder(jb, 0x8D) // jge .spill_done
-    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xC0) // inc r8
+    if has_arr_tbl then
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC2); jb_u8(jb, 16) // add rdx, 16
+    end
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xC0)                    // inc r8
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x39); jb_u8(jb, 0xC8)                    // cmp r8, r9
     local back_rel8: i64 = (loop_top_off as i64) - ((jb.len as i64) + 2)
     if back_rel8 >= -128 and back_rel8 <= 127 then
-        jb_u8(jb, 0xEB)
+        jb_u8(jb, 0x7E)                                                  // jle short loop_top
         jb_u8(jb, (back_rel8 & 0xFF) as u8)
     else
-        local j_back: u32 = emit_jmp_placeholder(jb)
+        local j_back: u32 = emit_jcc_placeholder(jb, 0x8E)               // jle rel32 loop_top
         jb_patch_rel32(jb, j_back, loop_top_off)
     end
 
-    // .spill_done
-    jb_patch_rel32(jb, j_done, jb.len)
-    emit_st_rbx_r(jb, fda + 8, 8)
+    // Normal exit: r8 == r9 + 1; deduct exact fuel = (r8 - iv_orig) before spilling iv = r9
+    emit_ld_rax_rbx(jb, fda + 8)                                         // rax = iv_orig
+    jb_u8(jb, 0x4C); jb_u8(jb, 0x29); jb_u8(jb, 0xC0)                    // sub rax, r8 (= -iters)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x01); jb_u8(jb, 0xC4)                    // add r12, rax (r12 -= iters)
+    emit_st_rbx_r(jb, fda + 8, 9)
     emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
-    emit_st_rbx_r(jb, fda + 56, 8)
+    emit_st_rbx_r(jb, fda + 56, 9)
     for k in 0 ..< (pin_cnt as u64) do
         if pin_written[k] ~= 0 then
             emit_st_rbx_imm(jb, (pin_regs[k] * 16) as i32, KVAL_INT as i32)
             emit_st_rbx_r(jb, (pin_regs[k] * 16 + 8) as i32, pin_slot_gpr(k as u32))
         end
     end
-    local j_after: u32 = emit_jmp_placeholder(jb)
-
-    // .spill_fuel
-    jb_patch_rel32(jb, j_fuel, jb.len)
-    emit_st_rbx_r(jb, fda + 8, 8)
-    emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
-    emit_st_rbx_r(jb, fda + 56, 8)
-    for k in 0 ..< (pin_cnt as u64) do
-        if pin_written[k] ~= 0 then
-            emit_st_rbx_imm(jb, (pin_regs[k] * 16) as i32, KVAL_INT as i32)
-            emit_st_rbx_r(jb, (pin_regs[k] * 16 + 8) as i32, pin_slot_gpr(k as u32))
-        end
+    local j_after: u32 = 0
+    if bail_cnt > 0 then
+        j_after = emit_jmp_placeholder(jb)
     end
-    emit_jmp_pc(jb, fuel_sent)
 
-    jb_patch_rel32(jb, j_after, jb.len)
+    // Non-int array-element bailout stubs (deduct exact completed backedges = r8 - iv_orig, flush defined live set, deopt!)
+    for bi in 0 ..< (bail_cnt as u64) do
+        jb_patch_rel32(jb, bail_patch[bi], jb.len)
+        emit_ld_rax_rbx(jb, fda + 8)                                     // rax = iv_orig
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x29); jb_u8(jb, 0xC0)                // sub rax, r8 (= -(r8 - iv_orig))
+        jb_u8(jb, 0x49); jb_u8(jb, 0x01); jb_u8(jb, 0xC4)                // add r12, rax (r12 -= completed)
+        emit_st_rbx_r(jb, fda + 8, 8)
+        emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
+        emit_st_rbx_r(jb, fda + 56, 8)
+        local bm: u32 = bail_mask[bi]
+        for k in 0 ..< (pin_cnt as u64) do
+            if ((bm >> (k as u32)) & 1) ~= 0 then
+                emit_st_rbx_imm(jb, (pin_regs[k] * 16) as i32, KVAL_INT as i32)
+                emit_st_rbx_r(jb, (pin_regs[k] * 16 + 8) as i32, pin_slot_gpr(k as u32))
+            end
+        end
+        emit_deopt(jb, bail_pc[bi], epi_sent)
+    end
+
+    if bail_cnt > 0 then
+        jb_patch_rel32(jb, j_after, jb.len)
+    end
 end
 
 // Guard that no open upvalue lives at >= &R(thresh_reg) using descending-sorted vm.open_upvals head.

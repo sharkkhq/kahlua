@@ -439,6 +439,41 @@ do
         fns[k] = function() return cap end
     end
     assert(fns[1]() == 10 and fns[3]() == 30 and fns[5]() == 50)
+
+    -- (l) Milestone 2A pinned bitwise + dynamic shifts + array-LICM mid-loop bailout
+    local function test_bw(sh)
+        local x = 0x12345678
+        for i = 1, 200 do
+            x = ((x << 5) ~ (x >> 3) ~ (i << sh) ~ (~i)) & 0xFFFFFFFF
+        end
+        return x
+    end
+    local bw_p = test_bw(2)
+    local bw_n = test_bw(-2)
+    local bw_z = test_bw(64)
+    for r = 1, 5 do
+        assert(test_bw(2) == bw_p and test_bw(-2) == bw_n and test_bw(64) == bw_z)
+    end
+    local function test_arr_bail(t)
+        local s = 0
+        local last = 0
+        for i = 1, #t do
+            local v = t[i]
+            t[i] = v + 1
+            s = s + v
+            last = v
+        end
+        return s, last
+    end
+    local ta = {}
+    for i = 1, 100 do ta[i] = i end
+    for r = 1, 5 do
+        local s, l = test_arr_bail(ta)
+        assert(l == 100 + r - 1)
+    end
+    ta[50] = 0.5 -- force mid-loop non-int bailout while `last` is live!
+    local sb, lb = test_arr_bail(ta)
+    assert(lb == 105 and math.type(sb) == "float" and ta[50] == 1.5 and ta[49] == 55 and ta[51] == 57)
 end
 
 print("ok-self-assign")
