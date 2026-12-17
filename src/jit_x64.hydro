@@ -586,16 +586,22 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                     if ok then
                         pin_loop_end[body_pc as u64] = lpc as u32
                     else
-                        // Try Pinned Counted Float Loop (requires >=1 guaranteed float producer: DIV / LOAD_K(float) / sqrt CALL)
+                        // Try Pinned Counted Float Loop (requires >=1 guaranteed float producer + strict per-slot def_flt soundness!)
                         local fok: bool = true
                         local has_flt_prod: bool = false
                         local flt_regs: [16]u32
                         local flt_cnt: u32 = 0
                         local fn_regs: [4]u32
                         local fn_cnt: u32 = 0
-                        local call_mask: u64 = 0 // bit (kpc - body_pc) = 1 if sqrt CALL matched
+                        local sqrt_calls: u32 = 0
+                        local holds_sqrt: [256]u8
                         local flt_written: [16]u8
-                        for zf in 0 ..< 16 do flt_written[zf] = 0 end
+                        local def_flt: [16]u8
+                        local must_flt: [16]u8
+                        for z2 in 0 ..< 256 do holds_sqrt[z2] = 0 end
+                        for zf in 0 ..< 16 do
+                            flt_written[zf] = 0; def_flt[zf] = 0; must_flt[zf] = 0
+                        end
                         local kpc: u64 = body_pc as u64
                         while kpc < lpc and fok do
                             local ki: u32 = p.imm.code[kpc]
@@ -607,35 +613,60 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                             if kop == OP_NOP or kop == OP_CLOSE then
                                 // ok (OP_CLOSE guarded once in preheader)
                             elseif kop == OP_LOAD_K then
+                                holds_sqrt[ka as u64] = 0
                                 if ka >= for_base and ka <= var_reg then
                                     fok = false
                                 elseif kbx >= p.imm.const_len or p.consts[kbx as u64].tag ~= KVAL_FLOAT then
                                     fok = false
                                 else
                                     local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
-                                    if sa >= 14 then fok = false else flt_written[sa as u64] = 1; has_flt_prod = true end
+                                    if sa >= 14 then fok = false
+                                    else flt_written[sa as u64] = 1; def_flt[sa as u64] = 1; has_flt_prod = true end
                                 end
                             elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_DIV then
+                                holds_sqrt[ka as u64] = 0
                                 if kop == OP_DIV then has_flt_prod = true end
                                 if ka >= for_base and ka <= var_reg then fok = false end
                                 if (kb >= for_base and kb < var_reg) or (kc >= for_base and kc < var_reg) then fok = false end
                                 if kop ~= OP_DIV and kb == var_reg and kc == var_reg then fok = false end
                                 if fok then
-                                    if kb ~= var_reg and pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14) >= 14 then fok = false end
-                                    if fok and kc ~= var_reg and pin_find_or_add_n(&flt_regs[0], &flt_cnt, kc, 14) >= 14 then fok = false end
+                                    local sb: u32 = 16
+                                    local sc: u32 = 16
+                                    if kb ~= var_reg then
+                                        sb = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
+                                        if sb >= 14 then fok = false end
+                                    end
+                                    if fok and kc ~= var_reg then
+                                        sc = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kc, 14)
+                                        if sc >= 14 then fok = false end
+                                    end
                                     if fok then
+                                        if kop ~= OP_DIV then
+                                            local b_df: bool = (sb < 14 and def_flt[sb as u64] ~= 0)
+                                            local c_df: bool = (sc < 14 and def_flt[sc as u64] ~= 0)
+                                            if (not b_df) and (not c_df) then
+                                                // Neither operand is proven float yet -> require strict KVAL_FLOAT preheader guard!
+                                                if sb < 14 then must_flt[sb as u64] = 1; def_flt[sb as u64] = 1 end
+                                                if sc < 14 then must_flt[sc as u64] = 1; def_flt[sc as u64] = 1 end
+                                            end
+                                        end
                                         local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
-                                        if sa >= 14 then fok = false else flt_written[sa as u64] = 1 end
+                                        if sa >= 14 then fok = false
+                                        else flt_written[sa as u64] = 1; def_flt[sa as u64] = 1 end
                                     end
                                 end
                             elseif kop == OP_UNM then
+                                holds_sqrt[ka as u64] = 0
                                 if (ka >= for_base and ka <= var_reg) or (kb >= for_base and kb <= var_reg) then
                                     fok = false
                                 else
-                                    if pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14) >= 14 then fok = false end
+                                    local sb: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
+                                    if sb >= 14 then fok = false end
                                     if fok then
+                                        if def_flt[sb as u64] == 0 then must_flt[sb as u64] = 1; def_flt[sb as u64] = 1 end
                                         local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
-                                        if sa >= 14 then fok = false else flt_written[sa as u64] = 1 end
+                                        if sa >= 14 then fok = false
+                                        else flt_written[sa as u64] = 1; def_flt[sa as u64] = 1 end
                                     end
                                 end
                             elseif kop == OP_MOVE then
@@ -643,41 +674,44 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                     fok = false
                                 elseif kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, lpc, ka) then
                                     if pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4) >= 4 then fok = false end
-                                    if (kpc - (body_pc as u64)) < 64 then
-                                        call_mask = call_mask | ((1 as u64) << (kpc - (body_pc as u64)))
-                                    else
-                                        fok = false
-                                    end
+                                    holds_sqrt[ka as u64] = 1
                                 else
-                                    if kb ~= var_reg and pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14) >= 14 then fok = false end
-                                    if fok then
-                                        local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
-                                        if sa >= 14 then fok = false else flt_written[sa as u64] = 1 end
+                                    holds_sqrt[ka as u64] = 0
+                                    if kb == var_reg then
+                                        // Only allow moving var_reg into scratch temp > var_reg (not live-out outer local!)
+                                        if ka <= var_reg then
+                                            fok = false
+                                        else
+                                            local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
+                                            if sa >= 14 then fok = false
+                                            else flt_written[sa as u64] = 1; def_flt[sa as u64] = 0 end
+                                        end
+                                    else
+                                        local sb: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
+                                        if sb >= 14 then fok = false end
+                                        if fok then
+                                            if def_flt[sb as u64] == 0 then must_flt[sb as u64] = 1; def_flt[sb as u64] = 1 end
+                                            local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
+                                            if sa >= 14 then fok = false
+                                            else flt_written[sa as u64] = 1; def_flt[sa as u64] = 1 end
+                                        end
                                     end
                                 end
                             elseif kop == OP_CALL and kb == 2 and kc == 2 then
                                 if (ka >= for_base and ka <= var_reg) or ((ka + 1) >= for_base and (ka + 1) < var_reg) then
                                     fok = false
+                                elseif holds_sqrt[ka as u64] == 0 then
+                                    fok = false
                                 else
-                                    // Verify an earlier OP_MOVE loaded a native into ka
-                                    local matched_fn: bool = false
-                                    local sj: u64 = body_pc as u64
-                                    while sj < kpc do
-                                        if ((call_mask >> (sj - (body_pc as u64))) & 1) ~= 0 then
-                                            local mi: u32 = p.imm.code[sj]
-                                            if ((mi >> 8) & 0xFF) == ka then matched_fn = true end
-                                        end
-                                        sj += 1
-                                    end
-                                    if not matched_fn then
-                                        fok = false
-                                    else
-                                        has_flt_prod = true
-                                        if (ka + 1) ~= var_reg and pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka + 1, 14) >= 14 then fok = false end
-                                        if fok then
-                                            local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
-                                            if sa >= 14 then fok = false else flt_written[sa as u64] = 1 end
-                                        end
+                                    holds_sqrt[ka as u64] = 0
+                                    sqrt_calls += 1
+                                    if sqrt_calls > 120 then fok = false end
+                                    has_flt_prod = true
+                                    if fok and (ka + 1) ~= var_reg and pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka + 1, 14) >= 14 then fok = false end
+                                    if fok then
+                                        local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
+                                        if sa >= 14 then fok = false
+                                        else flt_written[sa as u64] = 1; def_flt[sa as u64] = 1 end
                                     end
                                 end
                             else
@@ -685,12 +719,17 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                             end
                             kpc += 1
                         end
-                        // Verify no fn_reg aliases any float reg (guaranteed loop-invariant KVAL_NATIVE)
+                        // Verify no fn_reg aliases any float reg & every written outer local is proven float
                         if fok and has_flt_prod then
                             for fi in 0 ..< (fn_cnt as u64) do
                                 local fr: u32 = fn_regs[fi]
                                 for ri in 0 ..< (flt_cnt as u64) do
                                     if flt_regs[ri] == fr then fok = false end
+                                end
+                            end
+                            for ri in 0 ..< (flt_cnt as u64) do
+                                if flt_written[ri] ~= 0 and flt_regs[ri] < var_reg and def_flt[ri] == 0 then
+                                    fok = false
                                 end
                             end
                         else
@@ -1003,6 +1042,8 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     local flt_regs: [16]u32
     local flt_live_in: [16]u8
     local flt_written: [16]u8
+    local def_flt: [16]u8
+    local must_flt: [16]u8
     local flt_cnt: u32 = 0
     local fn_regs: [4]u32
     local fn_cnt: u32 = 0
@@ -1010,9 +1051,9 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     local has_close: bool = false
     local min_close_bx: u32 = var_reg
     for z in 0 ..< 16 do
-        flt_regs[z] = 0; flt_live_in[z] = 0; flt_written[z] = 0
+        flt_regs[z] = 0; flt_live_in[z] = 0; flt_written[z] = 0; def_flt[z] = 0; must_flt[z] = 0
     end
-    // Pass 1: collect pinned float regs, live-in, written, sqrt fn_regs, and OP_CLOSE threshold
+    // Pass 1: collect pinned float regs, live-in, written, strict must_flt, sqrt fn_regs, and OP_CLOSE threshold
     for kpc in (body_pc as u64) ..< (loop_pc as u64) do
         local ki: u32 = p.imm.code[kpc]
         local kop: u32 = ki & 0xFF
@@ -1026,32 +1067,52 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
         elseif kop == OP_LOAD_K then
             local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
             flt_written[sa as u64] = 1
+            def_flt[sa as u64] = 1
         elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_DIV then
+            local sb: u32 = 16
+            local sc: u32 = 16
             if kb ~= var_reg then
-                local sb: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
+                sb = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
                 if flt_written[sb as u64] == 0 then flt_live_in[sb as u64] = 1 end
             end
             if kc ~= var_reg then
-                local sc: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kc, 14)
+                sc = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kc, 14)
                 if flt_written[sc as u64] == 0 then flt_live_in[sc as u64] = 1 end
+            end
+            if kop ~= OP_DIV then
+                local b_df: bool = (sb < 14 and def_flt[sb as u64] ~= 0)
+                local c_df: bool = (sc < 14 and def_flt[sc as u64] ~= 0)
+                if (not b_df) and (not c_df) then
+                    if sb < 14 then must_flt[sb as u64] = 1; def_flt[sb as u64] = 1 end
+                    if sc < 14 then must_flt[sc as u64] = 1; def_flt[sc as u64] = 1 end
+                end
             end
             local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
             flt_written[sa as u64] = 1
+            def_flt[sa as u64] = 1
         elseif kop == OP_UNM then
             local sb: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
             if flt_written[sb as u64] == 0 then flt_live_in[sb as u64] = 1 end
+            if def_flt[sb as u64] == 0 then must_flt[sb as u64] = 1; def_flt[sb as u64] = 1 end
             local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
             flt_written[sa as u64] = 1
+            def_flt[sa as u64] = 1
         elseif kop == OP_MOVE then
             if kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, loop_pc as u64, ka) then
                 pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4)
             else
-                if kb ~= var_reg then
+                if kb == var_reg then
+                    local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
+                    flt_written[sa as u64] = 1
+                    def_flt[sa as u64] = 0
+                else
                     local sb: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, kb, 14)
                     if flt_written[sb as u64] == 0 then flt_live_in[sb as u64] = 1 end
+                    if def_flt[sb as u64] == 0 then must_flt[sb as u64] = 1; def_flt[sb as u64] = 1 end
+                    local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
+                    flt_written[sa as u64] = 1
+                    def_flt[sa as u64] = 1
                 end
-                local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
-                flt_written[sa as u64] = 1
             end
         elseif kop == OP_CALL then
             sqrt_calls += 1
@@ -1061,6 +1122,7 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
             end
             local sa: u32 = pin_find_or_add_n(&flt_regs[0], &flt_cnt, ka, 14)
             flt_written[sa as u64] = 1
+            def_flt[sa as u64] = 1
         end
     end
 
@@ -1088,28 +1150,30 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
         jb_u8(jb, 0x83); emit_modrm_rbx(jb, 7, fdisp + 4); jb_u8(jb, NATIVE_MATH_SQRT as u8)
         emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
     end
-    // Load live-in floats (accepting KVAL_FLOAT or KVAL_INT -> cvtsi2sd so `local s = 0` never blacklists!)
+    // Load live-in floats (strict KVAL_FLOAT when must_flt[k]==1 or Win64 overflow; else accept KVAL_INT -> cvtsi2sd)
     for k in 0 ..< (flt_cnt as u64) do
         if flt_live_in[k] ~= 0 then
             local rd: i32 = (flt_regs[k] * 16) as i32
-            emit_cmp_tag_rbx(jb, rd, KVAL_FLOAT as u8)
-            local j_try_int: u32 = emit_jcc_placeholder(jb, 0x85)
-            if (k as u32) < max_xmm then
+            if must_flt[k] ~= 0 or (k as u32) >= max_xmm then
+                emit_cmp_tag_rbx(jb, rd, KVAL_FLOAT as u8)
+                emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+                if (k as u32) < max_xmm then
+                    emit_movsd_mem(jb, 0x10, (k as u32) + 2, 3, rd + 8)
+                end
+            else
+                emit_cmp_tag_rbx(jb, rd, KVAL_FLOAT as u8)
+                local j_try_int: u32 = emit_jcc_placeholder(jb, 0x85)
                 emit_movsd_mem(jb, 0x10, (k as u32) + 2, 3, rd + 8)
-            end
-            local j_ld_ok: u32 = emit_jmp_placeholder(jb)
-            jb_patch_rel32(jb, j_try_int, jb.len)
-            if (k as u32) < max_xmm then
+                local j_ld_ok: u32 = emit_jmp_placeholder(jb)
+                jb_patch_rel32(jb, j_try_int, jb.len)
                 emit_cmp_tag_rbx(jb, rd, KVAL_INT as u8)
                 emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
                 jb_u8(jb, 0xF2)
                 local rx: u8 = (0x48 | ((((k as u32) + 2) >> 3) << 2)) as u8
                 jb_u8(jb, rx); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A)
                 emit_modrm_rbx(jb, (((k as u32) + 2) & 7) as u8, rd + 8)
-            else
-                emit_deopt(jb, body_pc, epi_sent)
+                jb_patch_rel32(jb, j_ld_ok, jb.len)
             end
-            jb_patch_rel32(jb, j_ld_ok, jb.len)
         end
     end
     // Reserve fuel_per_iter BEFORE entering iteration 1 (exact fuel accounting, zero mid-body deopt!)
@@ -1199,7 +1263,7 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
     emit_st_rbx_r(jb, fda + 56, 8)
     for k in 0 ..< (flt_cnt as u64) do
-        if flt_written[k] ~= 0 then
+        if flt_written[k] ~= 0 and def_flt[k] ~= 0 then
             local rd: i32 = (flt_regs[k] * 16) as i32
             emit_st_rbx_imm(jb, rd, KVAL_FLOAT as i32)
             if (k as u32) < max_xmm then
@@ -1215,7 +1279,7 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
     emit_st_rbx_r(jb, fda + 56, 8)
     for k in 0 ..< (flt_cnt as u64) do
-        if flt_written[k] ~= 0 then
+        if flt_written[k] ~= 0 and def_flt[k] ~= 0 then
             local rd: i32 = (flt_regs[k] * 16) as i32
             emit_st_rbx_imm(jb, rd, KVAL_FLOAT as i32)
             if (k as u32) < max_xmm then
@@ -1707,6 +1771,11 @@ function jit_emit_get_global(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     local bx: u32 = (instr >> 16) & 0xFFFF
     if bx >= p.imm.const_len or p.consts[bx as u64].tag ~= KVAL_STR then
         emit_deopt(jb, pc, epi_sent)
+        return
+    end
+    local ks: *core.KStr = p.consts[bx as u64].data as *core.KStr
+    if ks.len == 4 and ks.ptr[0] == 95 and ks.ptr[1] == 69 and ks.ptr[2] == 78 and ks.ptr[3] == 86 then
+        emit_deopt(jb, pc, epi_sent) // "_ENV" resolves to cl.env when absent from custom env
         return
     end
     jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x4D); jb_u8(jb, 0xC0) // mov rcx, [rbp - 64] (self_cl)

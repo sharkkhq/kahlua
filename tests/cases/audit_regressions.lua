@@ -335,6 +335,64 @@ do
         pt[k] = nil
     end
     assert(psum == 10 and next(pt) == nil)
+
+    -- (i) Wave 2 adversarial audit regressions (hot functions free of assert so JIT actually runs!)
+    -- 1. AArch64 math.floor |x| >= 2^63, NaN, Inf
+    local function hot_floor(v)
+        return math.floor(v)
+    end
+    for r = 1, 6 do
+        local b = hot_floor(9223372036854775808.0)
+        assert(math.type(b) == "float" and b == 9223372036854775808.0)
+        local nf = hot_floor(0.0 / 0.0)
+        assert(nf ~= nf)
+        assert(hot_floor(math.huge) == math.huge)
+        assert(hot_floor(-1.5) == -2 and math.type(hot_floor(-1.5)) == "integer")
+    end
+
+    -- 2. OP_GET_GLOBAL "_ENV" inside custom-env closure
+    local custom_env = { x = 42 }
+    local get_env_fn = assert(load("return function() return _ENV end", "t", "t", custom_env))()
+    for r = 1, 6 do
+        assert(get_env_fn() == custom_env)
+    end
+
+    -- 3. Non-function call (sqrt(1.0))(4.0) must raise error (never compile as second sqrt)
+    local function bad_sqrt_call(n)
+        local sqrt = math.sqrt
+        local s = 0.0
+        for i = 1, n do s = s + (sqrt(1.0))(4.0) end
+        return s
+    end
+    for r = 1, 6 do bad_sqrt_call(0) end
+    local ok_bad_sq = pcall(bad_sqrt_call, 5)
+    assert(not ok_bad_sq)
+
+    -- 4. Integer variable + float variable in same loop must preserve KVAL_INT type/precision
+    local function mixed_int_flt(n)
+        local k = 0
+        local x = 0.0
+        for i = 1, n do k = k + i; x = x + 0.5 end
+        return k
+    end
+    local function move_var_reg(n)
+        local last = 0
+        local x = 0.0
+        for i = 1, n do last = i; x = x + 0.5 end
+        return last
+    end
+    local function unm_int_zero(n)
+        local a = 0
+        for i = 1, n do a = -a + (-0.0) end
+        return 1.0 / a
+    end
+    for r = 1, 6 do
+        local mk = mixed_int_flt(10)
+        assert(mk == 55 and math.type(mk) == "integer")
+        local ml = move_var_reg(10)
+        assert(ml == 10 and math.type(ml) == "integer")
+        assert(unm_int_zero(1) == math.huge)
+    end
 end
 
 print("ok-self-assign")
