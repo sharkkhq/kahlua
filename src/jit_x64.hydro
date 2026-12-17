@@ -34,8 +34,11 @@ const KVAL_CLOSURE: u32 = 6
 const KVAL_NATIVE:  u32 = 7
 const KVAL_TOMB:    u32 = 0xFFFFFFFF
 
-const NATIVE_MATH_ABS:  u32 = 40
-const NATIVE_MATH_SQRT: u32 = 48
+const NATIVE_MATH_ABS:   u32 = 40
+const NATIVE_MATH_FLOOR: u32 = 43
+const NATIVE_MATH_SQRT:  u32 = 48
+const NATIVE_MATH_SIN:   u32 = 56
+const NATIVE_MATH_COS:   u32 = 57
 
 const OP_NOP:          u32 = 0
 const OP_MOVE:         u32 = 1
@@ -207,6 +210,13 @@ end
 
 function emit_jmp_pc(j: *JitBuf, target_pc: u32)
     jb_u8(j, 0xE9)
+    local pos: u32 = j.len
+    jb_u32(j, 0)
+    jb_add_fixup(j, pos, target_pc)
+end
+
+function emit_call_pc(j: *JitBuf, target_pc: u32)
+    jb_u8(j, 0xE8)
     local pos: u32 = j.len
     jb_u32(j, 0)
     jb_add_fixup(j, pos, target_pc)
@@ -1500,9 +1510,169 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_patch_rel32(jb, j_done, jb.len)
 end
 
+// Shared per-proto 1-arg math native helper: r10 = &R(A), r12 = fuel, rsp % 16 == 8.
+// Returns eax = 0 (OK), 1 (deopt), -1 (fuel exhausted). Preserves r11/r13/r14/r15/rbx/rbp & Win64 rdi/rsi/xmm6..15.
+function jit_emit_nat1_stub(jb: *JitBuf)
+    // mov eax, dword [r10 + 4] (nat_id)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x8B); jb_u8(jb, 0x42); jb_u8(jb, 0x04)
+
+    // 1. NATIVE_MATH_SQRT (48)
+    jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_SQRT as u8)
+    local j_not_sqrt: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_FLOAT as u8)
+    local j_sq_int: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x41); jb_u8(jb, 0x0F); jb_u8(jb, 0x10); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    local j_sq_do: u32 = emit_jmp_placeholder(jb)
+    jb_patch_rel32(jb, j_sq_int, jb.len)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_INT as u8)
+    local j_deopt1: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x49); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    jb_patch_rel32(jb, j_sq_do, jb.len)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4)
+    local j_fuel1: u32 = emit_jcc_placeholder(jb, 0x84)
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x0F); jb_u8(jb, 0x51); jb_u8(jb, 0xC0)
+    jb_u8(jb, 0x41); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_FLOAT)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x41); jb_u8(jb, 0x0F); jb_u8(jb, 0x11); jb_u8(jb, 0x42); jb_u8(jb, 8)
+    jb_u8(jb, 0x31); jb_u8(jb, 0xC0); jb_u8(jb, 0xC3)
+
+    // 2. NATIVE_MATH_ABS (40)
+    jb_patch_rel32(jb, j_not_sqrt, jb.len)
+    jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_ABS as u8)
+    local j_not_abs: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_INT as u8)
+    local j_abs_flt: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4)
+    local j_fuel2: u32 = emit_jcc_placeholder(jb, 0x84)
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xC1)
+    jb_u8(jb, 0x48); jb_u8(jb, 0xC1); jb_u8(jb, 0xF9); jb_u8(jb, 63)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x31); jb_u8(jb, 0xC8)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x29); jb_u8(jb, 0xC8)
+    jb_u8(jb, 0x41); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_INT)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0x42); jb_u8(jb, 8)
+    jb_u8(jb, 0x31); jb_u8(jb, 0xC0); jb_u8(jb, 0xC3)
+    jb_patch_rel32(jb, j_abs_flt, jb.len)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_FLOAT as u8)
+    local j_deopt2: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4)
+    local j_fuel3: u32 = emit_jcc_placeholder(jb, 0x84)
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    jb_u8(jb, 0x48); jb_u8(jb, 0xB9); jb_u64(jb, 0x7FFFFFFFFFFFFFFF)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x21); jb_u8(jb, 0xC8)
+    jb_u8(jb, 0x41); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_FLOAT)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0x42); jb_u8(jb, 8)
+    jb_u8(jb, 0x31); jb_u8(jb, 0xC0); jb_u8(jb, 0xC3)
+
+    // 3. NATIVE_MATH_FLOOR (43)
+    jb_patch_rel32(jb, j_not_abs, jb.len)
+    jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_FLOOR as u8)
+    local j_not_floor: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_INT as u8)
+    local j_flr_flt: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4)
+    local j_fuel4: u32 = emit_jcc_placeholder(jb, 0x84)
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    jb_u8(jb, 0x41); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_INT)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0x42); jb_u8(jb, 8)
+    jb_u8(jb, 0x31); jb_u8(jb, 0xC0); jb_u8(jb, 0xC3)
+    jb_patch_rel32(jb, j_flr_flt, jb.len)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_FLOAT as u8)
+    local j_deopt3: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xC1)
+    jb_u8(jb, 0x48); jb_u8(jb, 0xC1); jb_u8(jb, 0xE9); jb_u8(jb, 52)
+    jb_u8(jb, 0x81); jb_u8(jb, 0xE1); jb_u32(jb, 0x7FF)
+    jb_u8(jb, 0x81); jb_u8(jb, 0xF9); jb_u32(jb, 1086)
+    local j_deopt4: u32 = emit_jcc_placeholder(jb, 0x83)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4)
+    local j_fuel5: u32 = emit_jcc_placeholder(jb, 0x84)
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x41); jb_u8(jb, 0x0F); jb_u8(jb, 0x10); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x2C); jb_u8(jb, 0xC0)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A); jb_u8(jb, 0xC8)
+    jb_u8(jb, 0x66); jb_u8(jb, 0x0F); jb_u8(jb, 0x2E); jb_u8(jb, 0xC8)
+    jb_u8(jb, 0x76); jb_u8(jb, 0x04)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xE8); jb_u8(jb, 0x01)
+    jb_u8(jb, 0x41); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_INT)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0x42); jb_u8(jb, 8)
+    jb_u8(jb, 0x31); jb_u8(jb, 0xC0); jb_u8(jb, 0xC3)
+
+    // 4. NATIVE_MATH_SIN (56) & NATIVE_MATH_COS (57)
+    jb_patch_rel32(jb, j_not_floor, jb.len)
+    jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_SIN as u8)
+    local j_not_sin: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x48); jb_u8(jb, 0xB8); jb_u64(jb, rt.rt_sin_addr())
+    local j_do_trig: u32 = emit_jmp_placeholder(jb)
+    jb_patch_rel32(jb, j_not_sin, jb.len)
+    jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_COS as u8)
+    local j_deopt5: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0x48); jb_u8(jb, 0xB8); jb_u64(jb, rt.rt_cos_addr())
+    jb_patch_rel32(jb, j_do_trig, jb.len)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_FLOAT as u8)
+    local j_tr_int: u32 = emit_jcc_placeholder(jb, 0x85)
+    if jb.is_win64 ~= 0 then
+        jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x4A); jb_u8(jb, 24)
+    else
+        jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x7A); jb_u8(jb, 24)
+    end
+    local j_tr_call: u32 = emit_jmp_placeholder(jb)
+    jb_patch_rel32(jb, j_tr_int, jb.len)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x7A); jb_u8(jb, 16); jb_u8(jb, KVAL_INT as u8)
+    local j_deopt6: u32 = emit_jcc_placeholder(jb, 0x85)
+    jb_u8(jb, 0xF2); jb_u8(jb, 0x49); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A); jb_u8(jb, 0x42); jb_u8(jb, 24)
+    if jb.is_win64 ~= 0 then
+        jb_u8(jb, 0x66); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x7E); jb_u8(jb, 0xC1)
+    else
+        jb_u8(jb, 0x66); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x7E); jb_u8(jb, 0xC7)
+    end
+    jb_patch_rel32(jb, j_tr_call, jb.len)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x85); jb_u8(jb, 0xE4)
+    local j_fuel6: u32 = emit_jcc_placeholder(jb, 0x84)
+    jb_u8(jb, 0x49); jb_u8(jb, 0xFF); jb_u8(jb, 0xCC)
+    jb_u8(jb, 0x41); jb_u8(jb, 0x53) // push r11
+    jb_u8(jb, 0x41); jb_u8(jb, 0x52) // push r10
+    if jb.is_win64 ~= 0 then
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 40)
+        jb_u8(jb, 0xFF); jb_u8(jb, 0xD0)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 40)
+    else
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 8)
+        jb_u8(jb, 0xFF); jb_u8(jb, 0xD0)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 8)
+    end
+    jb_u8(jb, 0x41); jb_u8(jb, 0x5A) // pop r10
+    jb_u8(jb, 0x41); jb_u8(jb, 0x5B) // pop r11
+    jb_u8(jb, 0x41); jb_u8(jb, 0xC7); jb_u8(jb, 0x02); jb_u32(jb, KVAL_FLOAT)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x89); jb_u8(jb, 0x42); jb_u8(jb, 8)
+    jb_u8(jb, 0x31); jb_u8(jb, 0xC0); jb_u8(jb, 0xC3)
+
+    // .ret_deopt: mov eax, 1; ret
+    jb_patch_rel32(jb, j_deopt1, jb.len)
+    jb_patch_rel32(jb, j_deopt2, jb.len)
+    jb_patch_rel32(jb, j_deopt3, jb.len)
+    jb_patch_rel32(jb, j_deopt4, jb.len)
+    jb_patch_rel32(jb, j_deopt5, jb.len)
+    jb_patch_rel32(jb, j_deopt6, jb.len)
+    jb_u8(jb, 0xB8); jb_u32(jb, 1); jb_u8(jb, 0xC3)
+
+    // .ret_fuel: mov eax, -1; ret
+    jb_patch_rel32(jb, j_fuel1, jb.len)
+    jb_patch_rel32(jb, j_fuel2, jb.len)
+    jb_patch_rel32(jb, j_fuel3, jb.len)
+    jb_patch_rel32(jb, j_fuel4, jb.len)
+    jb_patch_rel32(jb, j_fuel5, jb.len)
+    jb_patch_rel32(jb, j_fuel6, jb.len)
+    jb_u8(jb, 0xB8); jb_u32(jb, 0xFFFFFFFF); jb_u8(jb, 0xC3)
+end
+
 function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off: u32, pc: u32)
     local epi_sent: u32 = p.imm.code_len
     local fuel_sent: u32 = p.imm.code_len + 1
+    local nat1_sent: u32 = p.imm.code_len + 2
     local a: u32 = (instr >> 8) & 0xFF
     local b: u32 = (instr >> 16) & 0xFF
     local da: i32 = (a * 16) as i32
@@ -1510,62 +1680,19 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     local nargs: u32 = b - 1
     local can_self_rec: bool = ((p.imm.flags & PROTO_VARARG) == 0)
 
-    local j_nat_done1: u32 = 0
-    local j_nat_done2: u32 = 0
-    local j_nat_done3: u32 = 0
+    local j_nat_done: u32 = 0
     if nargs == 1 then
         emit_cmp_tag_rbx(jb, da, KVAL_CLOSURE as u8)
         local j_is_cl: u32 = emit_jcc_placeholder(jb, 0x84)
         emit_cmp_tag_rbx(jb, da, KVAL_NATIVE as u8)
         local j_nat_deopt1: u32 = emit_jcc_placeholder(jb, 0x85)
-        jb_u8(jb, 0x8B); emit_modrm_rbx(jb, 0, da + 4)              // mov eax, [rbx + da + 4] (nat_id)
-        jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_SQRT as u8)
-        local j_not_sqrt: u32 = emit_jcc_placeholder(jb, 0x85)
-        // math.sqrt(R(A+1)): inline float fast-path (int converts via cvtsi2sd)
-        emit_cmp_tag_rbx(jb, da + 16, KVAL_FLOAT as u8)
-        local j_sq_int: u32 = emit_jcc_placeholder(jb, 0x85)
-        jb_u8(jb, 0xF2); jb_u8(jb, 0x0F); jb_u8(jb, 0x10); emit_modrm_rbx(jb, 0, da + 24) // movsd xmm0, [rbx+da+24]
-        local j_sq_do: u32 = emit_jmp_placeholder(jb)
-        jb_patch_rel32(jb, j_sq_int, jb.len)
-        emit_cmp_tag_rbx(jb, da + 16, KVAL_INT as u8)
-        local j_nat_deopt2: u32 = emit_jcc_placeholder(jb, 0x85)
-        jb_u8(jb, 0xF2); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A); emit_modrm_rbx(jb, 0, da + 24) // cvtsi2sd xmm0, [rbx+da+24]
-        jb_patch_rel32(jb, j_sq_do, jb.len)
-        emit_fuel_check(jb, fuel_sent)
-        jb_u8(jb, 0xF2); jb_u8(jb, 0x0F); jb_u8(jb, 0x51); jb_u8(jb, 0xC0) // sqrtsd xmm0, xmm0
-        emit_st_rbx_imm(jb, da, KVAL_FLOAT as i32)
-        jb_u8(jb, 0xF2); jb_u8(jb, 0x0F); jb_u8(jb, 0x11); emit_modrm_rbx(jb, 0, da + 8)
-        j_nat_done1 = emit_jmp_placeholder(jb)
-        // .not_sqrt: check math.abs
-        jb_patch_rel32(jb, j_not_sqrt, jb.len)
-        jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, NATIVE_MATH_ABS as u8)
-        local j_nat_deopt3: u32 = emit_jcc_placeholder(jb, 0x85)
-        emit_cmp_tag_rbx(jb, da + 16, KVAL_INT as u8)
-        local j_abs_flt: u32 = emit_jcc_placeholder(jb, 0x85)
-        emit_fuel_check(jb, fuel_sent)
-        emit_ld_rax_rbx(jb, da + 24)
-        jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xC1)           // mov rcx, rax
-        jb_u8(jb, 0x48); jb_u8(jb, 0xC1); jb_u8(jb, 0xF9); jb_u8(jb, 63) // sar rcx, 63
-        jb_u8(jb, 0x48); jb_u8(jb, 0x31); jb_u8(jb, 0xC8)           // xor rax, rcx
-        jb_u8(jb, 0x48); jb_u8(jb, 0x29); jb_u8(jb, 0xC8)           // sub rax, rcx
-        emit_st_rbx_imm(jb, da, KVAL_INT as i32)
-        emit_st_rbx_rax(jb, da + 8)
-        j_nat_done2 = emit_jmp_placeholder(jb)
-        jb_patch_rel32(jb, j_abs_flt, jb.len)
-        emit_cmp_tag_rbx(jb, da + 16, KVAL_FLOAT as u8)
-        local j_nat_deopt4: u32 = emit_jcc_placeholder(jb, 0x85)
-        emit_fuel_check(jb, fuel_sent)
-        emit_ld_rax_rbx(jb, da + 24)
-        jb_u8(jb, 0x48); jb_u8(jb, 0xB9); jb_u64(jb, 0x7FFFFFFFFFFFFFFF)
-        jb_u8(jb, 0x48); jb_u8(jb, 0x21); jb_u8(jb, 0xC8)           // and rax, rcx
-        emit_st_rbx_imm(jb, da, KVAL_FLOAT as i32)
-        emit_st_rbx_rax(jb, da + 8)
-        j_nat_done3 = emit_jmp_placeholder(jb)
-        // Shared deopt stub for non-inlined natives
+        // lea r10, [rbx + da]; call nat1_stub
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x8D); emit_modrm_rbx(jb, 2, da)
+        emit_call_pc(jb, nat1_sent)
+        jb_u8(jb, 0x85); jb_u8(jb, 0xC0)
+        j_nat_done = emit_jcc_placeholder(jb, 0x84)
+        emit_jcc_pc(jb, 0x88, fuel_sent)
         jb_patch_rel32(jb, j_nat_deopt1, jb.len)
-        jb_patch_rel32(jb, j_nat_deopt2, jb.len)
-        jb_patch_rel32(jb, j_nat_deopt3, jb.len)
-        jb_patch_rel32(jb, j_nat_deopt4, jb.len)
         emit_deopt(jb, pc, epi_sent)
         jb_patch_rel32(jb, j_is_cl, jb.len)
     else
@@ -1708,9 +1835,7 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     if has_self then
         jb_patch_rel32(jb, j_done, jb.len)
     end
-    if j_nat_done1 ~= 0 then jb_patch_rel32(jb, j_nat_done1, jb.len) end
-    if j_nat_done2 ~= 0 then jb_patch_rel32(jb, j_nat_done2, jb.len) end
-    if j_nat_done3 ~= 0 then jb_patch_rel32(jb, j_nat_done3, jb.len) end
+    if j_nat_done ~= 0 then jb_patch_rel32(jb, j_nat_done, jb.len) end
 end
 
 // ---- Main Proto JIT Compiler ----
@@ -1944,6 +2069,7 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
 
     // ==== BYTECODE TRANSLATION LOOP ====
     local pc0_off: u32 = jb.len
+    local has_nat1: bool = false
     local known_int: u64 = 0
     local known_flt: u64 = 0
     local pci: u64 = 0
@@ -2275,6 +2401,7 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
                 known_int = clr_known_int(clr_known_int(known_int, a), a + 1)
                 known_flt = clr_known_int(clr_known_int(known_flt, a), a + 1)
             elseif op == OP_CALL and b ~= 0 and cc == 2 then
+                if b == 2 then has_nat1 = true end
                 jit_emit_call(&jb, p, instr, self_entry_off, pc)
                 known_int = 0
                 known_flt = 0
@@ -2425,12 +2552,19 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
     jb_u8(&jb, 0x5D)                   // pop rbp
     jb_u8(&jb, 0xC3)                   // ret
 
+    // ==== SHARED PER-PROTO 1-ARG MATH NATIVE STUB ====
+    local nat1_sent: u32 = p.imm.code_len + 2
+    if has_nat1 then
+        pc_off[nat1_sent as u64] = jb.len
+        jit_emit_nat1_stub(&jb)
+    end
+
     // Patch all branch fixups
     if jb.oom == 0 then
         for fi in 0 ..< (jb.fix_len as u64) do
             local fx: *JitFixup = ((jb.fixups as u64) + fi * 8) as *JitFixup
             local tpc: u32 = fx.target_pc
-            if tpc <= fuel_sent then
+            if tpc <= nat1_sent then
                 jb_patch_rel32(&jb, fx.pos, pc_off[tpc as u64])
             end
         end

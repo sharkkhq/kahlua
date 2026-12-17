@@ -32,8 +32,11 @@ const KVAL_CLOSURE: u32 = 6
 const KVAL_NATIVE:  u32 = 7
 const KVAL_TOMB:    u32 = 0xFFFFFFFF
 
-const NATIVE_MATH_ABS:  u32 = 40
-const NATIVE_MATH_SQRT: u32 = 48
+const NATIVE_MATH_ABS:   u32 = 40
+const NATIVE_MATH_FLOOR: u32 = 43
+const NATIVE_MATH_SQRT:  u32 = 48
+const NATIVE_MATH_SIN:   u32 = 56
+const NATIVE_MATH_COS:   u32 = 57
 
 const OP_NOP:          u32 = 0
 const OP_MOVE:         u32 = 1
@@ -1565,6 +1568,10 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     local j_nat_done1: u32 = 0
     local j_nat_done2: u32 = 0
     local j_nat_done3: u32 = 0
+    local j_nat_done4: u32 = 0
+    local j_nat_done5: u32 = 0
+    local j_nat_done6: u32 = 0
+    local j_nat_done7: u32 = 0
     if nargs == 1 then
         emit_ldr_w(jb, 9, 20, da)
         emit_cmp_w_imm(jb, 9, KVAL_CLOSURE)
@@ -1583,7 +1590,7 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
         // .not_sqrt: check math.abs
         jb_patch_b19(jb, j_not_sqrt, jb.len)
         emit_cmp_w_imm(jb, 9, NATIVE_MATH_ABS)
-        emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+        local j_not_abs: u32 = emit_bcond_placeholder(jb, CC_NE)
         emit_ldr_w(jb, 10, 20, da + 16)
         emit_cmp_w_imm(jb, 10, KVAL_INT)
         local j_abs_flt: u32 = emit_bcond_placeholder(jb, CC_NE)
@@ -1604,6 +1611,59 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
         emit_st_tag(jb, da, KVAL_FLOAT)
         emit_str_x(jb, 9, 20, da + 8)
         j_nat_done3 = emit_b_placeholder(jb)
+        // .not_abs: check math.floor (43)
+        jb_patch_b19(jb, j_not_abs, jb.len)
+        emit_cmp_w_imm(jb, 9, NATIVE_MATH_FLOOR)
+        local j_not_floor: u32 = emit_bcond_placeholder(jb, CC_NE)
+        emit_ldr_w(jb, 10, 20, da + 16)
+        emit_cmp_w_imm(jb, 10, KVAL_INT)
+        local j_flr_flt: u32 = emit_bcond_placeholder(jb, CC_NE)
+        emit_fuel_check(jb, fuel_sent)
+        emit_ldr_x(jb, 9, 20, da + 24)
+        emit_st_tag(jb, da, KVAL_INT)
+        emit_str_x(jb, 9, 20, da + 8)
+        j_nat_done4 = emit_b_placeholder(jb)
+        jb_patch_b19(jb, j_flr_flt, jb.len)
+        emit_cmp_w_imm(jb, 10, KVAL_FLOAT)
+        emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+        emit_ldr_x(jb, 9, 20, da + 24)
+        jb_u32(jb, 0xD374FB2A)                      // ubfx x10, x9, #52, #11
+        emit_cmp_x_imm(jb, 10, 1086)
+        emit_guard_deopt(jb, CC_LO, pc, epi_sent)   // |x| < 2^63
+        emit_fuel_check(jb, fuel_sent)
+        jb_u32(jb, 0x9E670120)                      // fmov d0, x9
+        jb_u32(jb, 0x9E700009)                      // fcvtms x9, d0
+        emit_st_tag(jb, da, KVAL_INT)
+        emit_str_x(jb, 9, 20, da + 8)
+        j_nat_done5 = emit_b_placeholder(jb)
+        // .not_floor: check math.sin (56)
+        jb_patch_b19(jb, j_not_floor, jb.len)
+        emit_cmp_w_imm(jb, 9, NATIVE_MATH_SIN)
+        local j_not_sin: u32 = emit_bcond_placeholder(jb, CC_NE)
+        emit_load_f64_d(jb, 0, da + 16, pc, epi_sent)
+        emit_fuel_check(jb, fuel_sent)
+        jb_u32(jb, 0x9E660000)                      // fmov x0, d0
+        emit_mov_u64(jb, 16, rt.rt_sin_addr())
+        jb_u32(jb, 0xF81F0FFE)                      // str x30, [sp, #-16]!
+        jb_u32(jb, 0xD63F0200)                      // blr x16
+        jb_u32(jb, 0xF84107FE)                      // ldr x30, [sp], #16
+        emit_st_tag(jb, da, KVAL_FLOAT)
+        emit_str_x(jb, 0, 20, da + 8)
+        j_nat_done6 = emit_b_placeholder(jb)
+        // .not_sin: check math.cos (57)
+        jb_patch_b19(jb, j_not_sin, jb.len)
+        emit_cmp_w_imm(jb, 9, NATIVE_MATH_COS)
+        emit_guard_deopt(jb, CC_EQ, pc, epi_sent)
+        emit_load_f64_d(jb, 0, da + 16, pc, epi_sent)
+        emit_fuel_check(jb, fuel_sent)
+        jb_u32(jb, 0x9E660000)                      // fmov x0, d0
+        emit_mov_u64(jb, 16, rt.rt_cos_addr())
+        jb_u32(jb, 0xF81F0FFE)                      // str x30, [sp, #-16]!
+        jb_u32(jb, 0xD63F0200)                      // blr x16
+        jb_u32(jb, 0xF84107FE)                      // ldr x30, [sp], #16
+        emit_st_tag(jb, da, KVAL_FLOAT)
+        emit_str_x(jb, 0, 20, da + 8)
+        j_nat_done7 = emit_b_placeholder(jb)
         jb_patch_b19(jb, j_is_cl, jb.len)
     else
         emit_guard_tag(jb, da, KVAL_CLOSURE, pc, epi_sent)
@@ -1743,6 +1803,10 @@ function jit_emit_call(jb: *JitBuf, p: *core.KProto, instr: u32, self_entry_off:
     if j_nat_done1 ~= 0 then jb_patch_b26(jb, j_nat_done1, jb.len) end
     if j_nat_done2 ~= 0 then jb_patch_b26(jb, j_nat_done2, jb.len) end
     if j_nat_done3 ~= 0 then jb_patch_b26(jb, j_nat_done3, jb.len) end
+    if j_nat_done4 ~= 0 then jb_patch_b26(jb, j_nat_done4, jb.len) end
+    if j_nat_done5 ~= 0 then jb_patch_b26(jb, j_nat_done5, jb.len) end
+    if j_nat_done6 ~= 0 then jb_patch_b26(jb, j_nat_done6, jb.len) end
+    if j_nat_done7 ~= 0 then jb_patch_b26(jb, j_nat_done7, jb.len) end
 end
 
 // ---- Prologue & Epilogue Emitters ----

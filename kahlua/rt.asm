@@ -21,6 +21,8 @@
 // hydro: function rt_f64_sqrt(a: u64): u64
 // hydro: function rt_f64_sin(a: u64): u64
 // hydro: function rt_f64_cos(a: u64): u64
+// hydro: function rt_sin_addr(): u64
+// hydro: function rt_cos_addr(): u64
 // hydro: function rt_memcpy(dst: *u8, src: *const u8, n: u64): *u8
 // hydro: function rt_memset(dst: *u8, val: u64, n: u64): *u8
 // hydro: function rt_memcmp(a: *const u8, b: *const u8, n: u64): i64
@@ -146,6 +148,16 @@ contract rt_f64_cos
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
+    stack_net 0
+end
+contract rt_sin_addr
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract rt_cos_addr
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract rt_memcpy
@@ -1350,6 +1362,22 @@ region text
                 movi @k, 0x8000000000000000
                 r0 ^= k
             end
+            ret
+        end
+
+    align 4
+    rt_sin_addr:
+        do
+            let r0 @ abi.ret0
+            addr @r0, rt_f64_sin
+            ret
+        end
+
+    align 4
+    rt_cos_addr:
+        do
+            let r0 @ abi.ret0
+            addr @r0, rt_f64_cos
             ret
         end
 
