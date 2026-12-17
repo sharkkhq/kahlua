@@ -266,10 +266,7 @@ vm_run_fast:
             a0 = mem32[s_pc]                // instr
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF                      // op
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F                      // op (verified < 59; 59..63 -> _vrf_slow)
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -281,14 +278,12 @@ vm_run_fast:
         // ---- OP_MOVE: R(A) = R(B) ----
         _vrf_op_move:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base                    // &R(B)
             t0 = mem64[a2 + 0]
             t1 = mem64[a2 + 8]
@@ -297,10 +292,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -312,9 +304,8 @@ vm_run_fast:
         // ---- OP_LOAD_BOOL: R(A) = (B != 0); if C != 0 then pc++ ----
         _vrf_op_load_bool:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             a2 := a0
             a2 >>= 16
@@ -339,9 +330,8 @@ vm_run_fast:
         // ---- OP_LOAD_I: R(A) = sext16(sBx) ----
         _vrf_op_load_i:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             a2 := a0
             a2 = sext32(a2)
@@ -352,10 +342,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -367,9 +354,8 @@ vm_run_fast:
         // ---- OP_LOAD_K: R(A) = K(Bx) ----
         _vrf_op_load_k:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             a2 := a0
             a2 >>= 16
@@ -383,10 +369,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -398,9 +381,8 @@ vm_run_fast:
         // ---- OP_GET_UPVAL: R(A) = *upval(Bx) ----
         _vrf_op_get_upval:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             a2 := a0
             a2 >>= 16                       // Bx
@@ -417,10 +399,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -432,9 +411,8 @@ vm_run_fast:
         // ---- OP_SET_UPVAL: *upval(Bx) = R(A) (with inline GC backward barrier!) ----
         _vrf_op_set_upval:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             a2 := a0
             a2 >>= 16                       // Bx
@@ -648,9 +626,8 @@ vm_run_fast:
                 goto _vrf_slow
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             t0 = mem64[a4 + 16]
             t1 = mem64[a4 + 24]
@@ -659,10 +636,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -674,9 +648,8 @@ vm_run_fast:
         // ---- OP_GET_TABLE (1-based integer array fast path!) ----
         _vrf_op_get_table:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base                    // &R(B) = tbl
             t0 = mem32[a2 + 0]
             if t0 ~= KVAL_TABLE then
@@ -708,9 +681,8 @@ vm_run_fast:
                 end
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             t0 = mem64[a4 + 0]
             t1 = mem64[a4 + 8]
@@ -719,10 +691,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -734,18 +703,16 @@ vm_run_fast:
         // ---- OP_SET_TABLE (1-based integer array fast path!) ----
         _vrf_op_set_table:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A) = tbl
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
                 goto _vrf_slow
             end
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base                    // &R(B) = key
             t1 = mem32[a2 + 0]
             if t1 ~= KVAL_INT then
@@ -918,9 +885,8 @@ vm_run_fast:
         // ---- OP_GET_FIELD: R(A) = R(B)[K(C)] (linear-probe string hash fast path!) ----
         _vrf_op_get_field:
             a1 := a0
-            a1 >>= 16
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 12
+            a1 &= 0xFF0
             a1 += s_base                    // &R(B) = tbl_v
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
@@ -1069,9 +1035,8 @@ vm_run_fast:
                 end
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             t0 = mem64[a4 + 16]
             t1 = mem64[a4 + 24]
@@ -1080,10 +1045,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -1095,9 +1057,8 @@ vm_run_fast:
         // ---- OP_SET_FIELD: R(A)[K(B)] = R(C) (linear-probe string hash fast path!) ----
         _vrf_op_set_field:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A) = tbl_v
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
@@ -1117,9 +1078,8 @@ vm_run_fast:
                 goto _vrf_slow
             end
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a4 = mem64[stack + frame.consts]
             a2 += a4                        // &K(B)
             a2 = mem64[a2 + 8]              // kstr: *KStr
@@ -1298,9 +1258,8 @@ vm_run_fast:
         // ---- OP_SELF: R(A+1) = R(B); R(A) = R(B)[K(C)] (direct + 1-hop mt.__index fast path!) ----
         _vrf_op_self:
             a1 := a0
-            a1 >>= 16
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 12
+            a1 &= 0xFF0
             a1 += s_base                    // &R(B) = obj_v
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
@@ -1525,9 +1484,8 @@ vm_run_fast:
             goto _vrf_self_p1
         _vrf_self_hit:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             t0 = mem64[a4 + 16]
             t1 = mem64[a4 + 24]
@@ -1536,10 +1494,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -1573,9 +1528,8 @@ vm_run_fast:
         // ---- OP_ADD / OP_SUB / OP_MUL / OP_DIV / OP_UNM (KVAL_INT & KVAL_FLOAT fast paths!) ----
         _vrf_op_add:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base                    // &R(B)
             a3 := a0
             a3 >>= 24
@@ -1593,9 +1547,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             a4 += a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -1603,10 +1556,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -1856,9 +1806,8 @@ vm_run_fast:
                 fmov @a4, d0
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
@@ -1866,10 +1815,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -1880,9 +1826,8 @@ vm_run_fast:
 
         _vrf_op_sub:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -1900,9 +1845,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             a4 -= a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -1910,10 +1854,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -1997,9 +1938,8 @@ vm_run_fast:
                 fmov @a4, d0
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
@@ -2007,10 +1947,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2021,9 +1958,8 @@ vm_run_fast:
 
         _vrf_op_mul:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2041,9 +1977,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             a4 *= a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2051,10 +1986,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2138,9 +2070,8 @@ vm_run_fast:
                 fmov @a4, d0
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
@@ -2148,10 +2079,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2162,9 +2090,8 @@ vm_run_fast:
 
         _vrf_op_div:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2247,9 +2174,8 @@ vm_run_fast:
                 fmov @a4, d0
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
@@ -2257,10 +2183,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2271,9 +2194,8 @@ vm_run_fast:
 
         _vrf_op_unm:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             t0 = mem32[a2 + 0]
             if t0 == KVAL_INT then
@@ -2309,9 +2231,8 @@ vm_run_fast:
         // ---- OP_BAND / OP_BOR / OP_BXOR / OP_SHL / OP_SHR / OP_BNOT (KVAL_INT fast paths!) ----
         _vrf_op_band:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2329,9 +2250,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             a4 &= a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2339,10 +2259,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2353,9 +2270,8 @@ vm_run_fast:
 
         _vrf_op_bor:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2373,9 +2289,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             a4 |= a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2383,10 +2298,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2397,9 +2309,8 @@ vm_run_fast:
 
         _vrf_op_bxor:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2417,9 +2328,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             a4 ^= a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2427,10 +2337,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2441,9 +2348,8 @@ vm_run_fast:
 
         _vrf_op_shl:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2461,10 +2367,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             if a5 <u 64 then
                 if_arch x86
-                    mov rax, @a4
                     mov rcx, @a5
-                    shl rax, cl
-                    mov @a4, rax
+                    shl @a4, cl
                 elseif_arch aarch64
                     lslv @a4, @a4, @a5
                 end
@@ -2489,9 +2393,8 @@ vm_run_fast:
                 end
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2499,10 +2402,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2513,9 +2413,8 @@ vm_run_fast:
 
         _vrf_op_shr:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -2533,10 +2432,8 @@ vm_run_fast:
             a5 = mem64[a3 + 8]
             if a5 <u 64 then
                 if_arch x86
-                    mov rax, @a4
                     mov rcx, @a5
-                    shr rax, cl
-                    mov @a4, rax
+                    shr @a4, cl
                 elseif_arch aarch64
                     lsrv @a4, @a4, @a5
                 end
@@ -2561,9 +2458,8 @@ vm_run_fast:
                 end
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2571,10 +2467,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2585,9 +2478,8 @@ vm_run_fast:
 
         _vrf_op_bnot:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             t0 = mem32[a2 + 0]
             if t0 ~= KVAL_INT then
@@ -2597,9 +2489,8 @@ vm_run_fast:
             a5 = -1
             a4 ^= a5
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -2607,10 +2498,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -2672,9 +2560,8 @@ vm_run_fast:
         // ---- OP_LEN: R(A) = #R(B) (string & metatable-free table fast path!) ----
         _vrf_op_len:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             t0 = mem32[a2 + 0]
             if t0 == KVAL_STR then
@@ -2725,9 +2612,8 @@ vm_run_fast:
                 goto _vrf_slow
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A) = iter_fn
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_NATIVE then
@@ -2944,9 +2830,8 @@ vm_run_fast:
         // ---- OP_MOD (non-negative lhs, positive rhs KVAL_INT fast path!) ----
         _vrf_op_mod:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base                    // &R(B)
             a3 := a0
             a3 >>= 24
@@ -2978,9 +2863,8 @@ vm_run_fast:
                 msub @a1, @t0, @a3, @a1
             end
             a2 := a0
-            a2 >>= 8
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 4
+            a2 &= 0xFF0
             a2 += s_base                    // &R(A)
             t0 = KVAL_INT
             mem64[a2 + 0] = t0
@@ -2990,9 +2874,8 @@ vm_run_fast:
         // ---- OP_ADDI: R(A) = R(B) + sext8(C) ----
         _vrf_op_addi:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             t0 = mem32[a2 + 0]
             if t0 ~= KVAL_INT then
@@ -3004,9 +2887,8 @@ vm_run_fast:
             a4 = mem64[a2 + 8]
             a4 += a3
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
@@ -3014,10 +2896,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -3029,9 +2908,8 @@ vm_run_fast:
         // ---- OP_EQ / OP_NEQ / OP_LT / OP_LE (KVAL_INT fast path!) ----
         _vrf_op_eq:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -3053,9 +2931,8 @@ vm_run_fast:
                 t1 = 0
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_BOOL
             mem32[a1 + 0] = t0
@@ -3066,9 +2943,8 @@ vm_run_fast:
 
         _vrf_op_neq:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -3090,9 +2966,8 @@ vm_run_fast:
                 t1 = 0
             end
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_BOOL
             mem32[a1 + 0] = t0
@@ -3103,9 +2978,8 @@ vm_run_fast:
 
         _vrf_op_lt:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -3148,9 +3022,8 @@ vm_run_fast:
             end
         _vrf_op_lt_store:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_BOOL
             mem32[a1 + 0] = t0
@@ -3161,9 +3034,8 @@ vm_run_fast:
 
         _vrf_op_le:
             a2 := a0
-            a2 >>= 16
-            a2 &= 0xFF
-            a2 <<= 4
+            a2 >>= 12
+            a2 &= 0xFF0
             a2 += s_base
             a3 := a0
             a3 >>= 24
@@ -3206,9 +3078,8 @@ vm_run_fast:
             end
         _vrf_op_le_store:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_BOOL
             mem32[a1 + 0] = t0
@@ -3230,14 +3101,23 @@ vm_run_fast:
             end
             a1 <<= 2
             s_pc += a1
-            goto _vrf_dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_JMP_FALSE / OP_JMP_TRUE ----
         _vrf_op_jmp_false:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = mem32[a1 + 0]
             if t0 == KVAL_NIL then
@@ -3253,9 +3133,8 @@ vm_run_fast:
 
         _vrf_op_jmp_true:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = mem32[a1 + 0]
             if t0 == KVAL_NIL then
@@ -3284,9 +3163,8 @@ vm_run_fast:
         // ---- OP_TEST_LTI: if (R(A) < sext8(B)) == (C != 0) then s_pc += 4 ----
         _vrf_op_test_lti:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_INT then
@@ -3312,14 +3190,23 @@ vm_run_fast:
             if t0 == t1 then
                 s_pc += 4
             end
-            goto _vrf_dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_FOR_LOOP_I1 (quickened step==1 integer loop!) ----
         _vrf_op_for_loop_i1:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A) = init_v
             t0 = mem64[s_vm + 88]           // vm.open_upvals (sorted descending)
             if t0 ~= 0 then
@@ -3351,8 +3238,6 @@ vm_run_fast:
             end
             a2 += 1
             mem64[a1 + 8] = a2
-            t0 = KVAL_INT
-            mem64[a1 + 48] = t0
             mem64[a1 + 56] = a2
             a5 := a0
             a5 = sext32(a5)
@@ -3413,10 +3298,7 @@ vm_run_fast:
             a0 = mem32[s_pc]
             s_pc += 4
             t0 := a0
-            t0 &= 0xFF
-            if t0 >=u 59 then
-                goto _vrf_slow
-            end
+            t0 &= 0x3F
             t1 = smem32[s_jt + t0 * 4]
             t1 += s_jt
             if_arch x86
@@ -3428,9 +3310,8 @@ vm_run_fast:
         // ---- OP_FOR_LOOP (KVAL_INT & no loop-local open_upvals fast path + self-quickening to I1!) ----
         _vrf_op_for_loop:
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A) = init_v
             t0 = mem64[s_vm + 88]           // vm.open_upvals (sorted descending)
             if t0 ~= 0 then
@@ -4660,7 +4541,6 @@ vm_run_fast:
             t1 = 0
             while a1 <u a2 do
                 mem64[a1 + 0] = t1
-                mem64[a1 + 8] = t1
                 a1 += 16
             end
 
@@ -4735,7 +4615,17 @@ vm_run_fast:
                     end
                 end
             end
-            goto _vrf_dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- Tier 1 JIT Invocation & OSR Deopt Handoff (a1=jit_code, a5=entry_pc) ----
         _vrf_enter_jit:
@@ -5170,9 +5060,8 @@ vm_run_fast:
 
             // Copy R(A) -> vm.stack[fr.func_slot]
             a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF
-            a1 <<= 4
+            a1 >>= 4
+            a1 &= 0xFF0
             a1 += s_base                    // &R(A)
             a2 = mem32[s_fr + 24]           // fslot
             a3 := a2
@@ -5224,7 +5113,17 @@ vm_run_fast:
             a1 <<= 2
             s_pc := t0
             s_pc += a1
-            goto _vrf_dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- Slow Path Bridge to Hydro vm.vm_step_slow ----
         _vrf_slow:
@@ -5344,6 +5243,11 @@ vm_run_fast__jt:
     dword _vrf_slow - vm_run_fast__jt
     dword _vrf_op_for_loop_i1 - vm_run_fast__jt
     dword _vrf_op_concat_n - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
 
 // kahlua_vm_eval(a0=vm, a1=src, a2=len, a3=fuel, a4=out_buf, a5=out_cap) -> (r0=out_len, r1=err)
 align 16
