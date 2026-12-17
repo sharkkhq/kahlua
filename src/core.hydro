@@ -2423,34 +2423,58 @@ end
 
 // ---- Number Formatting & Parsing ----
 
-export function fmt_i64(val: i64, buf: *u8): u64
-    local pos: u64 = 0
-    local u: u64 = 0
-    if val < 0 then
-        buf[0] = 45 // '-'
-        pos = 1
-        u = (0 as u64) - (val as u64)
-    else
-        u = val as u64
+export function fmt_u64(u_in: u64, buf: *u8): u64
+    local u: u64 = u_in
+    if u < 10 then
+        buf[0] = (48 + u) as u8
+        return 1
     end
-    if u == 0 then
-        buf[pos] = 48 // '0'
-        return pos + 1
+    if u < 100 then
+        local d1: u64 = (u * 205) >> 11
+        local d0: u64 = u - d1 * 10
+        buf[0] = (48 + d1) as u8
+        buf[1] = (48 + d0) as u8
+        return 2
     end
     local tmp: [24]u8
     local n: u64 = 0
-    while u > 0 do
-        local q, r = divmod_u64(u, 10)
-        tmp[n] = (48 + r) as u8
-        n += 1
+    while u >= 100 do
+        local _, hi = mul_wide_u64(u >> 2, 0xA3D70A3D70A3D70B)
+        local q: u64 = hi >> 4
+        local r: u64 = u - q * 100
+        local d1: u64 = (r * 205) >> 11
+        local d0: u64 = r - d1 * 10
+        tmp[n] = (48 + d0) as u8
+        tmp[n + 1] = (48 + d1) as u8
+        n += 2
         u = q
     end
+    if u >= 10 then
+        local d1: u64 = (u * 205) >> 11
+        local d0: u64 = u - d1 * 10
+        tmp[n] = (48 + d0) as u8
+        tmp[n + 1] = (48 + d1) as u8
+        n += 2
+    else
+        tmp[n] = (48 + u) as u8
+        n += 1
+    end
+    local pos: u64 = 0
     while n > 0 do
         n -= 1
         buf[pos] = tmp[n]
         pos += 1
     end
     return pos
+end
+
+export function fmt_i64(val: i64, buf: *u8): u64
+    if val < 0 then
+        buf[0] = 45 // '-'
+        local u: u64 = (0 as u64) - (val as u64)
+        return 1 + fmt_u64(u, ((buf as u64) + 1) as *u8)
+    end
+    return fmt_u64(val as u64, buf)
 end
 
 export function fmt_f64(bits: u64, buf: *u8): u64

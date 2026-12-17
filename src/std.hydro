@@ -3345,23 +3345,7 @@ function fmt_hex_u64(v: u64, upper: bool, buf: *u8): u64
 end
 
 function fmt_u64_dec(v: u64, buf: *u8): u64
-    if v == 0 then
-        buf[0] = 48
-        return 1
-    end
-    local tmp: [24]u8
-    local n: u64 = 0
-    local x: u64 = v
-    while x > 0 do
-        local q, r = divmod_u64(x, 10)
-        tmp[n] = (48 + r) as u8
-        n += 1
-        x = q
-    end
-    for i in 0 ..< n do
-        buf[i] = tmp[n - 1 - i]
-    end
-    return n
+    return core.fmt_u64(v, buf)
 end
 
 function fmt_oct_u64(v: u64, buf: *u8): u64
