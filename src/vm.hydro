@@ -3470,12 +3470,39 @@ function vm_exec_string_gsub(vm: *core.VmState, call_slot: u32, nargs: u32, is_p
         anchor = true
         p_start = 1
     end
+    local lit: u8 = 0
+    local has_lit: bool = false
+    if not anchor then
+        local l0, ok0 = std.pat_first_literal(p.ptr, p_start, plen)
+        lit = l0
+        has_lit = ok0
+    end
 
     local src_pos: u64 = 0
     local last_match: i64 = -1
     local count: u64 = 0
 
     while count < max_n do
+        if has_lit then
+            if src_pos >= slen then
+                break
+            end
+            local sub: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+            local off, scan_st = std.simd_scan_byte_fueled(vm, sub, slen - src_pos, lit)
+            if scan_st < 0 then
+                gsub_buf_free(vm, &gb)
+                return false
+            elseif scan_st == 0 then
+                break
+            end
+            if off > 0 then
+                if not gsub_buf_append(vm, &gb, sub, off) then
+                    gsub_buf_free(vm, &gb)
+                    return false
+                end
+                src_pos += off
+            end
+        end
         local res: i64 = std.std_pat_match_at(&ms, src_pos, p_start)
         if res >= 0 and res ~= last_match then
             count += 1

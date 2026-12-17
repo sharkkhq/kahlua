@@ -1896,6 +1896,112 @@ export function std_pat_push_captures(ms: *PatMatchState, s_start: u64, s_end: u
     return ms.level as i64
 end
 
+export function pat_first_literal(pat: *const u8, p_start: u64, plen: u64): (u8, bool)
+    if p_start >= plen then
+        return 0, false
+    end
+    local c: u8 = pat[p_start]
+    local lit: u8 = c
+    local q_idx: u64 = p_start + 1
+    if c == 37 then // '%'
+        if p_start + 1 >= plen then
+            return 0, false
+        end
+        local nx: u8 = pat[p_start + 1]
+        if (nx >= 48 and nx <= 57) or (nx >= 65 and nx <= 90) or (nx >= 97 and nx <= 122) then
+            return 0, false
+        end
+        lit = nx
+        q_idx = p_start + 2
+    elseif c == 40 or c == 41 or c == 46 or c == 43 or c == 45 or c == 42 or c == 63 or c == 91 or c == 36 then
+        return 0, false
+    end
+    if q_idx < plen then
+        local q: u8 = pat[q_idx]
+        if q == 42 or q == 45 or q == 63 then // '*', '-', '?'
+            return 0, false
+        end
+    end
+    return lit, true
+end
+
+export function simd_scan_byte_fueled(vm: *core.VmState, ptr: *const u8, rem_len: u64, needle: u8): (u64, i32)
+    if rem_len == 0 then
+        return 0, 0
+    end
+    if vm.fuel == 0 then
+        vm.err_kind = ERR_FUEL
+        return 0, -1
+    end
+    local needed: u64 = (rem_len >> 6) + 1
+    local scan_len: u64 = rem_len
+    local capped: bool = false
+    if vm.fuel < needed then
+        scan_len = vm.fuel << 6
+        if scan_len > rem_len then
+            scan_len = rem_len
+        end
+        capped = true
+    end
+    local idx, found = rt.rt_find_byte(ptr, scan_len, needle)
+    if found then
+        local cost: u64 = (idx >> 6) + 1
+        if cost > vm.fuel then
+            vm.fuel = 0
+        else
+            vm.fuel -= cost
+        end
+        return idx, 1
+    end
+    if capped then
+        vm.fuel = 0
+        vm.err_kind = ERR_FUEL
+        return 0, -1
+    end
+    vm.fuel -= needed
+    return rem_len, 0
+end
+
+function simd_scan_mem_fueled(vm: *core.VmState, hay: *const u8, hay_len: u64, needle: *const u8, needle_len: u64): (u64, i32)
+    if needle_len == 1 then
+        local i1, s1 = simd_scan_byte_fueled(vm, hay, hay_len, needle[0])
+        return i1, s1
+    end
+    if vm.fuel == 0 then
+        vm.err_kind = ERR_FUEL
+        return 0, -1
+    end
+    local max_starts: u64 = hay_len - needle_len + 1
+    local needed: u64 = (max_starts >> 6) + 1
+    local slice_len: u64 = hay_len
+    local capped: bool = false
+    if vm.fuel < needed then
+        local cap_starts: u64 = vm.fuel << 6
+        slice_len = cap_starts + needle_len - 1
+        if slice_len > hay_len then
+            slice_len = hay_len
+        end
+        capped = true
+    end
+    local idx, found = rt.rt_find_mem(hay, slice_len, needle, needle_len)
+    if found then
+        local cost: u64 = (idx >> 6) + 1
+        if cost > vm.fuel then
+            vm.fuel = 0
+        else
+            vm.fuel -= cost
+        end
+        return idx, 1
+    end
+    if capped then
+        vm.fuel = 0
+        vm.err_kind = ERR_FUEL
+        return 0, -1
+    end
+    vm.fuel -= needed
+    return hay_len, 0
+end
+
 function nat_string_find(vm: *core.VmState, base: u32, nargs: u32): i64
     if nargs < 2 then return set_err_rt(vm, RT_STR_ERR_BADARG) end
     local a0: *core.KVal = slot_ptr(vm, base)
@@ -1936,17 +2042,20 @@ function nat_string_find(vm: *core.VmState, base: u32, nargs: u32): i64
             return 2
         end
         local pos: i64 = init - 1
-        while pos + plen <= slen do
+        if pos + plen <= slen then
             local sub: *const u8 = ((s.ptr as u64) + (pos as u64)) as *const u8
-            if rt.rt_memcmp(sub, p.ptr, plen as u64) == 0 then
+            local idx, st = simd_scan_mem_fueled(vm, sub, (slen - pos) as u64, p.ptr, plen as u64)
+            if st < 0 then
+                return -1
+            elseif st > 0 then
                 if not core.vm_ensure_stack(vm, base + 2) then
                     return set_err_rt(vm, RT_STR_ERR_STACK)
                 end
-                core.kval_set_int(slot_ptr(vm, base), pos + 1)
-                core.kval_set_int(slot_ptr(vm, base + 1), pos + plen)
+                local hit: i64 = pos + (idx as i64)
+                core.kval_set_int(slot_ptr(vm, base), hit + 1)
+                core.kval_set_int(slot_ptr(vm, base + 1), hit + plen)
                 return 2
             end
-            pos += 1
         end
         core.kval_set_nil(slot_ptr(vm, base))
         return 1
@@ -1965,8 +2074,28 @@ function nat_string_find(vm: *core.VmState, base: u32, nargs: u32): i64
         anchor = true
         p_start = 1
     end
+    local lit: u8 = 0
+    local has_lit: bool = false
+    if not anchor then
+        local l0, ok0 = pat_first_literal(p.ptr, p_start, plen as u64)
+        lit = l0
+        has_lit = ok0
+    end
     local s_pos: u64 = (init - 1) as u64
     while true do
+        if has_lit then
+            if s_pos >= (slen as u64) then
+                break
+            end
+            local sub: *const u8 = ((s.ptr as u64) + s_pos) as *const u8
+            local off, st = simd_scan_byte_fueled(vm, sub, (slen as u64) - s_pos, lit)
+            if st < 0 then
+                return -1
+            elseif st == 0 then
+                break
+            end
+            s_pos += off
+        end
         local res: i64 = std_pat_match_at(&ms, s_pos, p_start)
         if res >= 0 then
             core.gc_push_root(vm, s as *core.GCHdr)
@@ -2038,8 +2167,28 @@ function nat_string_match(vm: *core.VmState, base: u32, nargs: u32): i64
         anchor = true
         p_start = 1
     end
+    local lit: u8 = 0
+    local has_lit: bool = false
+    if not anchor then
+        local l0, ok0 = pat_first_literal(p.ptr, p_start, plen as u64)
+        lit = l0
+        has_lit = ok0
+    end
     local s_pos: u64 = (init - 1) as u64
     while true do
+        if has_lit then
+            if s_pos >= (slen as u64) then
+                break
+            end
+            local sub: *const u8 = ((s.ptr as u64) + s_pos) as *const u8
+            local off, st = simd_scan_byte_fueled(vm, sub, (slen as u64) - s_pos, lit)
+            if st < 0 then
+                return -1
+            elseif st == 0 then
+                break
+            end
+            s_pos += off
+        end
         local res: i64 = std_pat_match_at(&ms, s_pos, p_start)
         if res >= 0 then
             core.gc_push_root(vm, s as *core.GCHdr)
@@ -2160,7 +2309,24 @@ function nat_string_gmatch_iter(vm: *core.VmState, base: u32, nargs: u32): i64
     ms.vm = vm
 
     // Note: in Lua 5.5 gmatch, leading '^' is literal (not an anchor)
+    local lit, has_lit = pat_first_literal(p.ptr, 0, p.len as u64)
+    if pos < 0 then
+        pos = 0
+    end
     while pos <= slen do
+        if has_lit then
+            if pos >= slen then
+                break
+            end
+            local sub: *const u8 = ((s.ptr as u64) + (pos as u64)) as *const u8
+            local off, scan_st = simd_scan_byte_fueled(vm, sub, (slen - pos) as u64, lit)
+            if scan_st < 0 then
+                return -1
+            elseif scan_st == 0 then
+                break
+            end
+            pos += off as i64
+        end
         local res: i64 = std_pat_match_at(&ms, pos as u64, 0)
         if res >= 0 then
             if res == last_end then
@@ -2262,6 +2428,13 @@ function nat_string_gsub(vm: *core.VmState, base: u32, nargs: u32): i64
         anchor = true
         p_start = 1
     end
+    local lit: u8 = 0
+    local has_lit: bool = false
+    if not anchor then
+        local l0, ok0 = pat_first_literal(p.ptr, p_start, plen)
+        lit = l0
+        has_lit = ok0
+    end
 
     local src_pos: u64 = 0
     local last_match: i64 = -1
@@ -2269,6 +2442,28 @@ function nat_string_gsub(vm: *core.VmState, base: u32, nargs: u32): i64
     local num_buf: [24]u8
 
     while count < max_n do
+        if has_lit then
+            if src_pos >= slen then
+                break
+            end
+            local sub: *const u8 = ((s.ptr as u64) + src_pos) as *const u8
+            local off, scan_st = simd_scan_byte_fueled(vm, sub, slen - src_pos, lit)
+            if scan_st < 0 then
+                fmt_buf_free(vm, &fb)
+                if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                return -1
+            elseif scan_st == 0 then
+                break
+            end
+            if off > 0 then
+                if not fmt_buf_append(vm, &fb, sub, off) then
+                    fmt_buf_free(vm, &fb)
+                    if rooted_repl ~= 0 then core.gc_pop_roots(vm, 1) end
+                    return -1
+                end
+                src_pos += off
+            end
+        end
         local res: i64 = std_pat_match_at(&ms, src_pos, p_start)
         if res >= 0 and res ~= last_match then
             count += 1
