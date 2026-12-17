@@ -17738,7 +17738,7 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=3f718e923a9c4512503a472a16393c1b49038a42187a1bfd998bb4cee6df5ab6 target=portable
 // @hydro-input kind=hydro path=jit_x64.hydro ver=0.0.0 blake3=b90adc1b05b54325b25e18f76efb450082e5c32408e05003d9e37e48cca1d56e
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=7f7bb4859f2566026ccc849c2e0c56f1a57ff2dbeb089d30eff42eb0e185c231
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=1ea2e09f0dd42f6fc662121de269f263538d03c74caff188aec79e8d5ccd5cb3
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=04084f42591402957bcad3fd9620f60c6ccb4cb8df18fed1f5c4ebff0dd055ac
 // @hydro-input kind=asm path=std/simd/mem.asm ver=1.0.0 blake3=92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b

@@ -169,6 +169,7 @@ const OP_TFOR_CALL:    u32 = 54
 const OP_SET_LIST_W:   u32 = 55
 const OP_ADD_II:       u32 = 56
 const OP_FOR_LOOP_I1:  u32 = 57
+const OP_CONCAT_N:     u32 = 58
 
 const MULTRET:       u32 = 0xFFFF
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -607,7 +608,7 @@ function kbc_verify_code(p: *core.KProto): bool
     for pc in 0 ..< (clen as u64) do
         local ins: u32 = code[pc]
         local op: u32 = ins & 0xFF
-        if op > OP_ADD_II then
+        if op > OP_CONCAT_N or op == OP_FOR_LOOP_I1 then
             return false
         end
         local a: u32 = (ins >> 8) & 0xFF
@@ -653,6 +654,8 @@ function kbc_verify_code(p: *core.KProto): bool
             if p.consts[cc as u64].tag ~= KVAL_STR then return false end
         elseif op == OP_CONCAT then
             if b >= mstk or cc >= mstk then return false end
+        elseif op == OP_CONCAT_N then
+            if cc < 2 or (b + cc) > mstk then return false end
         elseif op == OP_JMP then
             local sj: i64 = ((ins as i32) >> 8) as i64
             local tgt: i64 = (pc as i64) + 1 + sj
@@ -4252,6 +4255,120 @@ export function vm_exec_concat_fast(vm: *core.VmState, base: u32, instr: u32): i
     return rc
 end
 
+// Fast N-ary OP_CONCAT_N: R(A) = R(B) .. R(B+1) .. ... .. R(B+C-1) (single allocation + single SipHash!)
+export function vm_exec_concat_n_fast(vm: *core.VmState, base: u32, instr: u32): i32
+    local a: u32 = (instr >> 8) & 0xFF
+    local b: u32 = (instr >> 16) & 0xFF
+    local cnt: u32 = (instr >> 24) & 0xFF
+    local nbuf: [512]u8
+    local npos: u64 = 0
+    local num_off: [16]u16
+    local num_len: [16]u8
+    local num_idx: u32 = 0
+    local num_full: bool = false
+    local total: u64 = 0
+    local all_prim: bool = true
+    local j: u32 = 0
+    while j < cnt do
+        local v: *core.KVal = slot(vm, base + b + j)
+        local t: u32 = v.tag
+        if t == KVAL_STR then
+            local ks: *core.KStr = v.data as *core.KStr
+            total += ks.len as u64
+        elseif t == KVAL_INT then
+            if (not num_full) and num_idx < 16 and npos + 32 <= 512 then
+                local fl: u64 = core.fmt_i64(v.data as i64, ((&nbuf[0] as u64) + npos) as *u8)
+                num_off[num_idx as u64] = npos as u16
+                num_len[num_idx as u64] = fl as u8
+                npos += fl
+                total += fl
+                num_idx += 1
+            else
+                num_full = true
+                local tmp: [32]u8
+                total += core.fmt_i64(v.data as i64, &tmp[0])
+            end
+        elseif t == KVAL_FLOAT then
+            if (not num_full) and num_idx < 16 and npos + 64 <= 512 then
+                local fl: u64 = core.fmt_f64(v.data, ((&nbuf[0] as u64) + npos) as *u8)
+                num_off[num_idx as u64] = npos as u16
+                num_len[num_idx as u64] = fl as u8
+                npos += fl
+                total += fl
+                num_idx += 1
+            else
+                num_full = true
+                local tmp: [64]u8
+                total += core.fmt_f64(v.data, &tmp[0])
+            end
+        else
+            all_prim = false
+            break
+        end
+        j += 1
+    end
+    if all_prim then
+        local cat: *core.KStr = core.kstr_alloc_uninit(vm, total)
+        if (cat as u64) == 0 then
+            vm_set_err_rt(vm, ERR_OOM, RT_STR_ERR_OOM)
+            return -1
+        end
+        local dst: u64 = (cat as u64) + 32
+        local woff: u64 = 0
+        local ni: u32 = 0
+        j = 0
+        while j < cnt do
+            local v: *core.KVal = slot(vm, base + b + j)
+            local t: u32 = v.tag
+            if t == KVAL_STR then
+                local ks: *core.KStr = v.data as *core.KStr
+                local sl: u64 = ks.len as u64
+                if sl > 0 then
+                    rt.rt_memcpy((dst + woff) as *u8, ks.ptr, sl)
+                    woff += sl
+                end
+            elseif t == KVAL_INT then
+                if ni < num_idx then
+                    local nl: u64 = num_len[ni as u64] as u64
+                    local np: *const u8 = ((&nbuf[0] as u64) + (num_off[ni as u64] as u64)) as *const u8
+                    rt.rt_memcpy((dst + woff) as *u8, np, nl)
+                    woff += nl
+                    ni += 1
+                else
+                    woff += core.fmt_i64(v.data as i64, (dst + woff) as *u8)
+                end
+            else
+                if ni < num_idx then
+                    local nl: u64 = num_len[ni as u64] as u64
+                    local np: *const u8 = ((&nbuf[0] as u64) + (num_off[ni as u64] as u64)) as *const u8
+                    rt.rt_memcpy((dst + woff) as *u8, np, nl)
+                    woff += nl
+                    ni += 1
+                else
+                    woff += core.fmt_f64(v.data, (dst + woff) as *u8)
+                end
+            end
+            j += 1
+        end
+        cat.hash = core.kstr_hash(vm, cat.ptr, cat.len)
+        core.kval_set_str(slot(vm, base + a), cat)
+        return 0
+    end
+    // Right-associative fallback for __concat metamethods or type errors
+    local k: u32 = cnt - 1
+    while k > 0 do
+        local rc: i32 = vm_exec_concat_tm(vm, base + b + k - 1, slot(vm, base + b + k - 1), slot(vm, base + b + k))
+        if rc < 0 then
+            return rc
+        end
+        k -= 1
+    end
+    if a ~= b then
+        core.kval_copy(slot(vm, base + a), slot(vm, base + b))
+    end
+    return 2
+end
+
 // Direct symmetric coroutine resume/yield/finish helpers for vm_loop.asm (zero nested vm_run_fast!)
 // Returns: 1 = switched coroutine in-place (caller should goto .reload_frame), 0 = fallback to .slow!
 export function vm_coro_resume_swap(vm: *core.VmState, call_slot: u32, nargs: u32, ret_want: u32): i32
@@ -4833,6 +4950,10 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         end
     when OP_CONCAT then
         if vm_exec_concat_tm(vm, base + a, slot(vm, base + b), slot(vm, base + cc)) < 0 then
+            return -1
+        end
+    when OP_CONCAT_N then
+        if vm_exec_concat_n_fast(vm, base, instr) < 0 then
             return -1
         end
     when OP_EQ, OP_NEQ, OP_LT, OP_LE then

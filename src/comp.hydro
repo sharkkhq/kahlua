@@ -93,6 +93,7 @@ const OP_FOR_PREP:     u32 = 52  // iAsBx: numeric for prep on R(A..A+3); if emp
 const OP_FOR_LOOP:     u32 = 53  // iAsBx: numeric for loop on R(A..A+3); if cont pc += sBx
 const OP_TFOR_CALL:    u32 = 54  // iABC:  generic for step on R(A..A+2), B=nvars -> R(A+3..), if nil pc += 1
 const OP_SET_LIST_W:   u32 = 55  // iABx:  R(A)[Bx] = R(A+1) (for table ctors with >255 positional items)
+const OP_CONCAT_N:     u32 = 58  // iABC:  R(A) = R(B) .. R(B+1) .. ... .. R(B+C-1) (C >= 2)
 
 const REG_DIRECT_MAX:  u32 = 240
 const MULTRET:         u32 = 0xFFFF
@@ -2246,6 +2247,61 @@ function parse_subexpr_to(c: *Compiler, dst: u32, min_prec: u32): bool
             if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
             elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
             else c.last_expr_ty = TY_NUMBER end
+        elseif op == TOK_CONCAT then
+            // Coalesce right-associative `a .. b .. c ...` chains into single N-ary OP_CONCAT_N!
+            if lhs_reg + 1 == saved_free and saved_free + 2 < REG_DIRECT_MAX then
+                local base_r: u32 = lhs_reg
+                local r1: u32 = alloc_reg(c)
+                parse_subexpr_to(c, r1, lp + 1)
+                local cnt: u32 = 2
+                while c.has_err == 0 and c.cur.kind == TOK_CONCAT and cnt < 254 and cur_fs(c).free_reg + 1 < REG_DIRECT_MAX do
+                    advance(c)
+                    local rj: u32 = alloc_reg(c)
+                    parse_subexpr_to(c, rj, lp + 1)
+                    cnt += 1
+                end
+                if c.has_err == 0 and c.cur.kind == TOK_CONCAT then
+                    advance(c)
+                    local rtail: u32 = alloc_reg(c)
+                    parse_subexpr_to(c, rtail, lp)
+                    cnt += 1
+                end
+                if cnt == 2 then
+                    emit_abc(c, OP_CONCAT, dst, base_r, base_r + 1)
+                else
+                    emit_abc(c, OP_CONCAT_N, dst, base_r, cnt)
+                end
+                cur_fs(c).free_reg = saved_free
+            else
+                local rr, rtmp = parse_subexpr_reg(c, lp + 1)
+                if c.has_err == 0 and c.cur.kind == TOK_CONCAT and cur_fs(c).free_reg + 4 < REG_DIRECT_MAX then
+                    local base_r: u32 = cur_fs(c).free_reg
+                    local r0: u32 = alloc_reg(c)
+                    emit_abc(c, OP_MOVE, r0, lhs_reg, 0)
+                    local r1s: u32 = alloc_reg(c)
+                    emit_abc(c, OP_MOVE, r1s, rr, 0)
+                    local cnt: u32 = 2
+                    while c.has_err == 0 and c.cur.kind == TOK_CONCAT and cnt < 254 and cur_fs(c).free_reg + 1 < REG_DIRECT_MAX do
+                        advance(c)
+                        local rj: u32 = alloc_reg(c)
+                        parse_subexpr_to(c, rj, lp + 1)
+                        cnt += 1
+                    end
+                    if c.has_err == 0 and c.cur.kind == TOK_CONCAT then
+                        advance(c)
+                        local rtail: u32 = alloc_reg(c)
+                        parse_subexpr_to(c, rtail, lp)
+                        cnt += 1
+                    end
+                    emit_abc(c, OP_CONCAT_N, dst, base_r, cnt)
+                    cur_fs(c).free_reg = saved_free
+                else
+                    emit_abc(c, OP_CONCAT, dst, lhs_reg, rr)
+                    if rtmp then cur_fs(c).free_reg = saved_free end
+                end
+            end
+            lhs_reg = dst
+            c.last_expr_ty = TY_STRING
         else
             local rr, rtmp = parse_subexpr_reg(c, rp + 1)
             if op == TOK_PLUS then

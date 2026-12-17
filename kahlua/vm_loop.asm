@@ -300,6 +300,7 @@ vm_run_fast:
             when 35 goto .op_bnot           // OP_BNOT
             when 37 goto .op_len            // OP_LEN
             when 38 goto .op_concat         // OP_CONCAT
+            when 58 goto .op_concat_n       // OP_CONCAT_N
             when 54 goto .op_tfor_call      // OP_TFOR_CALL
             when 11 goto .op_get_global     // OP_GET_GLOBAL
             when 39 goto .op_eq             // OP_EQ
@@ -570,7 +571,7 @@ vm_run_fast:
                         a4 += t0
                         // Canonicalize p.consts[Bx] -> ek (heap-owned immutable KStr) so Probe #0 hits on 1 ptr cmp
                         t1 = mem64[a4 + 8]
-                        t0 = mem8[t1 + 10]
+                        t0 = mem16[t1 + 10]
                         if t0 == 0 then
                             a1 := a0
                             a1 >>= 16
@@ -873,7 +874,7 @@ vm_run_fast:
                         a4 += t0
                         // Canonicalize p.consts[C] -> ek (heap-owned immutable KStr) so Probe #0 hits on 1 ptr cmp
                         t1 = mem64[a4 + 8]
-                        t0 = mem8[t1 + 10]
+                        t0 = mem16[t1 + 10]
                         if t0 == 0 then
                             a1 := a0
                             a1 >>= 24
@@ -2151,6 +2152,31 @@ vm_run_fast:
             a1 = mem32[s_fr + 20]           // arg1 = base
             a0 := s_vm                      // arg0 = vm
             invoke vm.vm_exec_concat_fast
+            s_fuel = mem64[s_vm + 120]
+            if r0 == 0 then
+                goto .dispatch
+            end
+            if r0 <s 0 then
+                goto .done
+            end
+            goto .reload_frame
+
+        // ---- OP_CONCAT_N: R(A) = R(B) .. ... .. R(B+C-1) (single alloc + single SipHash!) ----
+        .op_concat_n:
+            if s_fuel == 0 then
+                goto .fuel_zero
+            end
+            s_fuel -= 1
+            t1 = mem64[stack + frame.code_base]
+            a2 := s_pc
+            a2 -= t1
+            a2 >>= 2
+            mem32[s_fr + 16] = a2
+            mem64[s_vm + 120] = s_fuel
+            a2 := a0                        // arg2 = instr
+            a1 = mem32[s_fr + 20]           // arg1 = base
+            a0 := s_vm                      // arg0 = vm
+            invoke vm.vm_exec_concat_n_fast
             s_fuel = mem64[s_vm + 120]
             if r0 == 0 then
                 goto .dispatch

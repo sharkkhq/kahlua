@@ -249,6 +249,28 @@ assert((vec(16) >> vec(2)).v == 4)
 assert(#a == 100 and rawlen(a) == 0)
 assert((a .. b) == "10+3")
 assert((a .. "!") == "10+!")
+-- N-ary OP_CONCAT_N right-associative __concat, >16 numeric operands & KBC1 roundtrip
+do
+    local log = {}
+    local cmt = {
+        __concat = function(x, y)
+            local sx = type(x) == "table" and x.v or tostring(x)
+            local sy = type(y) == "table" and y.v or tostring(y)
+            log[#log + 1] = sx .. "+" .. sy
+            return setmetatable({ v = "(" .. sx .. sy .. ")" }, getmetatable(type(x) == "table" and x or y))
+        end
+    }
+    local A = setmetatable({ v = "A" }, cmt)
+    local B = setmetatable({ v = "B" }, cmt)
+    local C = setmetatable({ v = "C" }, cmt)
+    local R = "x" .. A .. B .. C .. 9
+    assert(R.v == "(x(A(B(C9))))")
+    assert(log[1] == "C+9" and log[2] == "B+(C9)" and log[3] == "A+(B(C9))" and log[4] == "x+(A(B(C9)))")
+    local s20 = 1 .. 2 .. 3 .. 4 .. 5 .. 6 .. 7 .. 8 .. 9 .. 10 .. 11 .. 12 .. 13 .. 14 .. 15 .. 16 .. 17 .. 18 .. 19 .. 20
+    assert(s20 == "1234567891011121314151617181920")
+    local fn = function(p, q, r) return "P:" .. p .. ":" .. q .. ":" .. r .. ":S" end
+    assert(load(string.dump(fn), "kbc", "b")(10, "hi", 20) == "P:10:hi:20:S")
+end
 assert(vec(10) == a and not (a == b) and (a ~= b))
 assert(not rawequal(vec(10), a))
 assert(b < a and not (a < b))

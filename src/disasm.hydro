@@ -89,6 +89,7 @@ const OP_FOR_PREP:     u32 = 52
 const OP_FOR_LOOP:     u32 = 53
 const OP_TFOR_CALL:    u32 = 54
 const OP_SET_LIST_W:   u32 = 55
+const OP_CONCAT_N:     u32 = 58
 const OP_ADD_II:       u32 = 56
 const OP_FOR_LOOP_I1:  u32 = 57
 
@@ -455,6 +456,8 @@ function emit_op_name(b: *DisBuf, op: u32)
         db_c3(b, 'L', 'E', 'N')
     when OP_CONCAT then
         db_c4(b, 'C', 'O', 'N', 'C'); db_c2(b, 'A', 'T')
+    when OP_CONCAT_N then
+        db_c4(b, 'C', 'O', 'N', 'C'); db_c4(b, 'A', 'T', '_', 'N')
     when OP_EQ then
         db_c2(b, 'E', 'Q')
     when OP_NEQ then
