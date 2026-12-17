@@ -97,6 +97,8 @@
 // hydro: function kahlua_resume_err(vm: *u8, yield_id: i64, err_val: *const u8, fuel: u64): i32
 // hydro: function kahlua_coro_resume(vm: *u8, coro_val: *const u8, args: *const u8, nargs: u32, fuel: u64): i32
 
+import "std/simd/mem.asm" as smem
+import "std/simd/scan.asm" as sscan
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
@@ -211,8 +213,12 @@ alias kahlua_resume            = vm_loop.kahlua_vm_resume
 alias kahlua_resume_err        = vm_loop.kahlua_vm_resume_err
 alias kahlua_coro_resume       = vm_loop.kahlua_vm_coro_resume
 
-region rodata
+region rodata, align=16
     emit rt.rodata
+    emit sscan.rodata
+    emit vm.rodata
+    emit std.rodata
+    emit disasm.rodata
 end
 
 region text
@@ -229,4 +235,7 @@ region text
     emit std.text
     emit core.text
     emit rt.text
+    emit smem.text
+    emit sscan.text
+    emit sscan.text_simd
 end

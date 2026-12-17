@@ -4,7 +4,7 @@ import "kahlua/lib.asm" as kahlua
 
 export _start
 
-region rodata, alloc, align=8
+region rodata, alloc, align=16
     smoke_src: byte "print(1 + 2)", 0
     smoke_len = 12
     emit kahlua.rodata

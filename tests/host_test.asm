@@ -1468,6 +1468,40 @@ run_test_14:
                 end
             end
 
+            // 300-byte vector (len >= 256, verifies (orig_len & 0xFF) << 56 & multi-block + tail) -> 0x7b99e255
+            if s_ok ~= 0 then
+                addr @a1, test_out
+                a2 = 0
+                while a2 <u 300 do
+                    t0 := a2
+                    t1 = 7
+                    t0 *= t1
+                    t0 += 3
+                    mem8[a1 + a2] = t0
+                    a2 += 1
+                end
+                addr @a0, test_vm
+                addr @a1, test_out
+                movi @a2, 300
+                invoke kahlua.kahlua_hash_bytes
+                movi @t0, 0x7b99e255
+                if r0:32 ~= t0:32 then
+                    s_ok = 0
+                end
+            end
+
+            // NULL ptr with len == 0 -> exact empty vector 0x050fc4dc (must not dereference NULL)
+            if s_ok ~= 0 then
+                addr @a0, test_vm
+                a1 = 0
+                a2 = 0
+                invoke kahlua.kahlua_hash_bytes
+                movi @t0, 0x050fc4dc
+                if r0:32 ~= t0:32 then
+                    s_ok = 0
+                end
+            end
+
             // 2. Populate Lua tables & strings, then re-seed live via kahlua_set_hash_seed
             if s_ok ~= 0 then
                 addr @a0, test_vm

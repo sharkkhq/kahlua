@@ -32,7 +32,7 @@ const KVAL_STR:     u32 = 4
 const KVAL_TABLE:   u32 = 5
 const KVAL_CLOSURE: u32 = 6
 const KVAL_NATIVE:  u32 = 7
-const KVAL_TOMB:    u32 = 9
+const KVAL_TOMB:    u32 = 0xFFFFFFFF
 
 const NATIVE_MATH_ABS:  u32 = 40
 const NATIVE_MATH_SQRT: u32 = 48
@@ -1434,7 +1434,7 @@ function jit_emit_set_field(jb: *JitBuf, p: *core.KProto, instr: u32, pc: u32)
     jb_patch_rel32(jb, j_not_str, jb.len)
     jb_u8(jb, 0x85); jb_u8(jb, 0xF6)                                // test esi, esi (KVAL_NIL?)
     local j_nil: u32 = emit_jcc_placeholder(jb, 0x84)               // je .sf_nil
-    jb_u8(jb, 0x83); jb_u8(jb, 0xFE); jb_u8(jb, KVAL_TOMB as u8)    // cmp esi, KVAL_TOMB
+    jb_u8(jb, 0x83); jb_u8(jb, 0xFE); jb_u8(jb, 0xFF)               // cmp esi, -1 (KVAL_TOMB = 0xFFFFFFFF)
     emit_guard_deopt(jb, 0x75, pc, epi_sent)                        // jne ok (tomb -> slow reuse)
 
     // .sf_next:

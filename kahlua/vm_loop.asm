@@ -85,7 +85,8 @@ KVAL_STR     = 4
 KVAL_TABLE   = 5
 KVAL_CLOSURE = 6
 KVAL_NATIVE  = 7
-KVAL_TOMB    = 9
+KVAL_THREAD  = 9
+KVAL_TOMB    = 0xFFFFFFFF
 NATIVE_PRINT       = 1
 NATIVE_TOSTRING    = 2
 NATIVE_IPAIRS_ITER = 7
@@ -921,7 +922,9 @@ vm_run_fast:
             if t1 == KVAL_NIL then
                 goto .sf_insert
             end
-            if t1 == KVAL_TOMB then
+            t0 = -1
+            t0 >>= 32                       // 0xFFFFFFFF (KVAL_TOMB)
+            if t1 == t0 then
                 goto .slow
             end
             if t1 == KVAL_STR then
