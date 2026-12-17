@@ -209,15 +209,16 @@ region text
 align 16
 vm_run_fast:
     do
-        let s_vm @ abi.s0, s_pc @ abi.s1, s_base @ abi.s2, s_fr @ abi.s3, s_fuel @ abi.s4
+        let s_vm @ abi.s0, s_pc @ abi.s1, s_base @ abi.s2, s_fr @ abi.s3, s_fuel @ abi.s4, s_jt @ abi.s5
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stop_fc: u64, code_base: u64, consts: u64, nat_slot: u64, entry_fuel: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(stop_fc: u64, code_base: u64, consts: u64, nat_slot: u64, entry_fuel: u64), align 16
             s_vm := a0
             mem64[stack + frame.stop_fc] = a1
             s_fuel = mem64[s_vm + 120]
+            addr @s_jt, vm_run_fast__jt
             // Register vm_run_fast bridge in vm.small_bins[40] for nested pcall/metamethod/coro calls
             t0 = mem64[s_vm + 232]
             if t0 ~= 0 then
@@ -225,13 +226,13 @@ vm_run_fast:
                 mem64[t0 + 320] = t1
             end
 
-        .reload_frame:
+        _vrf_reload_frame:
             t0 = mem32[s_vm + 140]          // vm.frame_count
             t1 = mem64[stack + frame.stop_fc]
             if t0 <=u t1 then
                 mem64[s_vm + 120] = s_fuel
                 r0 = 0
-                goto .done
+                goto _vrf_done
             end
             // s_fr = vm.frames + (frame_count - 1) * 48
             t0 -= 1
@@ -261,65 +262,24 @@ vm_run_fast:
             s_pc := t1
             s_pc += a1
 
-        .dispatch:
+        _vrf_dispatch:
             a0 = mem32[s_pc]                // instr
             s_pc += 4
             t0 := a0
             t0 &= 0xFF                      // op
-
-            match t0
-            when 57 goto .op_for_loop_i1    // OP_FOR_LOOP_I1 (hottest!)
-            when 21 goto .op_add            // OP_ADD
-            when 48 goto .op_call           // OP_CALL
-            when 50 goto .op_return         // OP_RETURN
-            when 51 goto .op_vararg         // OP_VARARG
-            when 17 goto .op_get_field      // OP_GET_FIELD
-            when 18 goto .op_set_field      // OP_SET_FIELD
-            when 20 goto .op_self           // OP_SELF
-            when 28 goto .op_addi           // OP_ADDI
-            when 8  goto .op_get_upval      // OP_GET_UPVAL
-            when 9  goto .op_set_upval      // OP_SET_UPVAL
-            when 46 goto .op_test_lti       // OP_TEST_LTI
-            when 43 goto .op_jmp            // OP_JMP
-            when 49 goto .op_tailcall       // OP_TAILCALL
-            when 1  goto .op_move           // OP_MOVE
-            when 14 goto .op_new_table      // OP_NEW_TABLE
-            when 47 goto .op_closure        // OP_CLOSURE
-            when 10 goto .op_close          // OP_CLOSE
-            when 15 goto .op_get_table      // OP_GET_TABLE
-            when 16 goto .op_set_table      // OP_SET_TABLE
-            when 41 goto .op_lt             // OP_LT
-            when 44 goto .op_jmp_false      // OP_JMP_FALSE
-            when 53 goto .op_for_loop       // OP_FOR_LOOP
-            when 4  goto .op_load_i         // OP_LOAD_I
-            when 5  goto .op_load_k         // OP_LOAD_K
-            when 22 goto .op_sub            // OP_SUB
-            when 23 goto .op_mul            // OP_MUL
-            when 24 goto .op_div            // OP_DIV
-            when 26 goto .op_mod            // OP_MOD
-            when 29 goto .op_band           // OP_BAND
-            when 30 goto .op_bor            // OP_BOR
-            when 31 goto .op_bxor           // OP_BXOR
-            when 32 goto .op_shl            // OP_SHL
-            when 33 goto .op_shr            // OP_SHR
-            when 34 goto .op_unm            // OP_UNM
-            when 35 goto .op_bnot           // OP_BNOT
-            when 37 goto .op_len            // OP_LEN
-            when 38 goto .op_concat         // OP_CONCAT
-            when 58 goto .op_concat_n       // OP_CONCAT_N
-            when 54 goto .op_tfor_call      // OP_TFOR_CALL
-            when 11 goto .op_get_global     // OP_GET_GLOBAL
-            when 39 goto .op_eq             // OP_EQ
-            when 40 goto .op_neq            // OP_NEQ
-            when 42 goto .op_le             // OP_LE
-            when 45 goto .op_jmp_true       // OP_JMP_TRUE
-            when 3  goto .op_load_bool      // OP_LOAD_BOOL
-            when 0  goto .dispatch          // OP_NOP
-            else goto .slow
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
             end
 
         // ---- OP_MOVE: R(A) = R(B) ----
-        .op_move:
+        _vrf_op_move:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -334,10 +294,23 @@ vm_run_fast:
             t1 = mem64[a2 + 8]
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = t1
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_LOAD_BOOL: R(A) = (B != 0); if C != 0 then pc++ ----
-        .op_load_bool:
+        _vrf_op_load_bool:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -361,10 +334,10 @@ vm_run_fast:
             if a3 ~= 0 then
                 s_pc += 4
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_LOAD_I: R(A) = sext16(sBx) ----
-        .op_load_i:
+        _vrf_op_load_i:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -376,10 +349,23 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0              // tag=2, aux=0
             mem64[a1 + 8] = a2
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_LOAD_K: R(A) = K(Bx) ----
-        .op_load_k:
+        _vrf_op_load_k:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -394,10 +380,23 @@ vm_run_fast:
             t1 = mem64[a2 + 8]
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = t1
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_GET_UPVAL: R(A) = *upval(Bx) ----
-        .op_get_upval:
+        _vrf_op_get_upval:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -415,10 +414,23 @@ vm_run_fast:
             a5 = mem64[t0 + 8]
             mem64[a1 + 0] = a4
             mem64[a1 + 8] = a5
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_SET_UPVAL: *upval(Bx) = R(A) (with inline GC backward barrier!) ----
-        .op_set_upval:
+        _vrf_op_set_upval:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -450,13 +462,13 @@ vm_run_fast:
                     end
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_CLOSE: close open upvals >= R(Bx) (sorted-list O(1) fast path!) ----
-        .op_close:
+        _vrf_op_close:
             a3 = mem64[s_vm + 88]           // uv = vm.open_upvals (sorted descending by uv.v)
             if a3 == 0 then
-                goto .dispatch
+                goto _vrf_dispatch
             end
             a1 := a0
             a1 >>= 16                       // Bx
@@ -464,13 +476,13 @@ vm_run_fast:
             a1 += s_base                    // lvl_ptr = &R(Bx)
             a4 = mem64[a3 + 16]             // uv.v: *KVal
             if a4 <u a1 then
-                goto .dispatch
+                goto _vrf_dispatch
             end
             t0 = mem64[a3 + 24]             // uv.next_open
             if t0 ~= 0 then
                 t1 = mem64[t0 + 16]         // next uv.v
                 if t1 >=u a1 then
-                    goto .slow              // >= 2 upvals to close
+                    goto _vrf_slow              // >= 2 upvals to close
                 end
             end
             t0 = mem64[a4 + 0]
@@ -496,10 +508,10 @@ vm_run_fast:
                     mem64[s_vm + 184] = a3  // vm.gc_gray = uv
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_GET_GLOBAL: R(A) = _ENV[K(Bx)] (linear-probe string hash fast path!) ----
-        .op_get_global:
+        _vrf_op_get_global:
             a1 := a0
             a1 >>= 16                       // Bx
             a1 <<= 4
@@ -507,7 +519,7 @@ vm_run_fast:
             a1 += a2                        // &K(Bx)
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_STR then
-                goto .slow
+                goto _vrf_slow
             end
             a2 = mem64[a1 + 8]              // kstr: *KStr
             a3 = mem64[s_fr + 0]            // cl: *KClosure
@@ -517,7 +529,7 @@ vm_run_fast:
             end
             t0 = mem32[a3 + 36]             // env.hash_cap
             if t0 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             a1 := t0
             a1 -= 1                         // mask = hcap - 1
@@ -532,20 +544,20 @@ vm_run_fast:
             if t0 == KVAL_STR then
                 t1 = mem64[a4 + 8]
                 if t1 == a2 then
-                    goto .gg_hit
+                    goto _vrf_gg_hit
                 end
             end
             t0 = 16
             mem64[stack + frame.nat_slot] = t0
-        .gg_probe:
+        _vrf_gg_probe:
             t0 = mem32[a4 + 0]              // ent.key.tag
             if t0 == KVAL_NIL then
-                goto .slow
+                goto _vrf_slow
             end
             if t0 == KVAL_STR then
                 t0 = mem64[a4 + 8]          // ek: *KStr
                 if t0 == a2 then
-                    goto .gg_hit
+                    goto _vrf_gg_hit
                 end
                 t1 = mem32[t0 + 20]         // ek.hash
                 a4 = mem32[a2 + 20]         // kstr.hash
@@ -554,7 +566,7 @@ vm_run_fast:
                     a4 = mem32[a2 + 16]     // kstr.len
                     if t1 == a4 then
                         if t1 >u 32 then
-                            goto .slow
+                            goto _vrf_slow
                         end
                         mem64[stack + frame.entry_fuel] = a5
                         t0 = mem64[t0 + 24] // ek.ptr
@@ -564,7 +576,7 @@ vm_run_fast:
                             t1 = mem8[t0]
                             a1 = mem8[a4]
                             if t1 ~= a1 then
-                                goto .gg_cmp_ne
+                                goto _vrf_gg_cmp_ne
                             end
                             t0 += 1
                             a4 += 1
@@ -609,8 +621,8 @@ vm_run_fast:
                                 end
                             end
                         end
-                        goto .gg_hit
-                    .gg_cmp_ne:
+                        goto _vrf_gg_hit
+                    _vrf_gg_cmp_ne:
                         a5 = mem64[stack + frame.entry_fuel]
                         a1 = mem32[a3 + 36]
                         a1 -= 1
@@ -620,7 +632,7 @@ vm_run_fast:
             t0 = mem64[stack + frame.nat_slot]
             t0 -= 1
             if t0 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             mem64[stack + frame.nat_slot] = t0
             a5 += 1
@@ -629,11 +641,11 @@ vm_run_fast:
             a4 <<= 5
             t0 = mem64[a3 + 24]
             a4 += t0
-            goto .gg_probe
-        .gg_hit:
+            goto _vrf_gg_probe
+        _vrf_gg_hit:
             t0 = mem32[a4 + 16]             // ent.val.tag
             if t0 == KVAL_NIL then
-                goto .slow
+                goto _vrf_slow
             end
             a1 := a0
             a1 >>= 8
@@ -644,10 +656,23 @@ vm_run_fast:
             t1 = mem64[a4 + 24]
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = t1
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_GET_TABLE (1-based integer array fast path!) ----
-        .op_get_table:
+        _vrf_op_get_table:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -655,7 +680,7 @@ vm_run_fast:
             a2 += s_base                    // &R(B) = tbl
             t0 = mem32[a2 + 0]
             if t0 ~= KVAL_TABLE then
-                goto .slow
+                goto _vrf_slow
             end
             a3 := a0
             a3 >>= 24
@@ -663,14 +688,14 @@ vm_run_fast:
             a3 += s_base                    // &R(C) = key
             t1 = mem32[a3 + 0]
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a3 + 8]              // key_i64
             a4 -= 1                         // 0-based index (unsigned wrap catches <= 0!)
             a5 = mem64[a2 + 8]              // tbl: *KTable
             t0 = mem32[a5 + 32]             // tbl.arr_cap
             if a4 >=u t0 then
-                goto .slow
+                goto _vrf_slow
             end
             t1 = mem64[a5 + 16]             // tbl.arr
             a4 <<= 4
@@ -679,7 +704,7 @@ vm_run_fast:
             if t0 == KVAL_NIL then
                 t1 = mem64[a5 + 56]         // tbl.metatable
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             a1 := a0
@@ -691,10 +716,23 @@ vm_run_fast:
             t1 = mem64[a4 + 8]
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = t1
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_SET_TABLE (1-based integer array fast path!) ----
-        .op_set_table:
+        _vrf_op_set_table:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -702,7 +740,7 @@ vm_run_fast:
             a1 += s_base                    // &R(A) = tbl
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
-                goto .slow
+                goto _vrf_slow
             end
             a2 := a0
             a2 >>= 16
@@ -711,14 +749,14 @@ vm_run_fast:
             a2 += s_base                    // &R(B) = key
             t1 = mem32[a2 + 0]
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]              // key_i64
             a4 -= 1
             a5 = mem64[a1 + 8]              // tbl: *KTable
             t0 = mem32[a5 + 32]             // tbl.arr_cap
             if a4 >=u t0 then
-                goto .slow
+                goto _vrf_slow
             end
             t1 = mem64[a5 + 16]             // tbl.arr
             a4 <<= 4
@@ -727,7 +765,7 @@ vm_run_fast:
             if t0 == KVAL_NIL then
                 t1 = mem64[a5 + 56]         // tbl.metatable
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             a3 := a0
@@ -753,11 +791,11 @@ vm_run_fast:
                     end
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_NEW_TABLE: R(A) = ktable_new(vm, B, C) ----
         // Fast inline small_bins[14] pop for small 1..3-field record literals ({a=1, b=2, c=3})!
-        .op_new_table:
+        _vrf_op_new_table:
             a1 := a0
             a1 >>= 16
             a1 &= 0xFF                      // nseq = B
@@ -834,7 +872,7 @@ vm_run_fast:
                                     t0 = KVAL_TABLE
                                     mem64[a1 + 0] = t0
                                     mem64[a1 + 8] = a4
-                                    goto .dispatch
+                                    goto _vrf_dispatch
                                 end
                             end
                         end
@@ -851,7 +889,7 @@ vm_run_fast:
             if r0 == 0 then
                 a0 := s_vm
                 invoke vm.vm_on_native_err
-                goto .done
+                goto _vrf_done
             end
             a1 = mem64[stack + frame.nat_slot]
             a1 <<= 4
@@ -859,10 +897,10 @@ vm_run_fast:
             t0 = KVAL_TABLE
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = r0
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_CLOSURE: R(A) = closure(proto[Bx]) ----
-        .op_closure:
+        _vrf_op_closure:
             a3 := a0
             a3 >>= 8
             a3 &= 0xFF                      // a
@@ -873,12 +911,12 @@ vm_run_fast:
             mem64[s_vm + 120] = s_fuel
             invoke vm.vm_exec_closure
             if r0 ~= 0 then
-                goto .done
+                goto _vrf_done
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_GET_FIELD: R(A) = R(B)[K(C)] (linear-probe string hash fast path!) ----
-        .op_get_field:
+        _vrf_op_get_field:
             a1 := a0
             a1 >>= 16
             a1 &= 0xFF
@@ -886,12 +924,12 @@ vm_run_fast:
             a1 += s_base                    // &R(B) = tbl_v
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
-                goto .slow
+                goto _vrf_slow
             end
             a3 = mem64[a1 + 8]              // tbl: *KTable
             t0 = mem32[a3 + 36]             // tbl.hash_cap
             if t0 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             a2 := a0
             a2 >>= 24                       // C = const idx
@@ -912,17 +950,17 @@ vm_run_fast:
             if t0 == KVAL_STR then
                 t1 = mem64[a4 + 8]
                 if t1 == a2 then
-                    goto .gf_hit
+                    goto _vrf_gf_hit
                 end
             end
             t0 = 16
             mem64[stack + frame.nat_slot] = t0
-        .gf_probe:
+        _vrf_gf_probe:
             t0 = mem32[a4 + 0]              // ent.key.tag
             if t0 == KVAL_NIL then
                 t1 = mem64[a3 + 56]         // tbl.metatable
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a1 := a0
                 a1 >>= 8
@@ -932,12 +970,12 @@ vm_run_fast:
                 t0 = 0
                 mem64[a1 + 0] = t0
                 mem64[a1 + 8] = t0
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if t0 == KVAL_STR then
                 t0 = mem64[a4 + 8]          // ek: *KStr
                 if t0 == a2 then
-                    goto .gf_hit
+                    goto _vrf_gf_hit
                 end
                 t1 = mem32[t0 + 20]         // ek.hash
                 a4 = mem32[a2 + 20]         // kstr.hash
@@ -946,7 +984,7 @@ vm_run_fast:
                     a4 = mem32[a2 + 16]     // kstr.len
                     if t1 == a4 then
                         if t1 >u 32 then
-                            goto .slow
+                            goto _vrf_slow
                         end
                         mem64[stack + frame.entry_fuel] = a5
                         t0 = mem64[t0 + 24] // ek.ptr
@@ -956,7 +994,7 @@ vm_run_fast:
                             t1 = mem8[t0]
                             a1 = mem8[a4]
                             if t1 ~= a1 then
-                                goto .gf_cmp_ne
+                                goto _vrf_gf_cmp_ne
                             end
                             t0 += 1
                             a4 += 1
@@ -1001,8 +1039,8 @@ vm_run_fast:
                                 end
                             end
                         end
-                        goto .gf_hit
-                    .gf_cmp_ne:
+                        goto _vrf_gf_hit
+                    _vrf_gf_cmp_ne:
                         a5 = mem64[stack + frame.entry_fuel]
                         a1 = mem32[a3 + 36]
                         a1 -= 1
@@ -1012,7 +1050,7 @@ vm_run_fast:
             t0 = mem64[stack + frame.nat_slot]
             t0 -= 1
             if t0 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             mem64[stack + frame.nat_slot] = t0
             a5 += 1
@@ -1021,13 +1059,13 @@ vm_run_fast:
             a4 <<= 5
             t0 = mem64[a3 + 24]
             a4 += t0
-            goto .gf_probe
-        .gf_hit:
+            goto _vrf_gf_probe
+        _vrf_gf_hit:
             t0 = mem32[a4 + 16]             // ent.val.tag
             if t0 == KVAL_NIL then
                 t1 = mem64[a3 + 56]         // tbl.metatable
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             a1 := a0
@@ -1039,10 +1077,23 @@ vm_run_fast:
             t1 = mem64[a4 + 24]
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = t1
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_SET_FIELD: R(A)[K(B)] = R(C) (linear-probe string hash fast path!) ----
-        .op_set_field:
+        _vrf_op_set_field:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -1050,7 +1101,7 @@ vm_run_fast:
             a1 += s_base                    // &R(A) = tbl_v
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
-                goto .slow
+                goto _vrf_slow
             end
             a5 := a0
             a5 >>= 24
@@ -1058,12 +1109,12 @@ vm_run_fast:
             a5 += s_base                    // &R(C) = val_v
             t1 = mem32[a5 + 0]
             if t1 == KVAL_NIL then
-                goto .slow
+                goto _vrf_slow
             end
             a3 = mem64[a1 + 8]              // tbl: *KTable
             t0 = mem32[a3 + 36]             // hcap = tbl.hash_cap
             if t0 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             a2 := a0
             a2 >>= 16
@@ -1083,30 +1134,30 @@ vm_run_fast:
             // Probe #0 fast check (0 stack traffic on direct pointer hit or empty slot)
             t1 = mem32[a4 + 0]
             if t1 == KVAL_NIL then
-                goto .sf_insert
+                goto _vrf_sf_insert
             end
             if t1 == KVAL_STR then
                 t0 = mem64[a4 + 8]
                 if t0 == a2 then
-                    goto .sf_update
+                    goto _vrf_sf_update
                 end
             end
             t0 = 16
             mem64[stack + frame.nat_slot] = t0
-        .sf_probe:
+        _vrf_sf_probe:
             t1 = mem32[a4 + 0]              // etag = ent.key.tag
             if t1 == KVAL_NIL then
-                goto .sf_insert
+                goto _vrf_sf_insert
             end
             t0 = -1
             t0 >>= 32                       // 0xFFFFFFFF (KVAL_TOMB)
             if t1 == t0 then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 == KVAL_STR then
                 t0 = mem64[a4 + 8]          // ek: *KStr
                 if t0 == a2 then
-                    goto .sf_update
+                    goto _vrf_sf_update
                 end
                 t1 = mem32[t0 + 20]         // ek.hash
                 a4 = mem32[a2 + 20]         // kstr.hash
@@ -1115,7 +1166,7 @@ vm_run_fast:
                     a4 = mem32[a2 + 16]     // kstr.len
                     if t1 == a4 then
                         if t1 >u 32 then
-                            goto .slow
+                            goto _vrf_slow
                         end
                         mem64[stack + frame.entry_fuel] = a5
                         t0 = mem64[t0 + 24] // ek.ptr
@@ -1125,7 +1176,7 @@ vm_run_fast:
                             t1 = mem8[t0]
                             a1 = mem8[a4]
                             if t1 ~= a1 then
-                                goto .sf_cmp_ne
+                                goto _vrf_sf_cmp_ne
                             end
                             t0 += 1
                             a4 += 1
@@ -1136,8 +1187,8 @@ vm_run_fast:
                         a4 <<= 5
                         t0 = mem64[a3 + 24]
                         a4 += t0
-                        goto .sf_update
-                    .sf_cmp_ne:
+                        goto _vrf_sf_update
+                    _vrf_sf_cmp_ne:
                         a5 = mem64[stack + frame.entry_fuel]
                         a1 = mem32[a3 + 36]
                         a1 -= 1
@@ -1147,7 +1198,7 @@ vm_run_fast:
             t0 = mem64[stack + frame.nat_slot]
             t0 -= 1
             if t0 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             mem64[stack + frame.nat_slot] = t0
             a5 += 1
@@ -1156,12 +1207,12 @@ vm_run_fast:
             a4 <<= 5
             t0 = mem64[a3 + 24]
             a4 += t0
-            goto .sf_probe
-        .sf_insert:
+            goto _vrf_sf_probe
+        _vrf_sf_insert:
             // Empty slot: if tbl has metatable, slow path must check __newindex
             t1 = mem64[a3 + 56]             // tbl.metatable
             if t1 ~= 0 then
-                goto .slow
+                goto _vrf_slow
             end
             // Check load factor (hused < hcap - (hcap >> 2))
             t0 = mem32[a3 + 36]             // hcap
@@ -1170,7 +1221,7 @@ vm_run_fast:
             t0 -= a1                        // max_load = hcap - (hcap >> 2)
             a1 = mem32[a3 + 40]             // hused = tbl.hash_used
             if a1 >=u t0 then
-                goto .slow
+                goto _vrf_slow
             end
             a5 := a0
             a5 >>= 24
@@ -1188,13 +1239,13 @@ vm_run_fast:
             a1 = mem32[a3 + 44]
             a1 += 1
             mem32[a3 + 44] = a1             // tbl.hash_live += 1
-            goto .set_field_bar
-        .sf_update:
+            goto _vrf_set_field_bar
+        _vrf_sf_update:
             a1 = mem32[a4 + 16]             // old ent.val.tag (keep in a1 for barrier check)
             if a1 == KVAL_NIL then
                 t1 = mem64[a3 + 56]         // tbl.metatable
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 mem64[a4 + 8] = a2          // replace soft-deleted key with live kstr
                 t0 = mem32[a3 + 44]
@@ -1212,12 +1263,25 @@ vm_run_fast:
             // Backward barrier on soft-deleted revival (old tag == NIL) OR storing GC val (tag >= 4)
             t0 = mem32[a5 + 0]
             if a1 == KVAL_NIL then
-                goto .set_field_bar
+                goto _vrf_set_field_bar
             end
             if t0 <u KVAL_STR then
-                goto .dispatch
+                a0 = mem32[s_pc]
+                s_pc += 4
+                t0 := a0
+                t0 &= 0xFF
+                if t0 >=u 59 then
+                goto _vrf_slow
+                end
+                t1 = smem32[s_jt + t0 * 4]
+                t1 += s_jt
+                if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+                elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+                end
             end
-        .set_field_bar:
+        _vrf_set_field_bar:
             t0 = mem8[a3 + 9]
             if t0 == 3 then
                 t1 = mem8[s_vm + 204]
@@ -1229,10 +1293,10 @@ vm_run_fast:
                     mem64[s_vm + 184] = a3
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_SELF: R(A+1) = R(B); R(A) = R(B)[K(C)] (direct + 1-hop mt.__index fast path!) ----
-        .op_self:
+        _vrf_op_self:
             a1 := a0
             a1 >>= 16
             a1 &= 0xFF
@@ -1240,7 +1304,7 @@ vm_run_fast:
             a1 += s_base                    // &R(B) = obj_v
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_TABLE then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             a3 = mem64[a1 + 8]              // tbl: *KTable
             // Copy R(B) -> R(A+1)
@@ -1270,41 +1334,41 @@ vm_run_fast:
                 a5 &= a1                    // idx
                 t0 = 8
                 mem64[stack + frame.nat_slot] = t0
-            .self_p0:
+            _vrf_self_p0:
                 a4 := a5
                 a4 <<= 5
                 t0 = mem64[a3 + 24]
                 a4 += t0
                 t0 = mem32[a4 + 0]
                 if t0 == KVAL_NIL then
-                    goto .self_try_mt
+                    goto _vrf_self_try_mt
                 end
                 if t0 == KVAL_STR then
                     t0 = mem64[a4 + 8]
                     if t0 == a2 then
                         t1 = mem32[a4 + 16]
                         if t1 ~= KVAL_NIL then
-                            goto .self_hit
+                            goto _vrf_self_hit
                         end
-                        goto .self_try_mt
+                        goto _vrf_self_try_mt
                     end
                     t1 = mem32[t0 + 20]
                     a4 = mem32[a2 + 20]
                     if t1 == a4 then
-                        goto .self_slow
+                        goto _vrf_self_slow
                     end
                 end
                 t0 = mem64[stack + frame.nat_slot]
                 t0 -= 1
                 if t0 == 0 then
-                    goto .self_slow
+                    goto _vrf_self_slow
                 end
                 mem64[stack + frame.nat_slot] = t0
                 a5 += 1
                 a5 &= a1
-                goto .self_p0
+                goto _vrf_self_p0
             end
-        .self_try_mt:
+        _vrf_self_try_mt:
             a3 = mem64[a3 + 56]             // mt = tbl.metatable
             if a3 == 0 then
                 a1 := a0
@@ -1315,16 +1379,16 @@ vm_run_fast:
                 t0 = 0
                 mem64[a1 + 0] = t0
                 mem64[a1 + 8] = t0
-                goto .dispatch
+                goto _vrf_dispatch
             end
             // Fast 1-hop mt["__index"] lookup using cached SipHash at vm.small_bins[41] (+328)
             t0 = mem32[a3 + 36]             // mt.hash_cap
             if t0 == 0 then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             t1 = mem64[s_vm + 232]          // vm.small_bins
             if t1 == 0 then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             a1 := t0
             a1 -= 1                         // mt mask
@@ -1333,14 +1397,14 @@ vm_run_fast:
             a5 &= a1                        // idx
             t0 = 8
             mem64[stack + frame.nat_slot] = t0
-        .self_mt_loop:
+        _vrf_self_mt_loop:
             a4 := a5
             a4 <<= 5
             t0 = mem64[a3 + 24]
             a4 += t0
             t0 = mem32[a4 + 0]
             if t0 == KVAL_NIL then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             if t0 == KVAL_STR then
                 t0 = mem64[a4 + 8]          // ek
@@ -1362,10 +1426,10 @@ vm_run_fast:
                                 a4 += t0
                                 t0 = mem32[a4 + 16]
                                 if t0 ~= KVAL_TABLE then
-                                    goto .self_slow
+                                    goto _vrf_self_slow
                                 end
                                 a3 = mem64[a4 + 24] // target = mt.__index (*KTable)
-                                goto .self_p1_start
+                                goto _vrf_self_p1_start
                             end
                         end
                     end
@@ -1374,17 +1438,17 @@ vm_run_fast:
             t0 = mem64[stack + frame.nat_slot]
             t0 -= 1
             if t0 == 0 then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             mem64[stack + frame.nat_slot] = t0
             a5 += 1
             a5 &= a1
-            goto .self_mt_loop
-        .self_p1_start:
+            goto _vrf_self_mt_loop
+        _vrf_self_p1_start:
             // Probe target = mt.__index (a3) for kstr (a2)
             t0 = mem32[a3 + 36]
             if t0 == 0 then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             a1 := t0
             a1 -= 1
@@ -1392,23 +1456,23 @@ vm_run_fast:
             a5 &= a1
             t0 = 8
             mem64[stack + frame.nat_slot] = t0
-        .self_p1:
+        _vrf_self_p1:
             a4 := a5
             a4 <<= 5
             t0 = mem64[a3 + 24]
             a4 += t0
             t0 = mem32[a4 + 0]
             if t0 == KVAL_NIL then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             if t0 == KVAL_STR then
                 t0 = mem64[a4 + 8]
                 if t0 == a2 then
                     t1 = mem32[a4 + 16]
                     if t1 ~= KVAL_NIL then
-                        goto .self_hit
+                        goto _vrf_self_hit
                     end
-                    goto .self_slow
+                    goto _vrf_self_slow
                 end
                 t1 = mem32[t0 + 20]
                 a4 = mem32[a2 + 20]
@@ -1417,7 +1481,7 @@ vm_run_fast:
                     a4 = mem32[a2 + 16]
                     if t1 == a4 then
                         if t1 >u 32 then
-                            goto .self_slow
+                            goto _vrf_self_slow
                         end
                         mem64[stack + frame.entry_fuel] = a5
                         t0 = mem64[t0 + 24]
@@ -1427,7 +1491,7 @@ vm_run_fast:
                             t1 = mem8[t0]
                             a1 = mem8[a4]
                             if t1 ~= a1 then
-                                goto .self_p1_ne
+                                goto _vrf_self_p1_ne
                             end
                             t0 += 1
                             a4 += 1
@@ -1440,10 +1504,10 @@ vm_run_fast:
                         a4 += t0
                         t1 = mem32[a4 + 16]
                         if t1 ~= KVAL_NIL then
-                            goto .self_hit
+                            goto _vrf_self_hit
                         end
-                        goto .self_slow
-                    .self_p1_ne:
+                        goto _vrf_self_slow
+                    _vrf_self_p1_ne:
                         a5 = mem64[stack + frame.entry_fuel]
                         a1 = mem32[a3 + 36]
                         a1 -= 1
@@ -1453,13 +1517,13 @@ vm_run_fast:
             t0 = mem64[stack + frame.nat_slot]
             t0 -= 1
             if t0 == 0 then
-                goto .self_slow
+                goto _vrf_self_slow
             end
             mem64[stack + frame.nat_slot] = t0
             a5 += 1
             a5 &= a1
-            goto .self_p1
-        .self_hit:
+            goto _vrf_self_p1
+        _vrf_self_hit:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -1469,8 +1533,21 @@ vm_run_fast:
             t1 = mem64[a4 + 24]
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = t1
-            goto .dispatch
-        .self_slow:
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+        _vrf_self_slow:
             // Sync fr.pc and vm.fuel in case __index invokes a Lua function or raises an error
             t1 = mem64[stack + frame.code_base]
             a2 := s_pc
@@ -1485,16 +1562,16 @@ vm_run_fast:
             s_fuel = mem64[s_vm + 120]
             if r0 == 0 then
                 // Resolved inline (direct table or __index table chain, no frame/stack change!)
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if r0 <s 0 then
-                goto .done
+                goto _vrf_done
             end
             // r0 == 1 (pcall-unwound) or r0 == 2 (__index function ran -> stack/frames may have moved)
-            goto .reload_frame
+            goto _vrf_reload_frame
 
         // ---- OP_ADD / OP_SUB / OP_MUL / OP_DIV / OP_UNM (KVAL_INT & KVAL_FLOAT fast paths!) ----
-        .op_add:
+        _vrf_op_add:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -1507,10 +1584,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .op_add_flt
+                goto _vrf_op_add_flt
             end
             if t1 ~= KVAL_INT then
-                goto .op_add_flt
+                goto _vrf_op_add_flt
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -1523,9 +1600,55 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
-        .op_add_flt:
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+        _vrf_op_add_flt:
             if t0 == KVAL_FLOAT then
+                if t1 == KVAL_FLOAT then
+                    a1 := a0
+                    a1 >>= 8
+                    a1 &= 0xFF
+                    a1 <<= 4
+                    a1 += s_base
+                    t0 = KVAL_FLOAT
+                    mem64[a1 + 0] = t0
+                    if_arch x86
+                        movsd xmm0, [@a2 + 8]
+                        addsd xmm0, [@a3 + 8]
+                        movsd [@a1 + 8], xmm0
+                    elseif_arch aarch64
+                        ldr d0, [@a2, 8]
+                        ldr d1, [@a3, 8]
+                        fadd d0, d0, d1
+                        str d0, [@a1, 8]
+                    end
+                    a0 = mem32[s_pc]
+                    s_pc += 4
+                    t0 := a0
+                    t0 &= 0xFF
+                    if t0 >=u 59 then
+                    goto _vrf_slow
+                    end
+                    t1 = smem32[s_jt + t0 * 4]
+                    t1 += s_jt
+                    if_arch x86
+                    jmp @t1 // advise:jumptable vm_run_fast__jt
+                    elseif_arch aarch64
+                    br @t1 // advise:jumptable vm_run_fast__jt
+                    end
+                end
                 a4 = mem64[a2 + 8]
                 if_arch x86
                     movq xmm0, @a4
@@ -1540,19 +1663,19 @@ vm_run_fast:
                     scvtf d0, @a4
                 end
             elseif t0 == KVAL_TABLE then
-                // Fast inline __add metamethod closure dispatch (zero .slow / vm_call_tm / nested vm_run_fast!)
+                // Fast inline __add metamethod closure dispatch (zero _vrf_slow / vm_call_tm / nested vm_run_fast!)
                 a1 = mem64[a2 + 8]          // lhs_tbl
                 a1 = mem64[a1 + 56]         // mt = lhs_tbl.metatable
                 if a1 == 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 t0 = mem32[a1 + 36]         // mt.hash_cap
                 if t0 == 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 t1 = mem64[s_vm + 232]      // vm.small_bins
                 if t1 == 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a4 := t0
                 a4 -= 1                     // mt.mask
@@ -1561,14 +1684,14 @@ vm_run_fast:
                 a5 &= a4                    // idx
                 t0 = 8
                 mem64[stack + frame.nat_slot] = t0
-            .add_mt_loop:
+            _vrf_add_mt_loop:
                 t0 := a5
                 t0 <<= 5
                 t1 = mem64[a1 + 24]         // mt.entries
                 t0 += t1                    // ent
                 t1 = mem32[t0 + 0]
                 if t1 == KVAL_NIL then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t1 == KVAL_STR then
                     t1 = mem64[t0 + 8]      // ek
@@ -1585,10 +1708,10 @@ vm_run_fast:
                                 if a2 == 100 then // 'd'
                                     t1 = mem32[t0 + 16]
                                     if t1 ~= KVAL_CLOSURE then
-                                        goto .slow
+                                        goto _vrf_slow
                                     end
                                     a4 = mem64[t0 + 24] // ccl = ent.val.data
-                                    goto .add_mm_call
+                                    goto _vrf_add_mm_call
                                 end
                             end
                         end
@@ -1597,25 +1720,25 @@ vm_run_fast:
                 t0 = mem64[stack + frame.nat_slot]
                 t0 -= 1
                 if t0 == 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 mem64[stack + frame.nat_slot] = t0
                 a5 += 1
                 a5 &= a4
-                goto .add_mt_loop
-            .add_mm_call:
+                goto _vrf_add_mt_loop
+            _vrf_add_mm_call:
                 // Push non-vararg 2-arg __add closure frame directly onto vm.frames!
                 t0 = mem32[s_vm + 140]      // vm.frame_count
                 t1 = mem32[s_vm + 196]      // vm.frame_cap
                 if t0 >=u t1 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a5 = mem64[a4 + 16]         // cp = ccl.proto
                 t0 = mem64[a5 + 16]         // cp_imm
                 t1 = mem32[t0 + 44]         // flags
                 t1 &= 1                     // PROTO_VARARG
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a3 = mem32[s_vm + 136]      // cbase = vm.stack_top
                 t0 = mem32[t0 + 48]         // cms = cp_imm.max_stack
@@ -1627,10 +1750,10 @@ vm_run_fast:
                 a1 += 16
                 t1 = mem32[s_vm + 192]      // stack_cap
                 if a1 >u t1 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
                 // Save caller fr.pc
@@ -1704,9 +1827,9 @@ vm_run_fast:
                 mem64[stack + frame.code_base] = s_pc
                 t0 = mem64[a5 + 24]
                 mem64[stack + frame.consts] = t0
-                goto .op_call_jit_check
+                goto _vrf_op_call_jit_check
             else
-                goto .slow
+                goto _vrf_slow
             end
             if t1 == KVAL_FLOAT then
                 a5 = mem64[a3 + 8]
@@ -1723,7 +1846,7 @@ vm_run_fast:
                     scvtf d1, @a5
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if_arch x86
                 addsd xmm0, xmm1
@@ -1740,9 +1863,22 @@ vm_run_fast:
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_sub:
+        _vrf_op_sub:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -1755,10 +1891,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .op_sub_flt
+                goto _vrf_op_sub_flt
             end
             if t1 ~= KVAL_INT then
-                goto .op_sub_flt
+                goto _vrf_op_sub_flt
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -1771,9 +1907,55 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
-        .op_sub_flt:
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+        _vrf_op_sub_flt:
             if t0 == KVAL_FLOAT then
+                if t1 == KVAL_FLOAT then
+                    a1 := a0
+                    a1 >>= 8
+                    a1 &= 0xFF
+                    a1 <<= 4
+                    a1 += s_base
+                    t0 = KVAL_FLOAT
+                    mem64[a1 + 0] = t0
+                    if_arch x86
+                        movsd xmm0, [@a2 + 8]
+                        subsd xmm0, [@a3 + 8]
+                        movsd [@a1 + 8], xmm0
+                    elseif_arch aarch64
+                        ldr d0, [@a2, 8]
+                        ldr d1, [@a3, 8]
+                        fsub d0, d0, d1
+                        str d0, [@a1, 8]
+                    end
+                    a0 = mem32[s_pc]
+                    s_pc += 4
+                    t0 := a0
+                    t0 &= 0xFF
+                    if t0 >=u 59 then
+                    goto _vrf_slow
+                    end
+                    t1 = smem32[s_jt + t0 * 4]
+                    t1 += s_jt
+                    if_arch x86
+                    jmp @t1 // advise:jumptable vm_run_fast__jt
+                    elseif_arch aarch64
+                    br @t1 // advise:jumptable vm_run_fast__jt
+                    end
+                end
                 a4 = mem64[a2 + 8]
                 if_arch x86
                     movq xmm0, @a4
@@ -1788,7 +1970,7 @@ vm_run_fast:
                     scvtf d0, @a4
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if t1 == KVAL_FLOAT then
                 a5 = mem64[a3 + 8]
@@ -1805,7 +1987,7 @@ vm_run_fast:
                     scvtf d1, @a5
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if_arch x86
                 subsd xmm0, xmm1
@@ -1822,9 +2004,22 @@ vm_run_fast:
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_mul:
+        _vrf_op_mul:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -1837,10 +2032,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .op_mul_flt
+                goto _vrf_op_mul_flt
             end
             if t1 ~= KVAL_INT then
-                goto .op_mul_flt
+                goto _vrf_op_mul_flt
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -1853,9 +2048,55 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
-        .op_mul_flt:
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+        _vrf_op_mul_flt:
             if t0 == KVAL_FLOAT then
+                if t1 == KVAL_FLOAT then
+                    a1 := a0
+                    a1 >>= 8
+                    a1 &= 0xFF
+                    a1 <<= 4
+                    a1 += s_base
+                    t0 = KVAL_FLOAT
+                    mem64[a1 + 0] = t0
+                    if_arch x86
+                        movsd xmm0, [@a2 + 8]
+                        mulsd xmm0, [@a3 + 8]
+                        movsd [@a1 + 8], xmm0
+                    elseif_arch aarch64
+                        ldr d0, [@a2, 8]
+                        ldr d1, [@a3, 8]
+                        fmul d0, d0, d1
+                        str d0, [@a1, 8]
+                    end
+                    a0 = mem32[s_pc]
+                    s_pc += 4
+                    t0 := a0
+                    t0 &= 0xFF
+                    if t0 >=u 59 then
+                    goto _vrf_slow
+                    end
+                    t1 = smem32[s_jt + t0 * 4]
+                    t1 += s_jt
+                    if_arch x86
+                    jmp @t1 // advise:jumptable vm_run_fast__jt
+                    elseif_arch aarch64
+                    br @t1 // advise:jumptable vm_run_fast__jt
+                    end
+                end
                 a4 = mem64[a2 + 8]
                 if_arch x86
                     movq xmm0, @a4
@@ -1870,7 +2111,7 @@ vm_run_fast:
                     scvtf d0, @a4
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if t1 == KVAL_FLOAT then
                 a5 = mem64[a3 + 8]
@@ -1887,7 +2128,7 @@ vm_run_fast:
                     scvtf d1, @a5
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if_arch x86
                 mulsd xmm0, xmm1
@@ -1904,9 +2145,22 @@ vm_run_fast:
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_div:
+        _vrf_op_div:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -1919,6 +2173,39 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 == KVAL_FLOAT then
+                if t1 == KVAL_FLOAT then
+                    a1 := a0
+                    a1 >>= 8
+                    a1 &= 0xFF
+                    a1 <<= 4
+                    a1 += s_base
+                    t0 = KVAL_FLOAT
+                    mem64[a1 + 0] = t0
+                    if_arch x86
+                        movsd xmm0, [@a2 + 8]
+                        divsd xmm0, [@a3 + 8]
+                        movsd [@a1 + 8], xmm0
+                    elseif_arch aarch64
+                        ldr d0, [@a2, 8]
+                        ldr d1, [@a3, 8]
+                        fdiv d0, d0, d1
+                        str d0, [@a1, 8]
+                    end
+                    a0 = mem32[s_pc]
+                    s_pc += 4
+                    t0 := a0
+                    t0 &= 0xFF
+                    if t0 >=u 59 then
+                    goto _vrf_slow
+                    end
+                    t1 = smem32[s_jt + t0 * 4]
+                    t1 += s_jt
+                    if_arch x86
+                    jmp @t1 // advise:jumptable vm_run_fast__jt
+                    elseif_arch aarch64
+                    br @t1 // advise:jumptable vm_run_fast__jt
+                    end
+                end
                 a4 = mem64[a2 + 8]
                 if_arch x86
                     movq xmm0, @a4
@@ -1933,7 +2220,7 @@ vm_run_fast:
                     scvtf d0, @a4
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if t1 == KVAL_FLOAT then
                 a5 = mem64[a3 + 8]
@@ -1950,7 +2237,7 @@ vm_run_fast:
                     scvtf d1, @a5
                 end
             else
-                goto .slow
+                goto _vrf_slow
             end
             if_arch x86
                 divsd xmm0, xmm1
@@ -1967,9 +2254,22 @@ vm_run_fast:
             t0 = KVAL_FLOAT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_unm:
+        _vrf_op_unm:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -1988,7 +2288,7 @@ vm_run_fast:
                 t0 = KVAL_INT
                 mem64[a1 + 0] = t0
                 mem64[a1 + 8] = a5
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if t0 == KVAL_FLOAT then
                 a4 = mem64[a2 + 8]
@@ -2002,12 +2302,12 @@ vm_run_fast:
                 t0 = KVAL_FLOAT
                 mem64[a1 + 0] = t0
                 mem64[a1 + 8] = a4
-                goto .dispatch
+                goto _vrf_dispatch
             end
-            goto .slow
+            goto _vrf_slow
 
         // ---- OP_BAND / OP_BOR / OP_BXOR / OP_SHL / OP_SHR / OP_BNOT (KVAL_INT fast paths!) ----
-        .op_band:
+        _vrf_op_band:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2020,10 +2320,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2036,9 +2336,22 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_bor:
+        _vrf_op_bor:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2051,10 +2364,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2067,9 +2380,22 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_bxor:
+        _vrf_op_bxor:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2082,10 +2408,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2098,9 +2424,22 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_shl:
+        _vrf_op_shl:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2113,10 +2452,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2157,9 +2496,22 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_shr:
+        _vrf_op_shr:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2172,10 +2524,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2216,9 +2568,22 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
-        .op_bnot:
+        _vrf_op_bnot:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2226,7 +2591,7 @@ vm_run_fast:
             a2 += s_base
             t0 = mem32[a2 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = -1
@@ -2239,12 +2604,25 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_CONCAT: R(A) = R(B) .. R(C) (direct stack-rooted fast path!) ----
-        .op_concat:
+        _vrf_op_concat:
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
             t1 = mem64[stack + frame.code_base]
@@ -2259,17 +2637,17 @@ vm_run_fast:
             invoke vm.vm_exec_concat_fast
             s_fuel = mem64[s_vm + 120]
             if r0 == 0 then
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if r0 <s 0 then
-                goto .done
+                goto _vrf_done
             end
-            goto .reload_frame
+            goto _vrf_reload_frame
 
         // ---- OP_CONCAT_N: R(A) = R(B) .. ... .. R(B+C-1) (single alloc + single SipHash!) ----
-        .op_concat_n:
+        _vrf_op_concat_n:
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
             t1 = mem64[stack + frame.code_base]
@@ -2284,15 +2662,15 @@ vm_run_fast:
             invoke vm.vm_exec_concat_n_fast
             s_fuel = mem64[s_vm + 120]
             if r0 == 0 then
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if r0 <s 0 then
-                goto .done
+                goto _vrf_done
             end
-            goto .reload_frame
+            goto _vrf_reload_frame
 
         // ---- OP_LEN: R(A) = #R(B) (string & metatable-free table fast path!) ----
-        .op_len:
+        _vrf_op_len:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2310,13 +2688,13 @@ vm_run_fast:
                 t0 = KVAL_INT
                 mem64[a1 + 0] = t0
                 mem64[a1 + 8] = a4
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if t0 == KVAL_TABLE then
                 a3 = mem64[a2 + 8]          // tbl
                 t1 = mem64[a3 + 56]         // tbl.metatable
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a1 := a0
                 a1 >>= 8
@@ -2330,21 +2708,21 @@ vm_run_fast:
                 t0 = KVAL_INT
                 mem64[a1 + 0] = t0
                 mem64[a1 + 8] = r0
-                goto .dispatch
+                goto _vrf_dispatch
             end
-            goto .slow
+            goto _vrf_slow
 
         // ---- OP_TFOR_CALL (inline ipairs & pairs/next fast paths!) ----
-        .op_tfor_call:
+        _vrf_op_tfor_call:
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
-                goto .slow
+                goto _vrf_slow
             end
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF                      // B = nvars
             if a2 ~= 2 then
-                goto .slow
+                goto _vrf_slow
             end
             a1 := a0
             a1 >>= 8
@@ -2353,17 +2731,17 @@ vm_run_fast:
             a1 += s_base                    // &R(A) = iter_fn
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_NATIVE then
-                goto .slow
+                goto _vrf_slow
             end
             t1 = mem32[a1 + 4]              // nat_id
             if t1 == NATIVE_IPAIRS_ITER then
                 t0 = mem32[a1 + 16]         // R(A+1).tag (tbl)
                 if t0 ~= KVAL_TABLE then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 t0 = mem32[a1 + 32]         // R(A+2).tag (ctrl idx)
                 if t0 ~= KVAL_INT then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a3 = mem64[a1 + 24]         // tbl: *KTable
                 a4 = mem64[a1 + 40]         // cur_idx (i64)
@@ -2375,14 +2753,14 @@ vm_run_fast:
                     // Out of array part: if no hash part and no metatable -> clean loop end!
                     t0 = mem32[a3 + 36]
                     if t0 ~= 0 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     t0 = mem64[a3 + 56]
                     if t0 ~= 0 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     if s_fuel == 0 then
-                        goto .fuel_zero
+                        goto _vrf_fuel_zero
                     end
                     s_fuel -= 1
                     t0 = 0
@@ -2390,7 +2768,7 @@ vm_run_fast:
                     mem64[a1 + 56] = t0
                     mem64[a1 + 64] = t0     // R(A+4) = nil
                     mem64[a1 + 72] = t0
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
                 t1 = mem64[a3 + 16]         // tbl.arr
                 a5 <<= 4
@@ -2399,10 +2777,10 @@ vm_run_fast:
                 if t0 == KVAL_NIL then
                     t1 = mem64[a3 + 56]     // tbl.metatable
                     if t1 ~= 0 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     if s_fuel == 0 then
-                        goto .fuel_zero
+                        goto _vrf_fuel_zero
                     end
                     s_fuel -= 1
                     t0 = 0
@@ -2410,10 +2788,10 @@ vm_run_fast:
                     mem64[a1 + 56] = t0
                     mem64[a1 + 64] = t0
                     mem64[a1 + 72] = t0
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
                 t0 = KVAL_INT
@@ -2426,12 +2804,12 @@ vm_run_fast:
                 mem64[a1 + 64] = t0         // R(A+4) = v
                 mem64[a1 + 72] = t1
                 s_pc += 4                   // skip exit OP_JMP!
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if t1 == NATIVE_NEXT then
                 t0 = mem32[a1 + 16]         // R(A+1).tag (tbl)
                 if t0 ~= KVAL_TABLE then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 // Inline KVAL_STR pointer-match hash scan (zero Hydro call to core.ktable_next!)
                 t0 = mem32[a1 + 32]         // R(A+2).tag (prev key)
@@ -2448,48 +2826,48 @@ vm_run_fast:
                         // Phase 1: probe for prev key by pointer equality (wraps; accepts soft-deleted ev==nil!)
                         mem64[stack + frame.nat_slot] = a1
                         a1 = 16             // max inline probe steps
-                    .tfor_next_p1:
+                    _vrf_tfor_next_p1:
                         a0 := a5
                         a0 <<= 5
                         a0 += t0            // ent = &entries[idx]
                         t1 = mem32[a0 + 0]  // ent.key.tag
                         if t1 == KVAL_NIL then
                             a1 = mem64[stack + frame.nat_slot]
-                            goto .tfor_next_call // missing key -> ktable_next raises bad arg
+                            goto _vrf_tfor_next_call // missing key -> ktable_next raises bad arg
                         end
                         if t1 == KVAL_STR then
                             t1 = mem64[a0 + 8] // ek: *KStr
                             if t1 == a4 then
-                                goto .tfor_next_p2_init
+                                goto _vrf_tfor_next_p2_init
                             end
                             t1 = mem32[t1 + 20] // ek.hash
                             a0 = mem32[a4 + 20] // ks.hash
                             if t1 == a0 then
                                 a1 = mem64[stack + frame.nat_slot]
-                                goto .tfor_next_call // hash match ptr mismatch -> let ktable_next run kstr_eq
+                                goto _vrf_tfor_next_call // hash match ptr mismatch -> let ktable_next run kstr_eq
                             end
                         end
                         a1 -= 1
                         if a1 == 0 then
                             a1 = mem64[stack + frame.nat_slot]
-                            goto .tfor_next_call
+                            goto _vrf_tfor_next_call
                         end
                         a5 += 1
                         t1 := a3
                         t1 -= 1
                         a5 &= t1
-                        goto .tfor_next_p1
-                    .tfor_next_p2_init:
+                        goto _vrf_tfor_next_p1
+                    _vrf_tfor_next_p2_init:
                         a1 = mem64[stack + frame.nat_slot]
                         if s_fuel == 0 then
-                            goto .fuel_zero
+                            goto _vrf_fuel_zero
                         end
                         s_fuel -= 1
                         // Phase 2: linear forward scan [idx + 1 ..< hcap) (NO wrap; skip NIL, TOMB, and ev==NIL!)
                         a5 += 1
                         a4 = -1
                         a4 >>= 32           // 0xFFFFFFFF (KVAL_TOMB)
-                    .tfor_next_p2:
+                    _vrf_tfor_next_p2:
                         if a5 >=u a3 then
                             // End of hash table -> normal loop exit (fall through to OP_JMP)
                             t0 = 0
@@ -2497,7 +2875,7 @@ vm_run_fast:
                             mem64[a1 + 56] = t0
                             mem64[a1 + 64] = t0
                             mem64[a1 + 72] = t0
-                            goto .dispatch
+                            goto _vrf_dispatch
                         end
                         a0 := a5
                         a0 <<= 5
@@ -2519,17 +2897,17 @@ vm_run_fast:
                                     mem64[a1 + 64] = t0
                                     mem64[a1 + 72] = t1
                                     s_pc += 4
-                                    goto .dispatch
+                                    goto _vrf_dispatch
                                 end
                             end
                         end
                         a5 += 1
-                        goto .tfor_next_p2
+                        goto _vrf_tfor_next_p2
                     end
                 end
-            .tfor_next_call:
+            _vrf_tfor_next_call:
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
                 mem64[stack + frame.nat_slot] = a1
@@ -2547,7 +2925,7 @@ vm_run_fast:
                     mem64[a1 + 32] = t0
                     mem64[a1 + 40] = t1
                     s_pc += 4               // skip exit OP_JMP!
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
                 if r0:32 == 0 then
                     t0 = 0
@@ -2555,16 +2933,16 @@ vm_run_fast:
                     mem64[a1 + 56] = t0
                     mem64[a1 + 64] = t0
                     mem64[a1 + 72] = t0
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
-                s_fuel += 1                 // restore fuel before .slow re-executes!
+                s_fuel += 1                 // restore fuel before _vrf_slow re-executes!
                 a0 = mem32[s_pc - 4]
-                goto .slow
+                goto _vrf_slow
             end
-            goto .slow
+            goto _vrf_slow
 
         // ---- OP_MOD (non-negative lhs, positive rhs KVAL_INT fast path!) ----
-        .op_mod:
+        _vrf_op_mod:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2577,18 +2955,18 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a1 = mem64[a2 + 8]              // lhs
             a3 = mem64[a3 + 8]              // rhs
             if a1 <s 0 then
-                goto .slow
+                goto _vrf_slow
             end
             if a3 <=s 0 then
-                goto .slow
+                goto _vrf_slow
             end
             if_arch x86
                 mov rax, @a1
@@ -2607,10 +2985,10 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a2 + 0] = t0
             mem64[a2 + 8] = a1
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_ADDI: R(A) = R(B) + sext8(C) ----
-        .op_addi:
+        _vrf_op_addi:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2618,7 +2996,7 @@ vm_run_fast:
             a2 += s_base
             t0 = mem32[a2 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a3 := a0
             a3 = sext32(a3)
@@ -2633,10 +3011,23 @@ vm_run_fast:
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_EQ / OP_NEQ / OP_LT / OP_LE (KVAL_INT fast path!) ----
-        .op_eq:
+        _vrf_op_eq:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2649,10 +3040,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2671,9 +3062,9 @@ vm_run_fast:
             mem32[a1 + 4] = t1
             t0 = 0
             mem64[a1 + 8] = t0
-            goto .dispatch
+            goto _vrf_dispatch
 
-        .op_neq:
+        _vrf_op_neq:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2686,10 +3077,10 @@ vm_run_fast:
             t0 = mem32[a2 + 0]
             t1 = mem32[a3 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2708,9 +3099,9 @@ vm_run_fast:
             mem32[a1 + 4] = t1
             t0 = 0
             mem64[a1 + 8] = t0
-            goto .dispatch
+            goto _vrf_dispatch
 
-        .op_lt:
+        _vrf_op_lt:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2740,13 +3131,13 @@ vm_run_fast:
                             fcmp d0, d1
                             cset @t1, mi
                         end
-                        goto .op_lt_store
+                        goto _vrf_op_lt_store
                     end
                 end
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2755,7 +3146,7 @@ vm_run_fast:
             else
                 t1 = 0
             end
-        .op_lt_store:
+        _vrf_op_lt_store:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -2766,9 +3157,9 @@ vm_run_fast:
             mem32[a1 + 4] = t1
             t0 = 0
             mem64[a1 + 8] = t0
-            goto .dispatch
+            goto _vrf_dispatch
 
-        .op_le:
+        _vrf_op_le:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF
@@ -2798,13 +3189,13 @@ vm_run_fast:
                             fcmp d0, d1
                             cset @t1, ls
                         end
-                        goto .op_le_store
+                        goto _vrf_op_le_store
                     end
                 end
-                goto .slow
+                goto _vrf_slow
             end
             if t1 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
@@ -2813,7 +3204,7 @@ vm_run_fast:
             else
                 t1 = 0
             end
-        .op_le_store:
+        _vrf_op_le_store:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -2824,25 +3215,25 @@ vm_run_fast:
             mem32[a1 + 4] = t1
             t0 = 0
             mem64[a1 + 8] = t0
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_JMP: s_pc += sext24(sJ) << 2 (fuel check on backedges) ----
-        .op_jmp:
+        _vrf_op_jmp:
             a1 := a0
             a1 = sext32(a1)
             a1 >>>= 8
             if a1 <s 0 then
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
             end
             a1 <<= 2
             s_pc += a1
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_JMP_FALSE / OP_JMP_TRUE ----
-        .op_jmp_false:
+        _vrf_op_jmp_false:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -2850,17 +3241,17 @@ vm_run_fast:
             a1 += s_base
             t0 = mem32[a1 + 0]
             if t0 == KVAL_NIL then
-                goto .do_jmp_sbx
+                goto _vrf_do_jmp_sbx
             end
             if t0 == KVAL_BOOL then
                 t1 = mem32[a1 + 4]
                 if t1 == 0 then
-                    goto .do_jmp_sbx
+                    goto _vrf_do_jmp_sbx
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
-        .op_jmp_true:
+        _vrf_op_jmp_true:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -2868,30 +3259,30 @@ vm_run_fast:
             a1 += s_base
             t0 = mem32[a1 + 0]
             if t0 == KVAL_NIL then
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if t0 == KVAL_BOOL then
                 t1 = mem32[a1 + 4]
                 if t1 == 0 then
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
             end
-        .do_jmp_sbx:
+        _vrf_do_jmp_sbx:
             a2 := a0
             a2 = sext32(a2)
             a2 >>>= 16
             if a2 <s 0 then
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
             end
             a2 <<= 2
             s_pc += a2
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_TEST_LTI: if (R(A) < sext8(B)) == (C != 0) then s_pc += 4 ----
-        .op_test_lti:
+        _vrf_op_test_lti:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -2899,7 +3290,7 @@ vm_run_fast:
             a1 += s_base
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a2 := a0
             a2 <<= 8
@@ -2921,10 +3312,10 @@ vm_run_fast:
             if t0 == t1 then
                 s_pc += 4
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_FOR_LOOP_I1 (quickened step==1 integer loop!) ----
-        .op_for_loop_i1:
+        _vrf_op_for_loop_i1:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -2936,27 +3327,27 @@ vm_run_fast:
                 t1 := a1
                 t1 += 48                    // &R(A + 3)
                 if t0 >=u t1 then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a1 + 40]             // sv
             if a4 ~= 1 then
                 t1 = 53
                 mem8[s_pc - 4] = t1         // de-quicken back to OP_FOR_LOOP
-                goto .slow
+                goto _vrf_slow
             end
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
             a2 = mem64[a1 + 8]              // iv
             a3 = mem64[a1 + 24]             // lv
             if a2 >=s a3 then
-                goto .dispatch
+                goto _vrf_dispatch
             end
             a2 += 1
             mem64[a1 + 8] = a2
@@ -2996,14 +3387,27 @@ vm_run_fast:
                         a5 := s_pc
                         a5 -= t1
                         a5 >>= 2            // entry_pc = loop body PC
-                        goto .enter_jit
+                        goto _vrf_enter_jit
                     end
                 end
             end
-            goto .dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0xFF
+            if t0 >=u 59 then
+                goto _vrf_slow
+            end
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_FOR_LOOP (KVAL_INT & no loop-local open_upvals fast path + self-quickening to I1!) ----
-        .op_for_loop:
+        _vrf_op_for_loop:
             a1 := a0
             a1 >>= 8
             a1 &= 0xFF
@@ -3015,15 +3419,15 @@ vm_run_fast:
                 t1 := a1
                 t1 += 48                    // &R(A + 3)
                 if t0 >=u t1 then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             t0 = mem32[a1 + 0]
             if t0 ~= KVAL_INT then
-                goto .slow
+                goto _vrf_slow
             end
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
             a2 = mem64[a1 + 8]              // iv
@@ -3041,7 +3445,7 @@ vm_run_fast:
                     mem8[s_pc - 4] = t1
                 end
                 if a2 >=s a3 then
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
                 a2 += 1
                 mem64[a1 + 8] = a2
@@ -3075,17 +3479,17 @@ vm_run_fast:
                             a5 := s_pc
                             a5 -= t1
                             a5 >>= 2        // entry_pc = loop body PC
-                            goto .enter_jit
+                            goto _vrf_enter_jit
                         end
                     end
                 end
-                goto .dispatch
+                goto _vrf_dispatch
             end
             if a4 >s 0 then
                 a5 := a3
                 a5 -= a2                    // (u64)(lv - iv)
                 if a5 <u a4 then
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
             else
                 a5 := a2
@@ -3093,7 +3497,7 @@ vm_run_fast:
                 t1 = 0
                 t1 -= a4                    // (u64)(-sv)
                 if a5 <u t1 then
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
             end
             a2 += a4                        // next_iv = iv + sv
@@ -3106,15 +3510,15 @@ vm_run_fast:
             a5 >>>= 16
             a5 <<= 2
             s_pc += a5
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_CALL (non-vararg Lua closure fast path!) ----
-        .op_call:
+        _vrf_op_call:
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF                      // B
             if a2 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             a2 -= 1                         // nargs
             a1 := a0
@@ -3126,7 +3530,7 @@ vm_run_fast:
             t0 = mem32[a3 + 0]
             if t0 ~= KVAL_CLOSURE then
                 if t0 ~= KVAL_NATIVE then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 t1 := a0
                 t1 >>= 24                   // C
@@ -3134,22 +3538,22 @@ vm_run_fast:
                 // Inline pcall(fn, ...) fast path for non-vararg Lua closures (C == 1, 2, or 3!)
                 if t0 == NATIVE_PCALL then
                     if a2 == 0 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     if t1 == 0 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     if t1 >u 3 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     t0 = mem32[a3 + 16]     // R(A+1).tag == KVAL_CLOSURE?
                     if t0 ~= KVAL_CLOSURE then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     t0 = mem32[s_vm + 140]  // vm.frame_count
                     a4 = mem32[s_vm + 196]  // vm.frame_cap
                     if t0 >=u a4 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     a4 = mem64[a3 + 24]     // ccl = R(A+1).data
                     a5 = mem64[a4 + 16]     // cp = ccl.proto
@@ -3157,7 +3561,7 @@ vm_run_fast:
                     t1 = mem32[t0 + 44]     // cp_imm.flags
                     t1 &= 1                 // PROTO_VARARG
                     if t1 ~= 0 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     // cbase = caller.base + A + 2, fslot = caller.base + A, nargs_inner = a2 - 1
                     t1 = mem32[s_fr + 20]   // caller.base
@@ -3170,10 +3574,10 @@ vm_run_fast:
                     a1 += 16
                     t1 = mem32[s_vm + 192]  // stack_cap
                     if a1 >u t1 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                     if s_fuel == 0 then
-                        goto .fuel_zero
+                        goto _vrf_fuel_zero
                     end
                     s_fuel -= 1
                     // Save caller fr.pc
@@ -3229,7 +3633,7 @@ vm_run_fast:
                     mem64[stack + frame.code_base] = s_pc
                     t0 = mem64[a5 + 24]
                     mem64[stack + frame.consts] = t0
-                    goto .dispatch
+                    goto _vrf_dispatch
                 end
                 // Inline direct symmetric coroutine.resume / coroutine.yield (zero nested vm_run_fast!)
                 if t0 == NATIVE_CORO_RESUME then
@@ -3266,7 +3670,7 @@ vm_run_fast:
                                                             t0 += 17            // y_dst + 1 + 16
                                                             if t0 <=u t1 then
                                                                 if s_fuel == 0 then
-                                                                    goto .fuel_zero
+                                                                    goto _vrf_fuel_zero
                                                                 end
                                                                 s_fuel -= 1
                                                                 // Save caller fr.pc
@@ -3364,7 +3768,7 @@ vm_run_fast:
                                                                         mem64[s_vm + 184] = a4
                                                                     end
                                                                 end
-                                                                goto .reload_frame
+                                                                goto _vrf_reload_frame
                                                             end
                                                         end
                                                     end
@@ -3376,7 +3780,7 @@ vm_run_fast:
                             end
                         end
                         if s_fuel == 0 then
-                            goto .fuel_zero
+                            goto _vrf_fuel_zero
                         end
                         s_fuel -= 1
                         // Save caller fr.pc & vm.fuel before swap
@@ -3399,13 +3803,13 @@ vm_run_fast:
                         a0 := s_vm          // arg0 = vm
                         invoke vm.vm_coro_resume_swap
                         if r0 ~= 0 then
-                            goto .reload_frame
+                            goto _vrf_reload_frame
                         end
-                        // Fallback: restore s_fuel & a0 and take .slow
+                        // Fallback: restore s_fuel & a0 and take _vrf_slow
                         s_fuel += 1
                         a0 = mem32[s_pc - 4]
                     end
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_CORO_YIELD then
                     a4 = mem64[stack + frame.stop_fc]
@@ -3430,7 +3834,7 @@ vm_run_fast:
                                                         t0 += 4             // out_slot + 1 + 1 + 2
                                                         if t0 <=u t1 then
                                                             if s_fuel == 0 then
-                                                                goto .fuel_zero
+                                                                goto _vrf_fuel_zero
                                                             end
                                                             s_fuel -= 1
                                                             // Save co fr.pc
@@ -3536,7 +3940,7 @@ vm_run_fast:
                                                                     mem64[s_vm + 184] = a5
                                                                 end
                                                             end
-                                                            goto .reload_frame
+                                                            goto _vrf_reload_frame
                                                         end
                                                     end
                                                 end
@@ -3547,7 +3951,7 @@ vm_run_fast:
                             end
                         end
                         if s_fuel == 0 then
-                            goto .fuel_zero
+                            goto _vrf_fuel_zero
                         end
                         s_fuel -= 1
                         t1 = mem64[stack + frame.code_base]
@@ -3569,18 +3973,18 @@ vm_run_fast:
                         a0 := s_vm          // arg0 = vm
                         invoke vm.vm_coro_yield_swap
                         if r0 ~= 0 then
-                            goto .reload_frame
+                            goto _vrf_reload_frame
                         end
                         s_fuel += 1
                         a0 = mem32[s_pc - 4]
                     end
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t1 == 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t1 >u 2 then
-                    goto .slow              // fast-path C == 1 (ret_want=0) and C == 2 (ret_want=1)
+                    goto _vrf_slow              // fast-path C == 1 (ret_want=0) and C == 2 (ret_want=1)
                 end
                 t1 -= 1                     // ret_want (0 or 1)
                 mem64[stack + frame.entry_fuel] = t1
@@ -3602,11 +4006,11 @@ vm_run_fast:
                                     if a5 ~= 0 then
                                         t0 = mem32[t1 - 16] // tbl.arr[h - 1].tag (must be non-NIL!)
                                         if t0 == KVAL_NIL then
-                                            goto .ti_slow
+                                            goto _vrf_ti_slow
                                         end
                                     end
                                     if s_fuel == 0 then
-                                        goto .fuel_zero
+                                        goto _vrf_fuel_zero
                                     end
                                     s_fuel -= 1
                                     t0 = mem64[a3 + 32] // v[0..7]
@@ -3641,11 +4045,11 @@ vm_run_fast:
                                     a4 += a1
                                     a4 += t1
                                     mem32[s_vm + 148] = a4
-                                    goto .dispatch
+                                    goto _vrf_dispatch
                                 end
                             end
                         end
-                    .ti_slow:
+                    _vrf_ti_slow:
                         t0 = NATIVE_TABLE_INSERT
                     end
                 end
@@ -3666,13 +4070,13 @@ vm_run_fast:
                                         t1 += t0        // &tbl.arr[h]
                                         t0 = mem32[t1 + 0]
                                         if t0 ~= KVAL_NIL then
-                                            goto .tr_slow
+                                            goto _vrf_tr_slow
                                         end
                                     else
                                         // h == arr_cap: must have no hash part
                                         t0 = mem32[a4 + 36]
                                         if t0 ~= 0 then
-                                            goto .tr_slow
+                                            goto _vrf_tr_slow
                                         end
                                     end
                                     t0 = mem64[a4 + 16]
@@ -3682,10 +4086,10 @@ vm_run_fast:
                                     t1 += t0            // &tbl.arr[h - 1]
                                     t0 = mem32[t1 + 0]
                                     if t0 == KVAL_NIL then
-                                        goto .tr_slow
+                                        goto _vrf_tr_slow
                                     end
                                     if s_fuel == 0 then
-                                        goto .fuel_zero
+                                        goto _vrf_fuel_zero
                                     end
                                     s_fuel -= 1
                                     t0 = mem64[stack + frame.entry_fuel]
@@ -3703,11 +4107,11 @@ vm_run_fast:
                                     a4 += a1
                                     a4 += t0
                                     mem32[s_vm + 148] = a4
-                                    goto .dispatch
+                                    goto _vrf_dispatch
                                 end
                             end
                         end
-                    .tr_slow:
+                    _vrf_tr_slow:
                         t0 = NATIVE_TABLE_REMOVE
                     end
                 end
@@ -3719,7 +4123,7 @@ vm_run_fast:
                             t1 = mem32[a3 + 16]
                             if t1 == KVAL_FLOAT then
                                 if s_fuel == 0 then
-                                    goto .fuel_zero
+                                    goto _vrf_fuel_zero
                                 end
                                 s_fuel -= 1
                                 mem64[stack + frame.nat_slot] = a3
@@ -3735,14 +4139,14 @@ vm_run_fast:
                                 a4 += a1
                                 a4 += 1
                                 mem32[s_vm + 148] = a4
-                                goto .dispatch
+                                goto _vrf_dispatch
                             end
                         end
                         if t0 == NATIVE_MATH_COS then
                             t1 = mem32[a3 + 16]
                             if t1 == KVAL_FLOAT then
                                 if s_fuel == 0 then
-                                    goto .fuel_zero
+                                    goto _vrf_fuel_zero
                                 end
                                 s_fuel -= 1
                                 mem64[stack + frame.nat_slot] = a3
@@ -3758,7 +4162,7 @@ vm_run_fast:
                                 a4 += a1
                                 a4 += 1
                                 mem32[s_vm + 148] = a4
-                                goto .dispatch
+                                goto _vrf_dispatch
                             end
                         end
                     end
@@ -3774,7 +4178,7 @@ vm_run_fast:
                                 t1 = mem32[a3 + 32] // mt.tag
                                 if t1 == KVAL_TABLE then
                                     if s_fuel == 0 then
-                                        goto .fuel_zero
+                                        goto _vrf_fuel_zero
                                     end
                                     s_fuel -= 1
                                     a5 = mem64[a3 + 40] // mt: *KTable
@@ -3801,7 +4205,7 @@ vm_run_fast:
                                     a4 += a1
                                     a4 += t1
                                     mem32[s_vm + 148] = a4
-                                    goto .dispatch
+                                    goto _vrf_dispatch
                                 end
                             end
                         end
@@ -3814,7 +4218,7 @@ vm_run_fast:
                             t1 = mem32[a3 + 16]
                             if t1 == KVAL_INT then
                                 if s_fuel == 0 then
-                                    goto .fuel_zero
+                                    goto _vrf_fuel_zero
                                 end
                                 s_fuel -= 1
                                 a4 = mem64[a3 + 24]
@@ -3825,7 +4229,7 @@ vm_run_fast:
                                 a4 += a1
                                 a4 += 1
                                 mem32[s_vm + 148] = a4
-                                goto .dispatch
+                                goto _vrf_dispatch
                             end
                             if t1 == KVAL_FLOAT then
                                 a4 = mem64[a3 + 24]
@@ -3834,7 +4238,7 @@ vm_run_fast:
                                 a5 &= 0x7FF
                                 if a5 <u 1075 then // |x| < 2^52 -> exact i64 floor!
                                     if s_fuel == 0 then
-                                        goto .fuel_zero
+                                        goto _vrf_fuel_zero
                                     end
                                     s_fuel -= 1
                                     if_arch x86
@@ -3842,11 +4246,11 @@ vm_run_fast:
                                         cvttsd2si @a5, xmm0
                                         cvtsi2sd xmm1, @a5
                                         ucomisd xmm1, xmm0
-                                        ja .fl_dec_x64
-                                        jmp .fl_done_x64
-                                    .fl_dec_x64:
+                                        ja _vrf_fl_dec_x64
+                                        jmp _vrf_fl_done_x64
+                                    _vrf_fl_dec_x64:
                                         sub @a5, 1
-                                    .fl_done_x64:
+                                    _vrf_fl_done_x64:
                                     elseif_arch aarch64
                                         fmov d0, @a4
                                         fcvtms @a5, d0
@@ -3858,7 +4262,7 @@ vm_run_fast:
                                     a4 += a1
                                     a4 += 1
                                     mem32[s_vm + 148] = a4
-                                    goto .dispatch
+                                    goto _vrf_dispatch
                                 end
                             end
                         end
@@ -3871,7 +4275,7 @@ vm_run_fast:
                         t1 = mem32[a3 + 16] // arg0.tag
                         if t1 == KVAL_FLOAT then
                             if s_fuel == 0 then
-                                goto .fuel_zero
+                                goto _vrf_fuel_zero
                             end
                             s_fuel -= 1
                             a4 = mem64[a3 + 24]
@@ -3891,11 +4295,11 @@ vm_run_fast:
                             a4 += a1
                             a4 += 1
                             mem32[s_vm + 148] = a4
-                            goto .dispatch
+                            goto _vrf_dispatch
                         end
                         if t1 == KVAL_INT then
                             if s_fuel == 0 then
-                                goto .fuel_zero
+                                goto _vrf_fuel_zero
                             end
                             s_fuel -= 1
                             a4 = mem64[a3 + 24]
@@ -3915,14 +4319,14 @@ vm_run_fast:
                             a4 += a1
                             a4 += 1
                             mem32[s_vm + 148] = a4
-                            goto .dispatch
+                            goto _vrf_dispatch
                         end
                     end
                     if t0 == NATIVE_MATH_ABS then
                         t1 = mem32[a3 + 16]
                         if t1 == KVAL_INT then
                             if s_fuel == 0 then
-                                goto .fuel_zero
+                                goto _vrf_fuel_zero
                             end
                             s_fuel -= 1
                             a4 = mem64[a3 + 24]
@@ -3938,11 +4342,11 @@ vm_run_fast:
                             a4 += a1
                             a4 += 1
                             mem32[s_vm + 148] = a4
-                            goto .dispatch
+                            goto _vrf_dispatch
                         end
                         if t1 == KVAL_FLOAT then
                             if s_fuel == 0 then
-                                goto .fuel_zero
+                                goto _vrf_fuel_zero
                             end
                             s_fuel -= 1
                             a4 = mem64[a3 + 24]
@@ -3955,54 +4359,54 @@ vm_run_fast:
                             a4 += a1
                             a4 += 1
                             mem32[s_vm + 148] = a4
-                            goto .dispatch
+                            goto _vrf_dispatch
                         end
                     end
                     end
                 end
                 if t0 == NATIVE_PCALL then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_XPCALL then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_PRINT then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_TOSTRING then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_TABLE_SORT then
                     if a2 >=u 2 then
-                        goto .slow
+                        goto _vrf_slow
                     end
                 end
                 if t0 == NATIVE_STRING_GSUB then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_LOAD then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_CORO_CREATE then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_CORO_RESUME then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_CORO_YIELD then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_CORO_WRAP then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_REQUIRE then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t0 == NATIVE_STRING_DUMP then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
 
@@ -4033,16 +4437,16 @@ vm_run_fast:
                         a2 = mem64[stack + frame.entry_fuel]
                         invoke vm.vm_on_host_yield
                         if r0 ~= 0 then
-                            goto .done
+                            goto _vrf_done
                         end
-                        goto .reload_frame
+                        goto _vrf_reload_frame
                     end
                     a0 := s_vm
                     invoke vm.vm_on_native_err
                     if r0 ~= 0 then
-                        goto .done
+                        goto _vrf_done
                     end
-                    goto .reload_frame
+                    goto _vrf_reload_frame
                 end
 
                 // Success (r0 = nret >= 0): recompute s_base in case stack grew
@@ -4071,12 +4475,12 @@ vm_run_fast:
                     a1 += 1
                 end
                 mem32[s_vm + 148] = a1      // vm.last_nret = call_slot + ret_want
-                goto .dispatch
+                goto _vrf_dispatch
             end
             t0 = mem32[s_vm + 140]          // vm.frame_count
             t1 = mem32[s_vm + 196]          // vm.frame_cap
             if t0 >=u t1 then
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a3 + 8]              // ccl: *KClosure
             a5 = mem64[a4 + 16]             // cp: *KProto
@@ -4088,11 +4492,11 @@ vm_run_fast:
                 t1 = mem32[t0 + 44]
                 t1 &= 2                     // PROTO_NAMED_VARARG
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 t1 = mem32[t0 + 40]         // cp_imm.num_params
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 t1 = mem32[s_fr + 20]       // caller fr.base
                 t1 += a1                    // call_slot = caller.base + A
@@ -4105,10 +4509,10 @@ vm_run_fast:
                 a1 += 16
                 t1 = mem32[s_vm + 192]      // stack_cap
                 if a1 >u t1 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if s_fuel == 0 then
-                    goto .fuel_zero
+                    goto _vrf_fuel_zero
                 end
                 s_fuel -= 1
                 // Save caller fr.pc
@@ -4170,7 +4574,7 @@ vm_run_fast:
                 mem64[stack + frame.code_base] = s_pc
                 t0 = mem64[a5 + 24]
                 mem64[stack + frame.consts] = t0
-                goto .dispatch
+                goto _vrf_dispatch
             end
             // Check stack headroom: cbase + cms + 16 <= vm.stack_cap
             t1 = mem32[s_fr + 20]           // caller fr.base
@@ -4183,10 +4587,10 @@ vm_run_fast:
             a1 += 16
             t1 = mem32[s_vm + 192]          // vm.stack_cap
             if a1 >u t1 then
-                goto .slow
+                goto _vrf_slow
             end
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
 
@@ -4255,7 +4659,7 @@ vm_run_fast:
             mem64[stack + frame.consts] = t0
 
             // Tier 1 JIT function-entry trigger (opt-in via vm.jit_seal_fn)
-        .op_call_jit_check:
+        _vrf_op_call_jit_check:
             t0 = mem64[s_vm + 216]
             if t0 ~= 0 then
                 t1 = mem32[a5 + 72]         // cp.hot_count
@@ -4265,7 +4669,7 @@ vm_run_fast:
                     a1 = mem64[a5 + 64]     // cp.jit_code
                     if a1 ~= 0 then
                         a5 = 0              // entry_pc = 0
-                        goto .enter_jit
+                        goto _vrf_enter_jit
                     end
                     t0 := t1
                     t0 &= 0xFFFF
@@ -4280,16 +4684,16 @@ vm_run_fast:
                             a1 := r0
                             if a1 ~= 0 then
                                 a5 = 0
-                                goto .enter_jit
+                                goto _vrf_enter_jit
                             end
                         end
                     end
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- Tier 1 JIT Invocation & OSR Deopt Handoff (a1=jit_code, a5=entry_pc) ----
-        .enter_jit:
+        _vrf_enter_jit:
             mem64[stack + frame.entry_fuel] = s_fuel
             mem64[s_vm + 120] = s_fuel      // sync vm.fuel for 4-arg jit_invoke
             // O(1) LRU touch when bounded code-cache slab is active
@@ -4342,16 +4746,16 @@ vm_run_fast:
                     end
                 end
                 mem32[s_vm + 136] = a2      // vm.stack_top
-                goto .reload_frame
+                goto _vrf_reload_frame
             end
             t0 = -1
             if r0 == t0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             t0 = -2
             if r0 == t0 then
                 // JIT already materialized CallFrames & updated fr.pc / vm.frame_count / vm.stack_top
-                goto .reload_frame
+                goto _vrf_reload_frame
             end
             // OSR deopt at bytecode PC (r0 - 1)
             r0 -= 1
@@ -4360,7 +4764,7 @@ vm_run_fast:
             t0 = mem64[stack + frame.entry_fuel]
             t0 -= s_fuel
             if t0 >u 2 then
-                goto .reload_frame
+                goto _vrf_reload_frame
             end
             // 8-strike OSR deopt blacklist in upper 16 bits of p.hot_count
             a1 = mem64[s_fr + 0]            // cl
@@ -4401,10 +4805,10 @@ vm_run_fast:
                     mem32[a1 + 72] = a2
                 end
             end
-            goto .reload_frame
+            goto _vrf_reload_frame
 
         // ---- OP_TAILCALL (non-vararg Lua closure fast path!) ----
-        .op_tailcall:
+        _vrf_op_tailcall:
             t0 = mem64[s_vm + 88]           // vm.open_upvals
             if t0 ~= 0 then
                 // If current frame's proto has no child protos (proto_len == 0), it cannot have open upvals in its own frame!
@@ -4413,14 +4817,14 @@ vm_run_fast:
                 t1 = mem64[t1 + 16]         // cur p.imm
                 t1 = mem32[t1 + 32]         // cur imm.proto_len
                 if t1 ~= 0 then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF                      // B
             if a2 == 0 then
-                goto .slow
+                goto _vrf_slow
             end
             a2 -= 1                         // nargs
             a1 := a0
@@ -4448,7 +4852,7 @@ vm_run_fast:
                                             t0 = mem64[a4 + 56] // old metatable
                                             if t0 == 0 then
                                                 if s_fuel == 0 then
-                                                    goto .fuel_zero
+                                                    goto _vrf_fuel_zero
                                                 end
                                                 s_fuel -= 1
                                                 a5 = mem64[a3 + 40] // mt
@@ -4476,7 +4880,7 @@ vm_run_fast:
                                                 mem64[a3 + 8] = a4
                                                 a2 += 1
                                                 mem32[s_vm + 148] = a2
-                                                goto .op_ret_pop
+                                                goto _vrf_op_ret_pop
                                             end
                                         end
                                     end
@@ -4485,7 +4889,7 @@ vm_run_fast:
                         end
                     end
                 end
-                goto .slow
+                goto _vrf_slow
             end
             a4 = mem64[a3 + 8]              // ccl
             a5 = mem64[a4 + 16]             // cp
@@ -4493,7 +4897,7 @@ vm_run_fast:
             t1 = mem32[t0 + 44]             // cp.imm.flags
             t1 &= 1
             if t1 ~= 0 then
-                goto .slow
+                goto _vrf_slow
             end
             t0 = mem32[t0 + 48]             // cms = cp.imm.max_stack
             t1 = mem32[s_fr + 20]           // base
@@ -4501,10 +4905,10 @@ vm_run_fast:
             t1 += 16
             a1 = mem32[s_vm + 192]          // stack_cap
             if t1 >u a1 then
-                goto .slow
+                goto _vrf_slow
             end
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
 
@@ -4557,7 +4961,7 @@ vm_run_fast:
                     a1 = mem64[a5 + 64]     // cp.jit_code
                     if a1 ~= 0 then
                         a5 = 0
-                        goto .enter_jit
+                        goto _vrf_enter_jit
                     end
                     t0 := t1
                     t0 &= 0xFFFF
@@ -4572,31 +4976,31 @@ vm_run_fast:
                             a1 := r0
                             if a1 ~= 0 then
                                 a5 = 0
-                                goto .enter_jit
+                                goto _vrf_enter_jit
                             end
                         end
                     end
                 end
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_VARARG: copy C-1 unnamed stack-backed varargs into R(A..) ----
-        .op_vararg:
+        _vrf_op_vararg:
             a2 := a0
             a2 >>= 24                       // C
             if a2 == 0 then
-                goto .slow                  // MULTRET handled in slow path
+                goto _vrf_slow                  // MULTRET handled in slow path
             end
             a2 -= 1                         // count = C - 1
             a3 = mem64[s_fr + 8]            // fr.vararg_tab
             t0 := a3
             t0 &= 1
             if t0 == 0 then
-                goto .slow                  // named vararg KTable -> slow path
+                goto _vrf_slow                  // named vararg KTable -> slow path
             end
             a3 >>= 1                        // extra = n
             if s_fuel <u a2 then
-                goto .slow
+                goto _vrf_slow
             end
             s_fuel -= a2
             a1 := a0
@@ -4607,7 +5011,7 @@ vm_run_fast:
             t0 += a2                        // dst_s + count
             t1 = mem32[s_vm + 192]          // stack_cap
             if t0 >=u t1 then
-                goto .slow
+                goto _vrf_slow
             end
             mem32[s_vm + 148] = t0          // vm.last_nret = dst_s + count
             t1 = mem32[s_vm + 136]          // vm.stack_top
@@ -4636,32 +5040,32 @@ vm_run_fast:
                 a1 += 16
                 a4 += 1
             end
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- OP_RETURN (single return, non-pcall/pcall, sorted open_upvals fast path!) ----
-        .op_return:
+        _vrf_op_return:
             t0 = mem64[s_vm + 88]           // vm.open_upvals (sorted descending)
             if t0 ~= 0 then
                 t0 = mem64[t0 + 16]         // head uv.v
                 if t0 >=u s_base then
-                    goto .slow
+                    goto _vrf_slow
                 end
             end
             a2 := a0
             a2 >>= 16
             a2 &= 0xFF                      // B
             if a2 ~= 2 then
-                goto .slow
+                goto _vrf_slow
             end
             t0 = mem32[s_fr + 32]           // fr.is_pcall
             t1 = mem32[s_fr + 28]           // fr.ret_want
             if t0 ~= 0 then
                 // Fast pcall single-return path (is_pcall == 1, ret_want <= 2)
                 if t0 ~= 1 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 if t1 >u 2 then
-                    goto .slow
+                    goto _vrf_slow
                 end
                 a1 := a0
                 a1 >>= 8
@@ -4689,10 +5093,10 @@ vm_run_fast:
                 end
                 a2 += t1                    // fslot + ret_want
                 mem32[s_vm + 148] = a2
-                goto .op_ret_pop
+                goto _vrf_op_ret_pop
             end
             if t1 ~= 1 then
-                goto .slow
+                goto _vrf_slow
             end
 
             // Copy R(A) -> vm.stack[fr.func_slot]
@@ -4714,7 +5118,7 @@ vm_run_fast:
             a2 += 1
             mem32[s_vm + 148] = a2          // vm.last_nret = fslot + 1
 
-        .op_ret_pop:
+        _vrf_op_ret_pop:
             // Pop frame
             t1 = mem32[s_vm + 140]
             t1 -= 1
@@ -4724,7 +5128,7 @@ vm_run_fast:
                 mem32[s_vm + 136] = a2
                 mem64[s_vm + 120] = s_fuel
                 r0 = 0
-                goto .done
+                goto _vrf_done
             end
 
             // Restore caller frame directly into pinned regs!
@@ -4751,12 +5155,12 @@ vm_run_fast:
             a1 <<= 2
             s_pc := t0
             s_pc += a1
-            goto .dispatch
+            goto _vrf_dispatch
 
         // ---- Slow Path Bridge to Hydro vm.vm_step_slow ----
-        .slow:
+        _vrf_slow:
             if s_fuel == 0 then
-                goto .fuel_zero
+                goto _vrf_fuel_zero
             end
             s_fuel -= 1
             // Sync fr.pc and vm.fuel, call vm.vm_step_slow(s_vm, a0=instr)
@@ -4772,11 +5176,11 @@ vm_run_fast:
             invoke vm.vm_step_slow
             s_fuel = mem64[s_vm + 120]
             if r0 ~= 0 then
-                goto .done
+                goto _vrf_done
             end
-            goto .reload_frame
+            goto _vrf_reload_frame
 
-        .fuel_zero:
+        _vrf_fuel_zero:
             t1 = mem64[stack + frame.code_base]
             t0 := s_pc
             t0 -= t1
@@ -4788,7 +5192,7 @@ vm_run_fast:
             invoke vm.vm_fuel_err
             // r0 = -1
 
-        .done:
+        _vrf_done:
             t1 = mem64[stack + frame.stop_fc]
             if t1 == 0 then
                 t0 = mem64[s_vm + 248]      // vm.running_coro
@@ -4801,7 +5205,7 @@ vm_run_fast:
                         invoke vm.vm_coro_finish_direct
                         s_fuel = mem64[s_vm + 120]
                         if r0 == 1 then
-                            goto .reload_frame
+                            goto _vrf_reload_frame
                         end
                     end
                 end
@@ -4809,6 +5213,68 @@ vm_run_fast:
         end
         ret
     end
+
+align 4
+vm_run_fast__jt:
+    dword _vrf_dispatch - vm_run_fast__jt
+    dword _vrf_op_move - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_load_bool - vm_run_fast__jt
+    dword _vrf_op_load_i - vm_run_fast__jt
+    dword _vrf_op_load_k - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_get_upval - vm_run_fast__jt
+    dword _vrf_op_set_upval - vm_run_fast__jt
+    dword _vrf_op_close - vm_run_fast__jt
+    dword _vrf_op_get_global - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_new_table - vm_run_fast__jt
+    dword _vrf_op_get_table - vm_run_fast__jt
+    dword _vrf_op_set_table - vm_run_fast__jt
+    dword _vrf_op_get_field - vm_run_fast__jt
+    dword _vrf_op_set_field - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_self - vm_run_fast__jt
+    dword _vrf_op_add - vm_run_fast__jt
+    dword _vrf_op_sub - vm_run_fast__jt
+    dword _vrf_op_mul - vm_run_fast__jt
+    dword _vrf_op_div - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_mod - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_addi - vm_run_fast__jt
+    dword _vrf_op_band - vm_run_fast__jt
+    dword _vrf_op_bor - vm_run_fast__jt
+    dword _vrf_op_bxor - vm_run_fast__jt
+    dword _vrf_op_shl - vm_run_fast__jt
+    dword _vrf_op_shr - vm_run_fast__jt
+    dword _vrf_op_unm - vm_run_fast__jt
+    dword _vrf_op_bnot - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_len - vm_run_fast__jt
+    dword _vrf_op_concat - vm_run_fast__jt
+    dword _vrf_op_eq - vm_run_fast__jt
+    dword _vrf_op_neq - vm_run_fast__jt
+    dword _vrf_op_lt - vm_run_fast__jt
+    dword _vrf_op_le - vm_run_fast__jt
+    dword _vrf_op_jmp - vm_run_fast__jt
+    dword _vrf_op_jmp_false - vm_run_fast__jt
+    dword _vrf_op_jmp_true - vm_run_fast__jt
+    dword _vrf_op_test_lti - vm_run_fast__jt
+    dword _vrf_op_closure - vm_run_fast__jt
+    dword _vrf_op_call - vm_run_fast__jt
+    dword _vrf_op_tailcall - vm_run_fast__jt
+    dword _vrf_op_return - vm_run_fast__jt
+    dword _vrf_op_vararg - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_for_loop - vm_run_fast__jt
+    dword _vrf_op_tfor_call - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_for_loop_i1 - vm_run_fast__jt
+    dword _vrf_op_concat_n - vm_run_fast__jt
 
 // kahlua_vm_eval(a0=vm, a1=src, a2=len, a3=fuel, a4=out_buf, a5=out_cap) -> (r0=out_len, r1=err)
 align 16
