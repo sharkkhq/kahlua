@@ -78,6 +78,7 @@ assert core.KProtoImm.flags == 44
 assert core.KProtoImm.max_stack == 48
 assert core.KProto.imm == 16
 assert core.KProto.consts == 24
+assert core.KProto.gray_next == 40
 assert core.KProto.jit_code == 64
 assert core.KProto.hot_count == 72
 assert core.KProto.jit_size == 76
@@ -567,6 +568,30 @@ vm_run_fast:
                         a4 <<= 5
                         t0 = mem64[a3 + 24]
                         a4 += t0
+                        // Canonicalize p.consts[Bx] -> ek (heap-owned immutable KStr) so Probe #0 hits on 1 ptr cmp
+                        t1 = mem64[a4 + 8]
+                        t0 = mem8[t1 + 10]
+                        if t0 == 0 then
+                            a1 := a0
+                            a1 >>= 16
+                            a1 <<= 4
+                            t0 = mem64[stack + frame.consts]
+                            a1 += t0
+                            mem64[a1 + 8] = t1
+                            t0 = mem8[s_vm + 204]
+                            if t0 == 1 then
+                                a1 = mem64[s_fr + 0]
+                                a1 = mem64[a1 + 16]
+                                t0 = mem8[a1 + 9]
+                                if t0 == 3 then
+                                    t0 = 2
+                                    mem8[a1 + 9] = t0
+                                    t1 = mem64[s_vm + 184]
+                                    mem64[a1 + 40] = t1
+                                    mem64[s_vm + 184] = a1
+                                end
+                            end
+                        end
                         goto .gg_hit
                     .gg_cmp_ne:
                         a5 = mem64[stack + frame.entry_fuel]
@@ -846,6 +871,30 @@ vm_run_fast:
                         a4 <<= 5
                         t0 = mem64[a3 + 24]
                         a4 += t0
+                        // Canonicalize p.consts[C] -> ek (heap-owned immutable KStr) so Probe #0 hits on 1 ptr cmp
+                        t1 = mem64[a4 + 8]
+                        t0 = mem8[t1 + 10]
+                        if t0 == 0 then
+                            a1 := a0
+                            a1 >>= 24
+                            a1 <<= 4
+                            t0 = mem64[stack + frame.consts]
+                            a1 += t0
+                            mem64[a1 + 8] = t1
+                            t0 = mem8[s_vm + 204]
+                            if t0 == 1 then
+                                a1 = mem64[s_fr + 0]
+                                a1 = mem64[a1 + 16]
+                                t0 = mem8[a1 + 9]
+                                if t0 == 3 then
+                                    t0 = 2
+                                    mem8[a1 + 9] = t0
+                                    t1 = mem64[s_vm + 184]
+                                    mem64[a1 + 40] = t1
+                                    mem64[s_vm + 184] = a1
+                                end
+                            end
+                        end
                         goto .gf_hit
                     .gf_cmp_ne:
                         a5 = mem64[stack + frame.entry_fuel]
