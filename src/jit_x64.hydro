@@ -155,7 +155,10 @@ function jb_ensure(j: *JitBuf, extra: u32): bool
 end
 
 function jb_u8(j: *JitBuf, b: u8)
-    if not jb_ensure(j, 1) then return end
+    if j.oom ~= 0 then return end
+    while j.len >= j.cap do
+        if not jb_ensure(j, 1) then return end
+    end
     j.buf[j.len as u64] = b
     j.len += 1
 end
