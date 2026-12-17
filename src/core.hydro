@@ -1310,7 +1310,9 @@ export function kstr_siphash13_64(k0: u64, k1: u64, ptr: *const u8, len: u32): u
 end
 
 export function kstr_hash_keyed(k0: u64, k1: u64, ptr: *const u8, len: u32): u32
-    return (rt.rt_siphash13_64(k0, k1, ptr, len) & 0xFFFFFFFF) as u32
+    local h: u32 = (rt.rt_siphash13_64(k0, k1, ptr, len) & 0xFFFFFFFF) as u32
+    if h == 0 then h = 1 end // 0 is reserved sentinel for lazy-unhashed KStr
+    return h
 end
 
 export function kstr_hash(vm: *const VmState, ptr: *const u8, len: u32): u32
@@ -1320,7 +1322,29 @@ export function kstr_hash(vm: *const VmState, ptr: *const u8, len: u32): u32
         k0 = vm.small_bins[VM_EXT_HASH_K0]
         k1 = vm.small_bins[VM_EXT_HASH_K1]
     end
-    return (rt.rt_siphash13_64(k0, k1, ptr, len) & 0xFFFFFFFF) as u32
+    local h: u32 = (rt.rt_siphash13_64(k0, k1, ptr, len) & 0xFFFFFFFF) as u32
+    if h == 0 then h = 1 end
+    return h
+end
+
+export function kstr_ensure_hash_vm(vm: *const VmState, s: *KStr): u32
+    if s.hash ~= 0 then return s.hash end
+    local h: u32 = kstr_hash(vm, s.ptr, s.len)
+    s.hash = h
+    return h
+end
+
+function kstr_ensure_hash_tbl(t: *const KTable, s: *KStr): u32
+    if s.hash ~= 0 then return s.hash end
+    local k0: u64 = DEFAULT_HASH_K0
+    local k1: u64 = DEFAULT_HASH_K1
+    if (t as u64) ~= 0 and (t.hash_key as u64) ~= 0 then
+        k0 = t.hash_key[0]
+        k1 = t.hash_key[1]
+    end
+    local h: u32 = kstr_hash_keyed(k0, k1, s.ptr, s.len)
+    s.hash = h
+    return h
 end
 
 export function kstr_alloc_uninit(vm: *VmState, len: u64): *KStr
@@ -1372,13 +1396,7 @@ export function kstr_new(vm: *VmState, ptr: *const u8, len: u64): *KStr
     dst[len] = 0
     s.len = len as u32
     s.ptr = dst as *const u8
-    local k0: u64 = DEFAULT_HASH_K0
-    local k1: u64 = DEFAULT_HASH_K1
-    if (vm.small_bins as u64) ~= 0 then
-        k0 = vm.small_bins[VM_EXT_HASH_K0]
-        k1 = vm.small_bins[VM_EXT_HASH_K1]
-    end
-    s.hash = (rt.rt_siphash13_64(k0, k1, s.ptr, s.len) & 0xFFFFFFFF) as u32
+    s.hash = 0 // lazy SipHash-1-3: computed on demand only when used as a table key!
     return s
 end
 
@@ -1408,7 +1426,10 @@ export function kstr_eq(a: *KStr, b: *KStr): bool
     if (a as u64) == (b as u64) then
         return true
     end
-    if a.len ~= b.len or a.hash ~= b.hash then
+    if a.len ~= b.len then
+        return false
+    end
+    if a.hash ~= 0 and b.hash ~= 0 and a.hash ~= b.hash then
         return false
     end
     if a.len == 0 then
@@ -1458,7 +1479,7 @@ export function kstr_concat(vm: *VmState, a: *KStr, b: *KStr): *KStr
     dst[alen + blen] = 0
     s.len = (alen + blen) as u32
     s.ptr = dst as *const u8
-    s.hash = kstr_hash(vm, s.ptr, s.len)
+    s.hash = 0
     return s
 end
 
@@ -1602,7 +1623,7 @@ function kval_hash(t: *const KTable, v: *const KVal): u32
     local tag: u32 = v.tag
     if tag == KVAL_STR then
         local s: *KStr = v.data as *KStr
-        return s.hash
+        return kstr_ensure_hash_tbl(t, s)
     end
     local k0: u64 = DEFAULT_HASH_K0
     local k1: u64 = DEFAULT_HASH_K1
@@ -2110,7 +2131,7 @@ export function ktable_get_str(t: *KTable, s: *KStr, out: *KVal)
         return
     end
     local mask: u32 = t.hash_cap - 1
-    local idx: u32 = s.hash & mask
+    local idx: u32 = kstr_ensure_hash_tbl(t, s) & mask
     for step in 0 ..< (t.hash_cap as u64) do
         local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
         local ek: *KVal = (ent as u64) as *KVal
@@ -2141,9 +2162,10 @@ export function ktable_set_metatable(vm: *VmState, t: *KTable, mt: *KTable)
 end
 
 export function ktable_set_str(vm: *VmState, t: *KTable, s: *KStr, val: *KVal): i32
+    local sh: u32 = kstr_ensure_hash_tbl(t, s)
     if val.tag ~= KVAL_NIL and t.hash_cap > 0 and (t.entries as u64) ~= 0 then
         local mask: u32 = t.hash_cap - 1
-        local idx: u32 = s.hash & mask
+        local idx: u32 = sh & mask
         local first_tomb: i64 = -1
         for step in 0 ..< (t.hash_cap as u64) do
             local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
@@ -2410,43 +2432,38 @@ export function fmt_u64(u_in: u64, buf: *u8): u64
         buf[0] = (48 + u) as u8
         return 1
     end
+    local lut: *const u8 = "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
     if u < 100 then
-        local d1: u64 = (u * 205) >> 11
-        local d0: u64 = u - d1 * 10
-        buf[0] = (48 + d1) as u8
-        buf[1] = (48 + d0) as u8
+        local p2: u64 = u * 2
+        buf[0] = lut[p2]
+        buf[1] = lut[p2 + 1]
         return 2
     end
     local tmp: [24]u8
-    local n: u64 = 0
+    local pos: u64 = 24
     while u >= 100 do
         local _, hi = mul_wide_u64(u >> 2, 0xA3D70A3D70A3D70B)
         local q: u64 = hi >> 4
-        local r: u64 = u - q * 100
-        local d1: u64 = (r * 205) >> 11
-        local d0: u64 = r - d1 * 10
-        tmp[n] = (48 + d0) as u8
-        tmp[n + 1] = (48 + d1) as u8
-        n += 2
+        local r2: u64 = (u - q * 100) * 2
+        pos -= 2
+        tmp[pos] = lut[r2]
+        tmp[pos + 1] = lut[r2 + 1]
         u = q
     end
     if u >= 10 then
-        local d1: u64 = (u * 205) >> 11
-        local d0: u64 = u - d1 * 10
-        tmp[n] = (48 + d0) as u8
-        tmp[n + 1] = (48 + d1) as u8
-        n += 2
+        local r2: u64 = u * 2
+        pos -= 2
+        tmp[pos] = lut[r2]
+        tmp[pos + 1] = lut[r2 + 1]
     else
-        tmp[n] = (48 + u) as u8
-        n += 1
+        pos -= 1
+        tmp[pos] = (48 + u) as u8
     end
-    local pos: u64 = 0
-    while n > 0 do
-        n -= 1
-        buf[pos] = tmp[n]
-        pos += 1
+    local len: u64 = 24 - pos
+    for i in 0 ..< len do
+        buf[i] = tmp[pos + i]
     end
-    return pos
+    return len
 end
 
 export function fmt_i64(val: i64, buf: *u8): u64

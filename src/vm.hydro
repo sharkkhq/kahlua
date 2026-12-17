@@ -914,6 +914,7 @@ function kbc1_load_proto(vm: *core.VmState, buf_ptr: *const u8, buf_len: u64, ze
                         ks = core.kstr_new(vm, ksptr, kslen as u64)
                     end
                     if (ks as u64) == 0 then is_oom = true; ok = false; break end
+                    core.kstr_ensure_hash_vm(vm, ks)
                     core.kval_set_str(dst, ks)
                 else
                     ok = false; break
@@ -4252,7 +4253,6 @@ export function vm_exec_concat_fast(vm: *core.VmState, base: u32, instr: u32): i
         if rlen > 0 then
             rt.rt_memcpy(((dst as u64) + llen) as *u8, rptr, rlen)
         end
-        cat.hash = core.kstr_hash(vm, cat.ptr, cat.len)
         core.kval_set_str(slot(vm, base + a), cat)
         return 0
     end
@@ -4356,7 +4356,6 @@ export function vm_exec_concat_n_fast(vm: *core.VmState, base: u32, instr: u32):
             end
             j += 1
         end
-        cat.hash = core.kstr_hash(vm, cat.ptr, cat.len)
         core.kval_set_str(slot(vm, base + a), cat)
         return 0
     end

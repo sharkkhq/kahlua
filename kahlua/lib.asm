@@ -219,6 +219,7 @@ alias kahlua_coro_resume       = vm_loop.kahlua_vm_coro_resume
 region rodata, align=16
     emit rt.rodata
     emit sscan.rodata
+    emit core.rodata
 end
 
 region text

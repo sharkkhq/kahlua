@@ -2705,6 +2705,9 @@ vm_run_fast:
                     if a3 ~= 0 then
                         a4 = mem64[a1 + 40] // ks: *KStr (prev key)
                         a5 = mem32[a4 + 20] // kh = ks.hash
+                        if a5 == 0 then
+                            goto _vrf_tfor_next_call
+                        end
                         t1 := a3
                         t1 -= 1             // mask = hcap - 1
                         a5 &= t1            // idx = kh & mask

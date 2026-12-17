@@ -664,6 +664,7 @@ function add_str_const(c: *Compiler, fs: *FuncState, ptr: *const u8, len: u64): 
         comp_err(c, RT_STR_ERR_SYNTAX)
         return 0
     end
+    core.kstr_ensure_hash_vm(c.vm, s)
     local v: core.KVal
     core.kval_set_str(&v, s)
     return add_const(c, fs, &v)
