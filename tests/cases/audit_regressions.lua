@@ -409,6 +409,36 @@ do
     local s_cr = assert(load('return "a\\\rb"'))()
     assert(#s_cr == 3 and select(2, string.byte(s_cr, 1, 3)) == 10)
     assert(load('return "a\rb"') == nil)
+
+    -- (k) Milestone 1B compiler MOVE/OP_CLOSE elision edge cases:
+    -- 1. Multi-assignment aliasing must still snapshot local table/key
+    local mt1 = { 10, 20 }
+    local mi1 = 1
+    mt1[mi1], mi1 = 99, 2
+    assert(mt1[1] == 99 and mt1[2] == 20 and mi1 == 2)
+    local mt2 = { a = 1 }
+    local old_mt2 = mt2
+    mt2.a, mt2 = 42, { a = 7 }
+    assert(old_mt2.a == 42 and mt2.a == 7)
+    -- 2. Multi-instruction RHS with short-circuit and/or must NOT fold dst across branch
+    local sc_x = false
+    local sc_a = false
+    local sc_b = 5
+    sc_x = sc_a and (sc_b + 1)
+    assert(sc_x == false)
+    sc_x = true
+    sc_x = sc_a and (sc_b + 1)
+    assert(sc_x == false)
+    sc_x = 10
+    sc_x = (sc_x == 10) or (sc_b + 1)
+    assert(sc_x == true)
+    -- 3. Captured loop-body local MUST still emit OP_CLOSE per iteration
+    local fns = {}
+    for k = 1, 5 do
+        local cap = k * 10
+        fns[k] = function() return cap end
+    end
+    assert(fns[1]() == 10 and fns[3]() == 30 and fns[5]() == 50)
 end
 
 print("ok-self-assign")

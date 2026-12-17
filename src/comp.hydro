@@ -1567,6 +1567,7 @@ function end_scope(c: *Compiler)
     local fs: *FuncState = cur_fs(c)
     local depth: u32 = fs.scope_depth
     local popped_locals: u32 = 0
+    local any_captured: bool = false
     while fs.num_decls > 0 do
         local d: *Decl = fs_decl_ptr(c, fs, fs.num_decls - 1)
         if (d.scope_depth as u32) < depth then
@@ -1574,6 +1575,9 @@ function end_scope(c: *Compiler)
         end
         if d.kind == DECL_LOCAL then
             popped_locals += 1
+            if (d.is_const & 2) ~= 0 then
+                any_captured = true
+            end
         end
         fs.num_decls -= 1
     end
@@ -1587,7 +1591,9 @@ function end_scope(c: *Compiler)
     end
     if popped_locals > 0 then
         fs.num_locals -= popped_locals
-        emit_abx(c, OP_CLOSE, 0, local_stack_idx(fs.num_locals))
+        if any_captured then
+            emit_abx(c, OP_CLOSE, 0, local_stack_idx(fs.num_locals))
+        end
         reset_free_reg(c)
     end
     fs.scope_depth -= 1
@@ -1627,7 +1633,7 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         local d: *Decl = fs_decl_ptr(c, fs, i as u32)
         if d.kind == DECL_LOCAL then
             if names_eq_self(c, d.name_start, d.name_len, name_start, name_len) then
-                return (VAR_LOCAL as u64) | ((d.is_const as u64) << 8) | ((d.ty as u64) << 16), d.slot as u32
+                return (VAR_LOCAL as u64) | (((d.is_const & 1) as u64) << 8) | ((d.ty as u64) << 16), d.slot as u32
             end
         elseif d.kind == DECL_GLOBAL_VAR then
             if names_eq(c, d.name_start, d.name_len, name_start, name_len) then
@@ -1648,6 +1654,17 @@ function resolve_in_fs(c: *Compiler, fs_idx: i32, name_start: u32, name_len: u32
         local pk: u32 = (pinfo & 0xFF) as u32
         local pconst: u8 = ((pinfo >> 8) & 0xFF) as u8
         if pk == VAR_LOCAL then
+            // Mark parent local Decl as captured (bit 1 of is_const) so end_scope emits OP_CLOSE only when needed!
+            local pfs: *FuncState = get_fs(c, fs.parent)
+            local pi: i32 = (pfs.num_decls as i32) - 1
+            while pi >= 0 do
+                local pd: *Decl = fs_decl_ptr(c, pfs, pi as u32)
+                if pd.kind == DECL_LOCAL and (pd.slot as u32) == pidx then
+                    pd.is_const = pd.is_const | 2
+                    break
+                end
+                pi -= 1
+            end
             local uv: u32 = add_upval_to_fs(c, fs, 1, local_stack_idx(pidx) as u16, pconst)
             return (VAR_UPVAL as u64) | ((pconst as u64) << 8) | (pinfo & 0xFFFF0000), uv
         elseif pk == VAR_UPVAL then
@@ -2078,7 +2095,22 @@ end
 
 function parse_suffixed_to(c: *Compiler, dst: u32): bool
     local saved_free: u32 = cur_fs(c).free_reg
-    local is_mr: bool = parse_primary_to(c, dst)
+    local cur_src: u32 = dst
+    local is_mr: bool = false
+    // Zero-copy local receiver when followed by a suffix ('.', '[', ':', '(', string/table call)!
+    if c.cur.kind == TOK_IDENT and is_suffix_tok(c.nxt.kind) then
+        local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
+        if (vinfo & 0xFF) == (VAR_LOCAL as u64) and vidx < REG_DIRECT_MAX then
+            advance(c)
+            cur_src = vidx
+            c.last_expr_ty = ((vinfo >> 16) & 0xFFFF) as u16
+            c.last_multret_pc = -1
+        else
+            is_mr = parse_primary_to(c, dst)
+        end
+    else
+        is_mr = parse_primary_to(c, dst)
+    end
     while c.has_err == 0 do
         local k: u32 = c.cur.kind
         if k == TOK_DOT then
@@ -2090,23 +2122,24 @@ function parse_suffixed_to(c: *Compiler, dst: u32): bool
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
             if ci < 256 then
-                emit_abc(c, OP_GET_FIELD, dst, dst, ci)
+                emit_abc(c, OP_GET_FIELD, dst, cur_src, ci)
             else
                 local kr: u32 = alloc_reg(c)
                 emit_abx(c, OP_LOAD_K, kr, ci)
-                emit_abc(c, OP_GET_TABLE, dst, dst, kr)
+                emit_abc(c, OP_GET_TABLE, dst, cur_src, kr)
                 cur_fs(c).free_reg = saved_free
             end
+            cur_src = dst
             is_mr = false
             c.last_multret_pc = -1
             c.last_expr_ty = TY_ANY
         elseif k == TOK_LBRACK then
             advance(c)
-            local kr: u32 = alloc_reg(c)
-            parse_expr_to(c, kr)
+            local kr, kr_tmp = parse_subexpr_reg(c, 1)
             expect(c, TOK_RBRACK)
-            emit_abc(c, OP_GET_TABLE, dst, dst, kr)
-            cur_fs(c).free_reg = saved_free
+            emit_abc(c, OP_GET_TABLE, dst, cur_src, kr)
+            if kr_tmp then cur_fs(c).free_reg = saved_free end
+            cur_src = dst
             is_mr = false
             c.last_multret_pc = -1
             c.last_expr_ty = TY_ANY
@@ -2120,29 +2153,27 @@ function parse_suffixed_to(c: *Compiler, dst: u32): bool
             advance(c)
             local call_base: u32 = dst
             local need_move: bool = false
-            if dst + 1 ~= saved_free then
+            if dst + 1 ~= saved_free or cur_src == call_base then
                 call_base = alloc_reg(c)
                 need_move = true
             end
             alloc_reg(c) // reserve call_base + 1 for `self`
             if ci < 256 then
-                emit_abc(c, OP_SELF, call_base, dst, ci)
+                emit_abc(c, OP_SELF, call_base, cur_src, ci)
             else
-                emit_abc(c, OP_MOVE, call_base + 1, dst, 0)
+                emit_abc(c, OP_MOVE, call_base + 1, cur_src, 0)
                 local kr: u32 = alloc_reg(c)
                 emit_abx(c, OP_LOAD_K, kr, ci)
-                emit_abc(c, OP_GET_TABLE, call_base, dst, kr)
+                emit_abc(c, OP_GET_TABLE, call_base, cur_src, kr)
                 cur_fs(c).free_reg = call_base + 2
             end
             is_mr = parse_call_args_at(c, call_base, true)
             if need_move then
                 emit_abc(c, OP_MOVE, dst, call_base, 0)
-                // If we moved, multret is no longer at dst directly unless caller knows!
-                // Wait: if need_move is true, this call is inside a local-target expr (single result),
-                // so disallow patching C=0 on call_base when dst ~= call_base!
                 is_mr = false
                 c.last_multret_pc = -1
             end
+            cur_src = dst
             cur_fs(c).free_reg = saved_free
             c.last_expr_ty = TY_ANY
         elseif k == TOK_LPAREN or k == TOK_STR or k == TOK_LBRACE then
@@ -2150,8 +2181,10 @@ function parse_suffixed_to(c: *Compiler, dst: u32): bool
             local need_move: bool = false
             if dst + 1 ~= saved_free then
                 call_base = alloc_reg(c)
-                emit_abc(c, OP_MOVE, call_base, dst, 0)
+                emit_abc(c, OP_MOVE, call_base, cur_src, 0)
                 need_move = true
+            elseif cur_src ~= call_base then
+                emit_abc(c, OP_MOVE, call_base, cur_src, 0)
             end
             is_mr = parse_call_args_at(c, call_base, false)
             if need_move then
@@ -2159,6 +2192,7 @@ function parse_suffixed_to(c: *Compiler, dst: u32): bool
                 is_mr = false
                 c.last_multret_pc = -1
             end
+            cur_src = dst
             cur_fs(c).free_reg = saved_free
             c.last_expr_ty = TY_ANY
         else
@@ -3127,6 +3161,8 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
     end
 
     local cur_reg: u32 = 0
+    local src_reg: u32 = 0
+    local has_cur_alloc: bool = false
     if c.cur.kind == TOK_IDENT then
         local vinfo, vidx = resolve_in_fs(c, c.cur_fs, c.cur.start, c.cur.len)
         local vk: u32 = (vinfo & 0xFF) as u32
@@ -3144,13 +3180,21 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
             out.idx = vidx
             return false
         end
-        cur_reg = alloc_reg(c)
-        if vk == VAR_LOCAL then emit_get_local(c, cur_reg, vidx)
-        elseif vk == VAR_UPVAL then emit_abx(c, OP_GET_UPVAL, cur_reg, vidx)
-        else emit_abx(c, OP_GET_GLOBAL, cur_reg, vidx) end
+        if vk == VAR_LOCAL and vidx < REG_DIRECT_MAX then
+            src_reg = vidx
+        else
+            cur_reg = alloc_reg(c)
+            has_cur_alloc = true
+            src_reg = cur_reg
+            if vk == VAR_LOCAL then emit_get_local(c, cur_reg, vidx)
+            elseif vk == VAR_UPVAL then emit_abx(c, OP_GET_UPVAL, cur_reg, vidx)
+            else emit_abx(c, OP_GET_GLOBAL, cur_reg, vidx) end
+        end
     else
         advance(c)
         cur_reg = alloc_reg(c)
+        has_cur_alloc = true
+        src_reg = cur_reg
         parse_expr_to(c, cur_reg)
         expect(c, TOK_RPAREN)
     end
@@ -3166,7 +3210,9 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
         local k: u32 = c.cur.kind
         if k == TOK_DOT then
             if last_was_index then
+                if not has_cur_alloc then cur_reg = alloc_reg(c); has_cur_alloc = true end
                 emit_abc(c, OP_GET_TABLE, cur_reg, tbl_r, key_r)
+                src_reg = cur_reg
                 cur_fs(c).free_reg = cur_reg + 1
             end
             advance(c)
@@ -3174,7 +3220,18 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
             if c.cur.kind == TOK_EQ or c.cur.kind == TOK_COMMA then
-                tbl_r = cur_reg
+                if is_first and c.cur.kind == TOK_EQ then
+                    tbl_r = src_reg
+                else
+                    // Multi-assignment (`t.a, t = ...`): copy local table into temp to prevent aliasing!
+                    if not has_cur_alloc then
+                        cur_reg = alloc_reg(c)
+                        has_cur_alloc = true
+                        emit_abc(c, OP_MOVE, cur_reg, src_reg, 0)
+                        src_reg = cur_reg
+                    end
+                    tbl_r = src_reg
+                end
                 if ci < 256 then
                     field_ci = ci
                     last_was_field = true
@@ -3188,34 +3245,58 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
                 last_was_call = false
                 break
             else
+                if not has_cur_alloc then cur_reg = alloc_reg(c); has_cur_alloc = true end
                 if ci < 256 then
-                    emit_abc(c, OP_GET_FIELD, cur_reg, cur_reg, ci)
+                    emit_abc(c, OP_GET_FIELD, cur_reg, src_reg, ci)
                 else
                     local kr: u32 = alloc_reg(c)
                     emit_abx(c, OP_LOAD_K, kr, ci)
-                    emit_abc(c, OP_GET_TABLE, cur_reg, cur_reg, kr)
+                    emit_abc(c, OP_GET_TABLE, cur_reg, src_reg, kr)
                     cur_fs(c).free_reg = cur_reg + 1
                 end
+                src_reg = cur_reg
                 last_was_index = false
                 last_was_field = false
                 last_was_call = false
             end
         elseif k == TOK_LBRACK then
             if last_was_index then
+                if not has_cur_alloc then cur_reg = alloc_reg(c); has_cur_alloc = true end
                 emit_abc(c, OP_GET_TABLE, cur_reg, tbl_r, key_r)
+                src_reg = cur_reg
                 cur_fs(c).free_reg = cur_reg + 1
             end
             advance(c)
-            tbl_r = cur_reg
-            key_r = alloc_reg(c)
-            parse_expr_to(c, key_r)
+            local kr, kr_tmp = parse_subexpr_reg(c, 1)
             expect(c, TOK_RBRACK)
             if c.cur.kind == TOK_EQ or c.cur.kind == TOK_COMMA then
+                if is_first and c.cur.kind == TOK_EQ then
+                    tbl_r = src_reg
+                    key_r = kr
+                else
+                    // Multi-assignment (`t[i], i = ...`): snapshot local table & key into temps!
+                    if not has_cur_alloc then
+                        cur_reg = alloc_reg(c)
+                        has_cur_alloc = true
+                        emit_abc(c, OP_MOVE, cur_reg, src_reg, 0)
+                        src_reg = cur_reg
+                    end
+                    tbl_r = src_reg
+                    if not kr_tmp then
+                        local kcopy: u32 = alloc_reg(c)
+                        emit_abc(c, OP_MOVE, kcopy, kr, 0)
+                        key_r = kcopy
+                    else
+                        key_r = kr
+                    end
+                end
                 last_was_index = true
                 last_was_call = false
                 break
             else
-                emit_abc(c, OP_GET_TABLE, cur_reg, tbl_r, key_r)
+                if not has_cur_alloc then cur_reg = alloc_reg(c); has_cur_alloc = true end
+                emit_abc(c, OP_GET_TABLE, cur_reg, src_reg, kr)
+                src_reg = cur_reg
                 cur_fs(c).free_reg = cur_reg + 1
                 last_was_index = false
                 last_was_call = false
@@ -3225,22 +3306,30 @@ function parse_lhs_target(c: *Compiler, out: *LhsTarget, is_first: bool): bool
             if c.cur.kind ~= TOK_IDENT then comp_err(c, RT_STR_ERR_SYNTAX); return false end
             local ci: u32 = add_str_const(c, cur_fs(c), ((c.src as u64) + (c.cur.start as u64)) as *const u8, c.cur.len as u64)
             advance(c)
+            if not has_cur_alloc then cur_reg = alloc_reg(c); has_cur_alloc = true end
             alloc_reg(c) // cur_reg + 1 for self
             if ci < 256 then
-                emit_abc(c, OP_SELF, cur_reg, cur_reg, ci)
+                emit_abc(c, OP_SELF, cur_reg, src_reg, ci)
             else
-                emit_abc(c, OP_MOVE, cur_reg + 1, cur_reg, 0)
+                emit_abc(c, OP_MOVE, cur_reg + 1, src_reg, 0)
                 local kr: u32 = alloc_reg(c)
                 emit_abx(c, OP_LOAD_K, kr, ci)
-                emit_abc(c, OP_GET_TABLE, cur_reg, cur_reg, kr)
+                emit_abc(c, OP_GET_TABLE, cur_reg, src_reg, kr)
                 cur_fs(c).free_reg = cur_reg + 2
             end
             parse_call_args_at(c, cur_reg, true)
+            src_reg = cur_reg
             cur_fs(c).free_reg = cur_reg + 1
             last_was_call = true
             last_was_index = false
         elseif k == TOK_LPAREN or k == TOK_STR or k == TOK_LBRACE then
+            if not has_cur_alloc then
+                cur_reg = alloc_reg(c)
+                has_cur_alloc = true
+                emit_abc(c, OP_MOVE, cur_reg, src_reg, 0)
+            end
             parse_call_args_at(c, cur_reg, false)
+            src_reg = cur_reg
             cur_fs(c).free_reg = cur_reg + 1
             last_was_call = true
             last_was_index = false
@@ -3326,24 +3415,65 @@ function parse_expr_or_assign_stmt(c: *Compiler)
             end
             local fs_a: *FuncState = cur_fs(c)
             local folded: bool = false
-            if fs_a.proto.imm.code_len == start_pc + 1 then
-                local ins: u32 = fs_a.proto.imm.code[start_pc as u64]
+            if fs_a.proto.imm.code_len > start_pc then
+                local last_pc: u32 = fs_a.proto.imm.code_len - 1
+                local ins: u32 = fs_a.proto.imm.code[last_pc as u64]
                 local op: u32 = ins & 0xFF
                 local dst_a: u32 = (ins >> 8) & 0xFF
+                local cc: u32 = (ins >> 24) & 0xFF
                 if dst_a == r and (
-                    op == OP_MOVE or op == OP_LOAD_BOOL or op == OP_LOAD_I or op == OP_LOAD_K or
+                    op == OP_MOVE or (op == OP_LOAD_BOOL and cc == 0) or op == OP_LOAD_I or op == OP_LOAD_K or
                     op == OP_GET_LOCAL_W or op == OP_GET_UPVAL or op == OP_GET_GLOBAL or
                     op == OP_GET_TABLE or op == OP_GET_FIELD or
-                    (op >= OP_ADD and op <= OP_LE)
+                    (op >= OP_ADD and op <= OP_LE) or op == OP_CONCAT_N
                 ) then
-                    fs_a.proto.imm.code[start_pc as u64] = (ins & 0xFFFF00FF) | ((t0.idx & 0xFF) << 8)
-                    folded = true
+                    // Only fold multi-insn expressions if no branch inside [start_pc..last_pc) could skip last_pc
+                    local safe: bool = true
+                    local scan_pc: u32 = start_pc
+                    while scan_pc < last_pc do
+                        local si: u32 = fs_a.proto.imm.code[scan_pc as u64]
+                        local sop: u32 = si & 0xFF
+                        local scc: u32 = (si >> 24) & 0xFF
+                        if sop == OP_JMP or sop == OP_JMP_FALSE or sop == OP_JMP_TRUE or sop == OP_TEST_LTI or (sop == OP_LOAD_BOOL and scc ~= 0) then
+                            safe = false
+                            break
+                        end
+                        scan_pc += 1
+                    end
+                    if safe then
+                        fs_a.proto.imm.code[last_pc as u64] = (ins & 0xFFFF00FF) | ((t0.idx & 0xFF) << 8)
+                        folded = true
+                    end
                 end
             end
             if not folded then
                 emit_set_local(c, t0.idx, r)
             end
             // Discard any extra comma-separated RHS expressions
+            while c.cur.kind == TOK_COMMA and c.has_err == 0 do
+                advance(c)
+                local d: u32 = alloc_reg(c)
+                parse_expr_to(c, d)
+                reset_free_reg(c)
+            end
+            c.lhs_len = lbase
+            reset_free_reg(c)
+            return
+        elseif (t0.kind as u32) ~= LHS_LOCAL then
+            // Single assignment to field/index/upval/global: zero-copy RHS when bare direct local!
+            local vr, _ = parse_subexpr_reg(c, 1)
+            if not ty_compat(c.last_expr_ty, t0.ty) then
+                comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
+            end
+            if (t0.kind as u32) == LHS_UPVAL then
+                emit_abx(c, OP_SET_UPVAL, vr, t0.idx)
+            elseif (t0.kind as u32) == LHS_GLOBAL then
+                emit_abx(c, OP_SET_GLOBAL, vr, t0.idx)
+            elseif (t0.kind as u32) == LHS_FIELD then
+                emit_abc(c, OP_SET_FIELD, t0.tbl_slot, t0.idx, vr)
+            else
+                emit_abc(c, OP_SET_TABLE, t0.tbl_slot, t0.key_slot, vr)
+            end
             while c.cur.kind == TOK_COMMA and c.has_err == 0 do
                 advance(c)
                 local d: u32 = alloc_reg(c)
