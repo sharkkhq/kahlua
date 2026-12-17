@@ -3359,7 +3359,7 @@ vm_run_fast:
             a5 >>>= 16
             a5 <<= 2
             s_pc += a5
-            // Tier 1 JIT OSR re-entry (per-entry_pc 8-strike + 64-total blacklist)
+            // Tier 1 JIT OSR re-entry (unified p.hot_count: bits 0..2=calls/compiled(0..4), 3..15=bad_pc, 16..19=pc_strikes, 20..27=tot_strikes)
             t0 = mem64[s_vm + 216]          // vm.jit_seal_fn
             if t0 ~= 0 then
                 a4 = mem64[s_fr + 0]        // cl
@@ -3379,10 +3379,10 @@ vm_run_fast:
                     a3 = 0                  // skip_flag = 0
                     if a2 >=u 8 then
                         a2 := t1
-                        a2 >>= 2
-                        a2 &= 0x3FFF        // bad_pc
+                        a2 >>= 3
+                        a2 &= 0x1FFF        // bad_pc (13 bits)
                         t0 := a5
-                        t0 &= 0x3FFF
+                        t0 &= 0x1FFF
                         if a2 == t0 then
                             a3 = 1          // this specific entry_pc is blacklisted; other loops still JIT!
                         end
@@ -3391,9 +3391,9 @@ vm_run_fast:
                         a1 = mem64[a4 + 64] // p.jit_code
                         if a1 == 0 then
                             t0 := t1
-                            t0 &= 3
-                            if t0 <=u 1 then
-                                t1 += 2
+                            t0 &= 7
+                            if t0 <u 4 then
+                                t1 |= 4     // mark compiled/attempted (bit 2 = 4)
                                 mem32[a4 + 72] = t1
                                 mem64[s_vm + 120] = s_fuel
                                 mem64[stack + frame.nat_slot] = a5
@@ -3476,7 +3476,7 @@ vm_run_fast:
                 a5 >>>= 16
                 a5 <<= 2
                 s_pc += a5
-                // Tier 1 JIT OSR trigger: if host registered W^X hooks or slab, compile & enter loop body!
+                // Tier 1 JIT OSR trigger: unified p.hot_count & per-entry_pc strike check (safe for PROTO_IMM_RO!)
                 t0 = mem64[s_vm + 216]      // vm.jit_seal_fn
                 if t0 ~= 0 then
                     a4 = mem64[s_fr + 0]    // cl
@@ -3485,20 +3485,45 @@ vm_run_fast:
                     t0 = -1
                     t0 >>= 32               // 0xFFFFFFFF
                     if t1 ~= t0 then
-                        a1 = mem64[a4 + 64] // p.jit_code
-                        if a1 == 0 then
-                            mem64[s_vm + 120] = s_fuel
-                            a0 := s_vm
-                            a1 := a4
-                            invoke vm_jit_compile
-                            a1 := r0
+                        a5 = mem64[stack + frame.code_base]
+                        a2 := s_pc
+                        a2 -= a5
+                        a5 := a2
+                        a5 >>= 2            // entry_pc = loop body PC
+                        a2 := t1
+                        a2 >>= 16
+                        a2 &= 0xF           // pc_strikes
+                        a3 = 0
+                        if a2 >=u 8 then
+                            a2 := t1
+                            a2 >>= 3
+                            a2 &= 0x1FFF
+                            t0 := a5
+                            t0 &= 0x1FFF
+                            if a2 == t0 then
+                                a3 = 1
+                            end
                         end
-                        if a1 ~= 0 then
-                            t1 = mem64[stack + frame.code_base]
-                            a5 := s_pc
-                            a5 -= t1
-                            a5 >>= 2        // entry_pc = loop body PC
-                            goto _vrf_enter_jit
+                        if a3 == 0 then
+                            a1 = mem64[a4 + 64] // p.jit_code
+                            if a1 == 0 then
+                                t0 := t1
+                                t0 &= 7
+                                if t0 <u 4 then
+                                    t1 |= 4
+                                    mem32[a4 + 72] = t1
+                                    mem64[s_vm + 120] = s_fuel
+                                    mem64[stack + frame.nat_slot] = a5
+                                    a0 := s_vm
+                                    a1 := a4
+                                    invoke vm_jit_compile
+                                    a1 := r0
+                                    a5 = mem64[stack + frame.nat_slot]
+                                end
+                            end
+                            if a1 ~= 0 then
+                                goto _vrf_enter_jit
+                            end
                         end
                     end
                 end
@@ -4691,11 +4716,12 @@ vm_run_fast:
                         goto _vrf_enter_jit
                     end
                     t0 := t1
-                    t0 &= 0xFFFF
+                    t0 &= 7
                     if t0 <u 4 then
                         t1 += 1
                         mem32[a5 + 72] = t1
-                        if t1 == 4 then
+                        t0 += 1
+                        if t0 == 4 then
                             mem64[s_vm + 120] = s_fuel
                             a0 := s_vm
                             a1 := a5
@@ -4787,7 +4813,7 @@ vm_run_fast:
                 goto _vrf_reload_frame
             end
             // Per-entry_pc 8-strike + 64-total OSR deopt blacklist in p.hot_count:
-            //   bits 0..1: compile state | bits 2..15: bad_pc | bits 16..19: pc_strikes | bits 20..27: tot_strikes
+            //   bits 0..2: calls/compiled(0..4) | bits 3..15: bad_pc(13b) | bits 16..19: pc_strikes | bits 20..27: tot_strikes
             a1 = mem64[s_fr + 0]            // cl
             a1 = mem64[a1 + 16]             // p = cl.proto
             a2 = mem32[a1 + 72]             // hc = p.hot_count
@@ -4795,10 +4821,10 @@ vm_run_fast:
             t0 >>= 32                       // 0xFFFFFFFF
             if a2 ~= t0 then
                 a3 = mem64[stack + frame.nat_slot] // entry_pc
-                a3 &= 0x3FFF
+                a3 &= 0x1FFF
                 a4 := a2
-                a4 >>= 2
-                a4 &= 0x3FFF                // old bad_pc
+                a4 >>= 3
+                a4 &= 0x1FFF                // old bad_pc
                 a5 := a2
                 a5 >>= 16
                 a5 &= 0xF                   // pc_strikes
@@ -4837,8 +4863,8 @@ vm_run_fast:
                     else
                         a5 = 1
                     end
-                    a2 &= 3
-                    a3 <<= 2
+                    a2 &= 7
+                    a3 <<= 3
                     a2 |= a3
                     a5 <<= 16
                     a2 |= a5
@@ -5006,11 +5032,12 @@ vm_run_fast:
                         goto _vrf_enter_jit
                     end
                     t0 := t1
-                    t0 &= 0xFFFF
+                    t0 &= 7
                     if t0 <u 4 then
                         t1 += 1
                         mem32[a5 + 72] = t1
-                        if t1 == 4 then
+                        t0 += 1
+                        if t0 == 4 then
                             mem64[s_vm + 120] = s_fuel
                             a0 := s_vm
                             a1 := a5

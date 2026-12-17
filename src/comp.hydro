@@ -3465,6 +3465,16 @@ function parse_expr_or_assign_stmt(c: *Compiler)
             if not ty_compat(c.last_expr_ty, t0.ty) then
                 comp_err_line(c, RT_STR_ERR_TYPE, eq_line)
             end
+            // Evaluate & discard any extra comma-separated RHS expressions BEFORE storing (Lua 5.5 spec!)
+            if c.cur.kind == TOK_COMMA then
+                local save_fr: u32 = cur_fs(c).free_reg
+                while c.cur.kind == TOK_COMMA and c.has_err == 0 do
+                    advance(c)
+                    local d: u32 = alloc_reg(c)
+                    parse_expr_to(c, d)
+                    cur_fs(c).free_reg = save_fr
+                end
+            end
             if (t0.kind as u32) == LHS_UPVAL then
                 emit_abx(c, OP_SET_UPVAL, vr, t0.idx)
             elseif (t0.kind as u32) == LHS_GLOBAL then
@@ -3473,12 +3483,6 @@ function parse_expr_or_assign_stmt(c: *Compiler)
                 emit_abc(c, OP_SET_FIELD, t0.tbl_slot, t0.idx, vr)
             else
                 emit_abc(c, OP_SET_TABLE, t0.tbl_slot, t0.key_slot, vr)
-            end
-            while c.cur.kind == TOK_COMMA and c.has_err == 0 do
-                advance(c)
-                local d: u32 = alloc_reg(c)
-                parse_expr_to(c, d)
-                reset_free_reg(c)
             end
             c.lhs_len = lbase
             reset_free_reg(c)

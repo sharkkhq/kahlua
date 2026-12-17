@@ -3414,6 +3414,7 @@ function jit_can_inline_leaf(cp: *core.KProto, nargs: u32, is_pcall: bool): bool
             def_int = def_int | ((1 as u32) << a)
         elseif op == OP_SET_FIELD then
             if is_pcall or a >= eff_nargs or pkind[a as u64] ~= 2 then return false end
+            if ((def_int >> a) & 1) ~= 0 then return false end
             if (not has_cached_fld) or cf_tbl ~= a or cf_ci ~= b then return false end
             if cc >= cp.imm.max_stack then return false end
             if ((def_int >> cc) & 1) == 0 then
@@ -3572,9 +3573,10 @@ function jit_emit_inline_leaf_x64(jb: *JitBuf, p: *core.KProto, cp: *core.KProto
         end
     end
 
-    // 4. Check fuel BEFORE any mutation (if fuel < need -> pop rsp & jump to fuel_sent!)
+    // 4. Check fuel BEFORE any mutation (exact vm_loop fuel: 1 for CALL [+1 for pcall] [+ eff_nargs for OP_VARARG]!)
     local fuel_need: u8 = 1
     if is_pcall then fuel_need = 2 end
+    if is_va then fuel_need = (fuel_need + (eff_nargs as u8)) as u8 end
     jb_u8(jb, 0x49); jb_u8(jb, 0x83); jb_u8(jb, 0xFC); jb_u8(jb, fuel_need) // cmp r12, fuel_need
     local j_low_fuel: u32 = emit_jcc_placeholder(jb, 0x82)                  // jb .miss_sp (fall to standard path for exact fuel err!)
     miss_sp_patches[miss_sp_cnt as u64] = j_low_fuel; miss_sp_cnt += 1
@@ -3804,29 +3806,63 @@ function jit_detect_pinned_call_loop(p: *core.KProto, is_target: *u8, body_pc: u
     if is_pcall then fn_r = call_a + 1; nargs = call_b - 2 end
     local cp: *core.KProto = jit_find_inline_callee(p, call_pc, fn_r, nargs, is_pcall)
     if (cp as u64) == 0 then return false end
-    // Ensure callee touches at most 1 unique upvalue OR 1 unique field (not both), and max_stack <= 8, outer regs <= 16
+    // Ensure callee touches at most 1 unique upvalue OR 1 unique field (not both), max_stack <= 8, outer regs <= 16,
+    // and when has_self is true, param 0 (self) is NEVER used as an integer; when is_pcall, boolean R(call_a) is NEVER read!
     if p.imm.max_stack > 16 then return false end
+    if is_pcall then
+        local ok_overwritten: bool = false
+        for kpc in ((call_pc + 1) as u64) ..< (loop_pc as u64) do
+            local ki: u32 = p.imm.code[kpc]
+            local kop: u32 = ki & 0xFF
+            local ka: u32 = (ki >> 8) & 0xFF
+            local kb: u32 = (ki >> 16) & 0xFF
+            local kc: u32 = (ki >> 24) & 0xFF
+            if not ok_overwritten then
+                if (kop == OP_MOVE or kop == OP_ADDI) and kb == call_a then return false end
+                if (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR) and (kb == call_a or kc == call_a) then return false end
+                if kop ~= OP_NOP and kop ~= OP_CLOSE and ka == call_a then ok_overwritten = true end
+            end
+        end
+    end
     local uv_seen: i32 = -1
     local has_fld: bool = false
+    local c_start: u32 = 0
+    if (cp.imm.flags & PROTO_VARARG) ~= 0 then c_start = 1 end
     local end_pc: u32 = cp.imm.code_len - 1
     if (cp.imm.code[end_pc as u64] & 0xFF) == OP_RETURN and ((cp.imm.code[end_pc as u64] >> 16) & 0xFF) == 1 then
         end_pc -= 1
     end
-    for cpc in 0 ..< (end_pc as u64) do
+    local c_def_int: u32 = 0
+    for cpc in (c_start as u64) ..< (end_pc as u64) do
         local ci: u32 = cp.imm.code[cpc]
         local cop: u32 = ci & 0xFF
+        local ca: u32 = (ci >> 8) & 0xFF
         local cb: u32 = (ci >> 16) & 0xFF
+        local cc: u32 = (ci >> 24) & 0xFF
         local cbx: u32 = (ci >> 16) & 0xFFFF
         if cop == OP_GET_UPVAL or cop == OP_SET_UPVAL then
             if has_fld then return false end
+            if has_self and cop == OP_SET_UPVAL and ca == 0 and (c_def_int & 1) == 0 then return false end
             if uv_seen < 0 then uv_seen = cbx as i32
             elseif uv_seen ~= (cbx as i32) then return false end
+            if cop == OP_GET_UPVAL then c_def_int = c_def_int | ((1 as u32) << ca) end
         elseif cop == OP_GET_FIELD or cop == OP_SET_FIELD then
             if uv_seen >= 0 or (not has_self) then return false end
             if cop == OP_GET_FIELD and cb ~= 0 then return false end
+            if cop == OP_SET_FIELD and cc == 0 and (c_def_int & 1) == 0 then return false end
+            if cop == OP_GET_FIELD then c_def_int = c_def_int | ((1 as u32) << ca) end
             has_fld = true
+        elseif cop == OP_LOAD_I then
+            c_def_int = c_def_int | ((1 as u32) << ca)
+        elseif cop == OP_MOVE or cop == OP_ADDI then
+            if has_self and cb == 0 and (c_def_int & 1) == 0 then return false end
+            c_def_int = c_def_int | ((1 as u32) << ca)
+        elseif cop == OP_ADD or cop == OP_SUB or cop == OP_MUL or cop == OP_BAND or cop == OP_BOR or cop == OP_BXOR then
+            if has_self and ((cb == 0 or cc == 0) and (c_def_int & 1) == 0) then return false end
+            c_def_int = c_def_int | ((1 as u32) << ca)
         end
     end
+    if has_self and ((cp.imm.code[end_pc as u64] >> 8) & 0xFF) == 0 and (c_def_int & 1) == 0 then return false end
     // Ensure fn_reg MOVE actually targeted fn_r when not has_self
     if not has_self then
         local ok_fn: bool = false
@@ -3953,10 +3989,10 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
     jb_u8(jb, 0x48); jb_u8(jb, 0xB8); jb_u64(jb, 0x7FFFFFFFFFFFFFFF)
     jb_u8(jb, 0x49); jb_u8(jb, 0x39); jb_u8(jb, 0xC1)                               // cmp r9, INT64_MAX
     emit_guard_deopt(jb, 0x7C, body_pc, epi_sent)
-    // Hoisted exact fuel check: r12 >= iters * fuel_per_iter (2 for normal call, 3 for pcall)
-    // Guard iters < 2^60 to prevent mul overflow, compute needed = (lv - iv + 1) * fuel_per_iter
+    // Hoisted exact fuel check: r12 >= iters * fuel_per_iter (2 for normal call, 3 for pcall, +eff_nargs for OP_VARARG!)
     local fpi: u8 = 2
     if is_pcall then fpi = 3 end
+    if is_va then fpi = (fpi + (eff_nargs as u8)) as u8 end
     jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xC8)                               // mov rax, r9
     jb_u8(jb, 0x4C); jb_u8(jb, 0x29); jb_u8(jb, 0xC0)                               // sub rax, r8 (iters - 1)
     jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xC1)                               // mov rcx, rax
@@ -3976,10 +4012,15 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
         end
     end
 
-    // Guard _ENV[K(glob_ci)] == (KVAL_NATIVE, NATIVE_PCALL) ONCE if is_pcall!
+    // Guard cl.env (or vm.env when cl.env == nil)[K(glob_ci)] == (KVAL_NATIVE, NATIVE_PCALL) ONCE if is_pcall!
     if is_pcall then
         local gkstr: *core.KStr = p.consts[glob_ci as u64].data as *core.KStr
+        jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x4D); jb_u8(jb, 0xC0)          // mov rcx, [rbp - 64] (self_closure)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x49); jb_u8(jb, 48)            // mov rcx, [rcx + 48] (cl.env)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x85); jb_u8(jb, 0xC9)
+        local j_has_cenv: u32 = emit_jcc_placeholder(jb, 0x85)
         jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x4D); jb_u8(jb, 80)            // mov rcx, [r13 + 80] (vm.env)
+        jb_patch_rel32(jb, j_has_cenv, jb.len)
         jb_u8(jb, 0x48); jb_u8(jb, 0x85); jb_u8(jb, 0xC9)
         emit_guard_deopt(jb, 0x75, body_pc, epi_sent)
         jb_u8(jb, 0x8B); jb_u8(jb, 0x51); jb_u8(jb, 36)                             // hash_cap
@@ -4050,7 +4091,12 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
         jb_u8(jb, 0x83); jb_u8(jb, 0x38); jb_u8(jb, KVAL_STR as u8)
         local j_so_ns: u32 = emit_jcc_placeholder(jb, 0x85)
         jb_u8(jb, 0x48); jb_u8(jb, 0x39); jb_u8(jb, 0x78); jb_u8(jb, 8)
-        emit_guard_deopt(jb, 0x75, body_pc, epi_sent)                               // key exists in self_obj -> deopt (or rare direct method)
+        emit_guard_deopt(jb, 0x75, body_pc, epi_sent)                               // ptr match in self_obj -> deopt
+        // Also deopt if ek.hash == method_kstr.hash (catches non-interned overrides like obj["in".."c"]!)
+        jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x40); jb_u8(jb, 8)             // rax = ek (*KStr)
+        jb_u8(jb, 0x8B); jb_u8(jb, 0x40); jb_u8(jb, 20)                             // eax = ek.hash
+        jb_u8(jb, 0x3B); jb_u8(jb, 0x47); jb_u8(jb, 20)                             // cmp eax, [rdi+20] (method_kstr.hash)
+        emit_guard_deopt(jb, 0x75, body_pc, epi_sent)                               // jne ok (hash match -> deopt!)
         jb_patch_rel32(jb, j_so_ns, jb.len)
         jb_u8(jb, 0xFF); jb_u8(jb, 0xC9)
         emit_guard_deopt(jb, 0x75, body_pc, epi_sent)
@@ -4144,15 +4190,13 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
         jb_u8(jb, 0x4D); jb_u8(jb, 0x8B); jb_u8(jb, 0x52); jb_u8(jb, 16)            // r10 = uv.v (*KVal)
         jb_u8(jb, 0x41); jb_u8(jb, 0x83); jb_u8(jb, 0x3A); jb_u8(jb, KVAL_INT as u8) // cmp dword [r10], 2
         emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
-        // Alias guard: if uv_mut, ensure uv.v != &R(r) for any outer live-in/written int reg!
-        if uv_mut then
-            local all_out: u32 = outer_live_in | outer_written
-            for r in 0 ..< 16 do
-                if ((all_out >> (r as u32)) & 1) ~= 0 then
-                    jb_u8(jb, 0x48); jb_u8(jb, 0x8D); emit_modrm_rbx(jb, 0, ((r as u32) * 16) as i32) // lea rax, [rbx+r*16]
-                    jb_u8(jb, 0x4C); jb_u8(jb, 0x39); jb_u8(jb, 0xD0)               // cmp rax, r10
-                    emit_guard_deopt(jb, 0x75, body_pc, epi_sent)                   // jne ok
-                end
+        // Alias guard (both uv_mut AND read-only!): ensure uv.v != &R(r) for any outer live-in/written int reg!
+        local all_out: u32 = outer_live_in | outer_written
+        for r in 0 ..< 16 do
+            if ((all_out >> (r as u32)) & 1) ~= 0 then
+                jb_u8(jb, 0x48); jb_u8(jb, 0x8D); emit_modrm_rbx(jb, 0, ((r as u32) * 16) as i32) // lea rax, [rbx+r*16]
+                jb_u8(jb, 0x4C); jb_u8(jb, 0x39); jb_u8(jb, 0xD0)               // cmp rax, r10
+                emit_guard_deopt(jb, 0x75, body_pc, epi_sent)                   // jne ok
             end
         end
         jb_u8(jb, 0x49); jb_u8(jb, 0x83); jb_u8(jb, 0xC2); jb_u8(jb, 8)             // add r10, 8 (&uv.v.data)
@@ -4285,6 +4329,12 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
                     rsi_alias = rsi_alias | ((1 as u32) << ca)
                 elseif cop == OP_SET_UPVAL then
                     if ((rsi_alias >> ca) & 1) == 0 then
+                        // Spill any OTHER live callee regs currently aliasing old rsi before overwriting rsi!
+                        for q in 0 ..< 8 do
+                            if (q as u32) ~= ca and ((rsi_alias >> (q as u32)) & 1) ~= 0 then
+                                jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xB4); jb_u8(jb, 0x24); jb_i32(jb, (128 + (q as u32) * 8) as i32)
+                            end
+                        end
                         local sa_off: i32 = oa
                         if ca < eff_nargs and ((c_written >> ca) & 1) == 0 then sa_off = ((arg_base + ca) * 8) as i32 end
                         jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0xB4); jb_u8(jb, 0x24); jb_i32(jb, sa_off)
@@ -4292,6 +4342,11 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
                     end
                 elseif cop == OP_SET_FIELD then
                     if ((rsi_alias >> cc) & 1) == 0 then
+                        for q in 0 ..< 8 do
+                            if (q as u32) ~= cc and ((rsi_alias >> (q as u32)) & 1) ~= 0 then
+                                jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xB4); jb_u8(jb, 0x24); jb_i32(jb, (128 + (q as u32) * 8) as i32)
+                            end
+                        end
                         jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0xB4); jb_u8(jb, 0x24); jb_i32(jb, oc)
                         rsi_alias = (1 as u32) << cc
                     end
@@ -4323,6 +4378,12 @@ function jit_emit_pinned_call_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, b
                         elseif next_cop == OP_SET_FIELD then next_r = (ni >> 24) & 0xFF end
                     end
                     if (cop == OP_ADD or cop == OP_SUB) and ((rsi_alias >> cb) & 1) ~= 0 and next_r == ca and ((rsi_alias >> cc) & 1) == 0 then
+                        // Spill any OTHER callee reg q ~= ca currently aliasing old rsi before mutating rsi in place!
+                        for q in 0 ..< 8 do
+                            if (q as u32) ~= ca and ((rsi_alias >> (q as u32)) & 1) ~= 0 then
+                                jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xB4); jb_u8(jb, 0x24); jb_i32(jb, (128 + (q as u32) * 8) as i32)
+                            end
+                        end
                         if cop == OP_ADD then
                             jb_u8(jb, 0x48); jb_u8(jb, 0x03); jb_u8(jb, 0xB4); jb_u8(jb, 0x24); jb_i32(jb, oc) // add rsi, [rsp+oc]
                         else
@@ -4660,7 +4721,7 @@ function jit_can_int_rec(p: *core.KProto): i32
             local sj: i32 = ((ins as i32) >> 8)
             local tgt: i32 = (pci as i32) + 1 + sj
             if sj < 0 or tgt < 0 or (tgt as u32) >= clen then return -1 end
-            for z in 0 ..< 8 do holds_uv[z] = 0 end
+            // Do NOT clear holds_uv[]: any register holding self_uv before a jump remains non-int across the jump!
         elseif op == OP_LOAD_I then
             if a >= p.imm.max_stack then return -1 end
             holds_uv[a as u64] = 0

@@ -554,6 +554,83 @@ do
     assert(ps == 230)
     local ok_err, msg_err = pcall(pc_add1, "bad") -- must cleanly deopt so pcall catches real error!
     assert(ok_err == false and type(msg_err) == "string")
+
+    -- (q) Wave 4 Carbon adversarial audit regressions (1.2, 2.1, 3.1, 4.1-4.6)
+    -- 1.2 Extra comma-separated RHS evaluated BEFORE single-LHS field store
+    local tb12 = { x = 1 }; local seen12 = -1
+    tb12.x = 2, (function() seen12 = tb12.x end)()
+    assert(seen12 == 1 and tb12.x == 2)
+    -- 2.1 holds_uv must NOT be cleared across OP_JMP in jit_can_int_rec
+    local function f21(n)
+        local fn = f21
+        if n < 1 then return fn end
+        return f21(n - 1) + 0
+    end
+    local r21
+    for i = 1, 10 do r21 = f21(0) end
+    assert(type(r21) == "function" and r21 == f21)
+    -- 3.1 OP_SET_FIELD in leaf inliner must reject reassigned table param
+    local function run31()
+        local tbl = { x = 10 }
+        local function f(t) local v = t.x; t = 123; t.x = v + 1; return t end
+        local w = 0; for j = 1, 3 do w = w + j end
+        return f(tbl)
+    end
+    local ok31 = pcall(run31)
+    assert(ok31 == false)
+    -- 4.1 rsi_alias/mut_alias must spill prior upval snapshot before mutating in place
+    local function run41()
+        local x = 10
+        local function f(a) local old = x; x = old + a; return old end
+        local s = 0; for i = 1, 5 do s = s + f(i) end
+        return s, x
+    end
+    local s41, x41 = run41()
+    assert(s41 == 70 and x41 == 25)
+    -- 4.2 Read-only upval must still alias-guard against outer-loop writes to same local
+    local function run42()
+        local x = 0
+        local function getx() return x end
+        local s = 0; for i = 1, 10 do x = x + 1; s = s + getx() end
+        return s
+    end
+    assert(run42() == 55)
+    -- 4.3 has_self must reject method using `self` as integer
+    local mt43 = {}; mt43.__index = mt43
+    local obj43 = setmetatable({}, mt43)
+    local function run43(o, m, n)
+        if n == 0 then m.bad = function(self) return self + 1 end; return 0 end
+        local s = 0; for i = 1, n do s = s + o:bad() end; return s
+    end
+    for i = 1, 5 do run43(obj43, mt43, 0) end
+    assert(pcall(run43, obj43, mt43, 5) == false)
+    -- 4.4 self_obj non-interned method override ("in".."c") must NOT be bypassed
+    local ov44 = function(self, x) return x + 100 end
+    local function run44(n)
+        local mt = {}; mt.__index = mt
+        function mt:inc(x) return x + 1 end
+        local obj = setmetatable({}, mt)
+        obj["in" .. "c"] = ov44
+        local s = 0; for i = 1, n do s = s + obj:inc(i) end; return s
+    end
+    assert(run44(5) == 515)
+    -- 4.5 Custom _ENV.pcall must NOT be bypassed by vm.env
+    local calls45 = 0
+    local env45 = { pcall = function(fn, x) calls45 = calls45 + 1; return true, x + 100 end }
+    local ch45 = assert(load([[
+        local function f(x) return x + 1 end
+        local s = 0; for i = 1, 5 do local ok, v = pcall(f, i); s = s + v end; return s
+    ]], "t45", "t", env45))
+    assert(ch45() == 515 and calls45 == 5)
+    -- 4.6 Reading boolean `ok` from pcall as integer must raise error
+    local function run46(n)
+        local function f(x) return x + 1 end
+        local s = 0; for w = 1, 3 do s = s + w end; s = 0
+        do local a, b, c, d, e, g, h, j, k = 1, 2, 3, 4, 5, 6, 7, 8, 9; s = a - a end
+        for i = 1, n do local ok, v = pcall(f, i); s = s + ok end
+        return s
+    end
+    assert(pcall(run46, 5) == false)
 end
 
 print("ok-self-assign")
