@@ -37098,11 +37098,11 @@ vm_step_slow__jt_1:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=3f718e923a9c4512503a472a16393c1b49038a42187a1bfd998bb4cee6df5ab6 target=portable
-// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=c5232c92ef7de83322def0e9256825f01cbc58caa247cb177c42d4ec543d5931
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=1141f1dec11d3bcbb30a5328ec51810b7960830d917ed5cb777ff87d25fa643b
+// @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=edb5879ceba615c7cb4b047d005c68338fad459e9271f98911f5e8c42df38235
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=aea58f7ba9c952627cd7a854bf85926bfe50f8b2485fcd3d721327f9a7f2ff73
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
 // @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=04084f42591402957bcad3fd9620f60c6ccb4cb8df18fed1f5c4ebff0dd055ac
-// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=224e7b6f48404ae8a7a1e55f969a09d4bf482a21d8b71e74f251928362d2bd4b
+// @hydro-input kind=asm path=kahlua/std.asm ver=0.0.0 blake3=3d369e5adf9ca0702e9098800ebd2feaa3b8d18ec76bd9f9263356f506da0fcd
 // @hydro-input kind=asm path=std/simd/mem.asm ver=1.0.0 blake3=92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b
 // @hydro-input kind=asm path=std/simd/scan.asm ver=1.0.0 blake3=f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e
 // @hydro-input kind=hydro path=vm.hydro ver=0.0.0 blake3=ef789d27d51a550f9e45c4aefaad1e05f4610040ab90a9c798cbaf6145bfbfdf

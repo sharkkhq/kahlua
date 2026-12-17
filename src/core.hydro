@@ -1313,9 +1313,30 @@ export function heap_alloc_raw(vm: *VmState, bytes: u64): *u8
 end
 
 function gc_alloc_obj_hdr(vm: *VmState, kind: u8, total_bytes: u64, zero_bytes: u64): *GCHdr
-    local p: *u8 = heap_alloc_raw(vm, total_bytes)
+    local p: *u8 = nil
+    if total_bytes > 0 and total_bytes <= 256 and (vm.small_bins as u64) ~= 0 then
+        local need: u64 = ((total_bytes + 15) & (~(15 as u64))) + 16
+        if need < 32 then
+            need = 32
+        end
+        if vm.gc_paused ~= 0 or (vm.gc_used + need) < vm.gc_threshold then
+            local bin: u64 = need >> 4
+            local head: u64 = vm.small_bins[bin]
+            if head ~= 0 then
+                local cur: *BlockHdr = head as *BlockHdr
+                vm.small_bins[bin] = cur.next_free as u64
+                cur.flags = BLK_USED
+                cur.next_free = nil
+                vm.gc_used += cur.size as u64
+                p = ((cur as u64) + 16) as *u8
+            end
+        end
+    end
     if (p as u64) == 0 then
-        return nil
+        p = heap_alloc_raw(vm, total_bytes)
+        if (p as u64) == 0 then
+            return nil
+        end
     end
     if zero_bytes > 0 then
         rt.rt_memset(p, 0, zero_bytes)
@@ -1324,6 +1345,7 @@ function gc_alloc_obj_hdr(vm: *VmState, kind: u8, total_bytes: u64, zero_bytes: 
     h.kind = kind
     h.marked = vm.gc_white
     h.flags = 0
+    h.aux32 = 0
     h.next_gc = vm.gc_all
     vm.gc_all = h
     if vm.gc_phase == GC_SWEEP and (vm.small_bins as u64) ~= 0 then

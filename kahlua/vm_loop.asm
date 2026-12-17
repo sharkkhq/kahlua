@@ -14,6 +14,10 @@ elseif_arch aarch64
 end
 
 // ABI offset assertions (verified statically against core.asm)
+assert core.VmState.gc_all == 24
+assert core.VmState.gc_used == 32
+assert core.VmState.gc_threshold == 40
+assert core.VmState.gc_paused == 48
 assert core.VmState.err_kind == 52
 assert core.VmState.stack == 56
 assert core.VmState.frames == 64
@@ -28,6 +32,11 @@ assert core.VmState.gc_gray == 184
 assert core.VmState.stack_cap == 192
 assert core.VmState.frame_cap == 196
 assert core.VmState.gc_phase == 204
+assert core.VmState.gc_white == 205
+assert core.BlockHdr.size == 0
+assert core.BlockHdr.flags == 4
+assert core.BlockHdr.next_free == 8
+assert core.BlockHdr.SIZE == 16
 assert core.VmState.jit_alloc_fn == 208
 assert core.VmState.jit_seal_fn == 216
 assert core.VmState.small_bins == 232
@@ -94,6 +103,7 @@ assert core.KTable.hash_used == 40
 assert core.KTable.hash_live == 44
 assert core.KTable.gray_next == 48
 assert core.KTable.metatable == 56
+assert core.KTable.hash_key == 64
 assert core.KTable.SIZE == 72
 assert core.KStr.len == 16
 assert core.KStr.hash == 20
@@ -750,16 +760,97 @@ vm_run_fast:
             goto .dispatch
 
         // ---- OP_NEW_TABLE: R(A) = ktable_new(vm, B, C) ----
+        // Fast inline small_bins[14] pop for small 1..3-field record literals ({a=1, b=2, c=3})!
         .op_new_table:
-            a1 := a0
-            a1 >>= 8
-            a1 &= 0xFF                      // A
-            mem64[stack + frame.nat_slot] = a1
             a1 := a0
             a1 >>= 16
             a1 &= 0xFF                      // nseq = B
             a2 := a0
             a2 >>= 24                       // nrec = C
+            if a1 == 0 then
+                if a2 >=u 1 then
+                    if a2 <=u 3 then
+                        a3 = mem64[s_vm + 232]  // sb = vm.small_bins
+                        if a3 ~= 0 then
+                            a4 = mem64[a3 + 112] // head = sb[14] (224B block)
+                            if a4 ~= 0 then
+                                t0 = mem64[s_vm + 32] // vm.gc_used
+                                t0 += 224
+                                t1 = mem64[s_vm + 40] // vm.gc_threshold
+                                if t0 <u t1 then
+                                    // Pop BlockHdr (a4) from small_bins[14]
+                                    t1 = mem64[a4 + 8]  // cur.next_free
+                                    mem64[a3 + 112] = t1
+                                    t1 = 1              // BLK_USED
+                                    mem32[a4 + 4] = t1
+                                    t1 = 0
+                                    mem64[a4 + 8] = t1  // cur.next_free = nil
+                                    t0 = mem32[a4 + 0]  // cur.size
+                                    t1 = mem64[s_vm + 32]
+                                    t1 += t0
+                                    mem64[s_vm + 32] = t1 // vm.gc_used += cur.size
+                                    // Init GCHdr + link onto vm.gc_all (t = a4 + 16)
+                                    a4 += 16
+                                    t0 = mem64[s_vm + 24] // old vm.gc_all
+                                    mem64[a4 + 0] = t0    // t.gc.next_gc
+                                    t0 = mem8[s_vm + 205] // vm.gc_white
+                                    t0 <<= 8
+                                    t0 |= 2               // kind=GC_TABLE(2), marked=gc_white, flags=0, aux32=0
+                                    mem64[a4 + 8] = t0
+                                    mem64[s_vm + 24] = a4 // vm.gc_all = t
+                                    // GC_SWEEP sweep-pointer cursor fixup
+                                    t0 = mem8[s_vm + 204]
+                                    if t0 == 4 then
+                                        t0 = mem64[a3 + 248] // sb[VM_EXT_GC_SWEEP_PP]
+                                        t1 := s_vm
+                                        t1 += 24             // &vm.gc_all
+                                        if t0 == t1 then
+                                            mem64[a3 + 248] = a4
+                                        end
+                                    end
+                                    // Init KTable fields + 4 inline hash entries at t + 80
+                                    t0 = 0
+                                    mem64[a4 + 16] = t0     // t.arr = nil
+                                    t1 := a4
+                                    t1 += 80
+                                    mem64[a4 + 24] = t1     // t.entries = t + 80
+                                    mem32[a4 + 32] = t0     // t.arr_cap = 0
+                                    t1 = 4
+                                    mem32[a4 + 36] = t1     // t.hash_cap = 4
+                                    mem64[a4 + 40] = t0     // t.hash_used = 0, t.hash_live = 0
+                                    mem64[a4 + 48] = t0     // t.gray_next = nil
+                                    mem64[a4 + 56] = t0     // t.metatable = nil
+                                    t1 := a3
+                                    t1 += 224               // &sb[VM_EXT_HASH_K0]
+                                    mem64[a4 + 64] = t1     // t.hash_key
+                                    mem64[a4 + 80] = t0
+                                    mem64[a4 + 96] = t0
+                                    mem64[a4 + 112] = t0
+                                    mem64[a4 + 128] = t0
+                                    mem64[a4 + 144] = t0
+                                    mem64[a4 + 160] = t0
+                                    mem64[a4 + 176] = t0
+                                    mem64[a4 + 192] = t0
+                                    // Store R(A) = KVAL_TABLE(t)
+                                    a1 := a0
+                                    a1 >>= 8
+                                    a1 &= 0xFF
+                                    a1 <<= 4
+                                    a1 += s_base
+                                    t0 = KVAL_TABLE
+                                    mem64[a1 + 0] = t0
+                                    mem64[a1 + 8] = a4
+                                    goto .dispatch
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            a3 := a0
+            a3 >>= 8
+            a3 &= 0xFF                      // A
+            mem64[stack + frame.nat_slot] = a3
             a0 := s_vm
             mem64[s_vm + 120] = s_fuel
             invoke core.ktable_new
@@ -2348,6 +2439,101 @@ vm_run_fast:
                 if t0 ~= KVAL_TABLE then
                     goto .slow
                 end
+                // Inline KVAL_STR pointer-match hash scan (zero Hydro call to core.ktable_next!)
+                t0 = mem32[a1 + 32]         // R(A+2).tag (prev key)
+                if t0 == KVAL_STR then
+                    a2 = mem64[a1 + 24]     // tbl: *KTable
+                    a3 = mem32[a2 + 36]     // hcap = tbl.hash_cap
+                    if a3 ~= 0 then
+                        a4 = mem64[a1 + 40] // ks: *KStr (prev key)
+                        a5 = mem32[a4 + 20] // kh = ks.hash
+                        t1 := a3
+                        t1 -= 1             // mask = hcap - 1
+                        a5 &= t1            // idx = kh & mask
+                        t0 = mem64[a2 + 24] // entries = tbl.entries
+                        // Phase 1: probe for prev key by pointer equality (wraps; accepts soft-deleted ev==nil!)
+                        mem64[stack + frame.nat_slot] = a1
+                        a1 = 16             // max inline probe steps
+                    .tfor_next_p1:
+                        a0 := a5
+                        a0 <<= 5
+                        a0 += t0            // ent = &entries[idx]
+                        t1 = mem32[a0 + 0]  // ent.key.tag
+                        if t1 == KVAL_NIL then
+                            a1 = mem64[stack + frame.nat_slot]
+                            goto .tfor_next_call // missing key -> ktable_next raises bad arg
+                        end
+                        if t1 == KVAL_STR then
+                            t1 = mem64[a0 + 8] // ek: *KStr
+                            if t1 == a4 then
+                                goto .tfor_next_p2_init
+                            end
+                            t1 = mem32[t1 + 20] // ek.hash
+                            a0 = mem32[a4 + 20] // ks.hash
+                            if t1 == a0 then
+                                a1 = mem64[stack + frame.nat_slot]
+                                goto .tfor_next_call // hash match ptr mismatch -> let ktable_next run kstr_eq
+                            end
+                        end
+                        a1 -= 1
+                        if a1 == 0 then
+                            a1 = mem64[stack + frame.nat_slot]
+                            goto .tfor_next_call
+                        end
+                        a5 += 1
+                        t1 := a3
+                        t1 -= 1
+                        a5 &= t1
+                        goto .tfor_next_p1
+                    .tfor_next_p2_init:
+                        a1 = mem64[stack + frame.nat_slot]
+                        if s_fuel == 0 then
+                            goto .fuel_zero
+                        end
+                        s_fuel -= 1
+                        // Phase 2: linear forward scan [idx + 1 ..< hcap) (NO wrap; skip NIL, TOMB, and ev==NIL!)
+                        a5 += 1
+                        a4 = -1
+                        a4 >>= 32           // 0xFFFFFFFF (KVAL_TOMB)
+                    .tfor_next_p2:
+                        if a5 >=u a3 then
+                            // End of hash table -> normal loop exit (fall through to OP_JMP)
+                            t0 = 0
+                            mem64[a1 + 48] = t0
+                            mem64[a1 + 56] = t0
+                            mem64[a1 + 64] = t0
+                            mem64[a1 + 72] = t0
+                            goto .dispatch
+                        end
+                        a0 := a5
+                        a0 <<= 5
+                        a0 += t0            // ent = &entries[hi]
+                        t1 = mem32[a0 + 0]  // ek.tag
+                        if t1 ~= KVAL_NIL then
+                            if t1 ~= a4 then
+                                t1 = mem32[a0 + 16] // ev.tag
+                                if t1 ~= KVAL_NIL then
+                                    // Found next live pair: R(A+2)=key, R(A+3)=key, R(A+4)=val, skip OP_JMP!
+                                    t0 = mem64[a0 + 0]
+                                    t1 = mem64[a0 + 8]
+                                    mem64[a1 + 32] = t0
+                                    mem64[a1 + 40] = t1
+                                    mem64[a1 + 48] = t0
+                                    mem64[a1 + 56] = t1
+                                    t0 = mem64[a0 + 16]
+                                    t1 = mem64[a0 + 24]
+                                    mem64[a1 + 64] = t0
+                                    mem64[a1 + 72] = t1
+                                    s_pc += 4
+                                    goto .dispatch
+                                end
+                            end
+                        end
+                        a5 += 1
+                        goto .tfor_next_p2
+                    end
+                end
+            .tfor_next_call:
                 if s_fuel == 0 then
                     goto .fuel_zero
                 end
@@ -2377,6 +2563,7 @@ vm_run_fast:
                     mem64[a1 + 72] = t0
                     goto .dispatch
                 end
+                s_fuel += 1                 // restore fuel before .slow re-executes!
                 a0 = mem32[s_pc - 4]
                 goto .slow
             end
