@@ -170,6 +170,9 @@ const OP_SET_LIST_W:   u32 = 55
 const OP_ADD_II:       u32 = 56
 const OP_FOR_LOOP_I1:  u32 = 57
 const OP_CONCAT_N:     u32 = 58
+const OP_SHLI:         u32 = 59
+const OP_SHRI:         u32 = 60
+const OP_BANDK:        u32 = 61
 
 const MULTRET:       u32 = 0xFFFF
 const F64_SIGN_MASK: u64 = 0x8000000000000000
@@ -608,7 +611,7 @@ function kbc_verify_code(p: *core.KProto): bool
     for pc in 0 ..< (clen as u64) do
         local ins: u32 = code[pc]
         local op: u32 = ins & 0xFF
-        if op > OP_CONCAT_N or op == OP_FOR_LOOP_I1 then
+        if op > OP_BANDK or op == OP_FOR_LOOP_I1 then
             return false
         end
         local a: u32 = (ins >> 8) & 0xFF
@@ -624,6 +627,10 @@ function kbc_verify_code(p: *core.KProto): bool
 
         if op == OP_MOVE or op == OP_UNM or op == OP_BNOT or op == OP_NOT or op == OP_LEN or op == OP_ADDI then
             if b >= mstk then return false end
+        elseif op == OP_SHLI or op == OP_SHRI then
+            if b >= mstk or cc > 63 then return false end
+        elseif op == OP_BANDK then
+            if b >= mstk or cc >= klen then return false end
         elseif op == OP_LOAD_NIL then
             if a + b >= mstk then return false end
         elseif op == OP_LOAD_BOOL then
@@ -4949,6 +4956,18 @@ export function vm_step_slow(vm: *core.VmState, instr: u32): i32
         end
     when OP_BAND, OP_BOR, OP_BXOR, OP_SHL, OP_SHR then
         if vm_exec_bitwise_tm(vm, op, base + a, slot(vm, base + b), slot(vm, base + cc)) < 0 then
+            return -1
+        end
+    when OP_SHLI, OP_SHRI then
+        local rv: core.KVal
+        rv.tag = KVAL_INT; rv.aux = 0; rv.data = (cc & 63) as u64
+        local bop: u32 = OP_SHL
+        if op == OP_SHRI then bop = OP_SHR end
+        if vm_exec_bitwise_tm(vm, bop, base + a, slot(vm, base + b), &rv) < 0 then
+            return -1
+        end
+    when OP_BANDK then
+        if vm_exec_bitwise_tm(vm, OP_BAND, base + a, slot(vm, base + b), &fr.closure.proto.consts[cc as u64]) < 0 then
             return -1
         end
     when OP_UNM, OP_BNOT then

@@ -94,6 +94,9 @@ const OP_FOR_LOOP:     u32 = 53  // iAsBx: numeric for loop on R(A..A+3); if con
 const OP_TFOR_CALL:    u32 = 54  // iABC:  generic for step on R(A..A+2), B=nvars -> R(A+3..), if nil pc += 1
 const OP_SET_LIST_W:   u32 = 55  // iABx:  R(A)[Bx] = R(A+1) (for table ctors with >255 positional items)
 const OP_CONCAT_N:     u32 = 58  // iABC:  R(A) = R(B) .. R(B+1) .. ... .. R(B+C-1) (C >= 2)
+const OP_SHLI:         u32 = 59  // iABC:  R(A) = R(B) << C (0 <= C <= 63)
+const OP_SHRI:         u32 = 60  // iABC:  R(A) = R(B) >> C (0 <= C <= 63)
+const OP_BANDK:        u32 = 61  // iABC:  R(A) = R(B) & K(C) (C = const idx < 256)
 
 const REG_DIRECT_MAX:  u32 = 240
 const MULTRET:         u32 = 0xFFFF
@@ -2348,6 +2351,44 @@ function parse_subexpr_to(c: *Compiler, dst: u32, min_prec: u32): bool
             if lhs_ty == TY_INT and c.last_expr_ty == TY_INT then c.last_expr_ty = TY_INT
             elseif lhs_ty == TY_ANY or c.last_expr_ty == TY_ANY then c.last_expr_ty = TY_ANY
             else c.last_expr_ty = TY_NUMBER end
+        elseif (op == TOK_SHL or op == TOK_SHR) and c.cur.kind == TOK_INT then
+            // Superinstruction: OP_SHLI / OP_SHRI dst, lhs_reg, imm6 when RHS is bare int literal in 0..63!
+            local imm_lp, _ = binop_prec(c.nxt.kind)
+            local iv: i64 = c.cur.ival
+            if (imm_lp == 0 or imm_lp < rp + 1) and iv >= 0 and iv <= 63 then
+                advance(c)
+                if op == TOK_SHL then emit_abc(c, OP_SHLI, dst, lhs_reg, iv as u32)
+                else emit_abc(c, OP_SHRI, dst, lhs_reg, iv as u32) end
+                lhs_reg = dst
+                c.last_expr_ty = TY_INT
+                continue
+            end
+            local rr, rtmp = parse_subexpr_reg(c, rp + 1)
+            if op == TOK_SHL then emit_abc(c, OP_SHL, dst, lhs_reg, rr)
+            else emit_abc(c, OP_SHR, dst, lhs_reg, rr) end
+            if rtmp then cur_fs(c).free_reg = saved_free end
+            lhs_reg = dst
+            c.last_expr_ty = TY_INT
+        elseif op == TOK_AMP and c.cur.kind == TOK_INT then
+            // Superinstruction: OP_BANDK dst, lhs_reg, K(ci) when RHS is a bare int literal & ci < 256!
+            local imm_lp, _ = binop_prec(c.nxt.kind)
+            if imm_lp == 0 or imm_lp < rp + 1 then
+                local kv: core.KVal
+                core.kval_set_int(&kv, c.cur.ival)
+                local ci: u32 = add_const(c, cur_fs(c), &kv)
+                if ci < 256 then
+                    advance(c)
+                    emit_abc(c, OP_BANDK, dst, lhs_reg, ci)
+                    lhs_reg = dst
+                    c.last_expr_ty = TY_INT
+                    continue
+                end
+            end
+            local rr, rtmp = parse_subexpr_reg(c, rp + 1)
+            emit_abc(c, OP_BAND, dst, lhs_reg, rr)
+            if rtmp then cur_fs(c).free_reg = saved_free end
+            lhs_reg = dst
+            c.last_expr_ty = TY_INT
         elseif op == TOK_CONCAT then
             // Coalesce right-associative `a .. b .. c ...` chains into single N-ary OP_CONCAT_N!
             if lhs_reg + 1 == saved_free and saved_free + 2 < REG_DIRECT_MAX then
@@ -3426,7 +3467,7 @@ function parse_expr_or_assign_stmt(c: *Compiler)
                     op == OP_MOVE or (op == OP_LOAD_BOOL and cc == 0) or op == OP_LOAD_I or op == OP_LOAD_K or
                     op == OP_GET_LOCAL_W or op == OP_GET_UPVAL or op == OP_GET_GLOBAL or
                     op == OP_GET_TABLE or op == OP_GET_FIELD or
-                    (op >= OP_ADD and op <= OP_LE) or op == OP_CONCAT_N
+                    (op >= OP_ADD and op <= OP_LE) or op == OP_CONCAT_N or op == OP_SHLI or op == OP_SHRI or op == OP_BANDK
                 ) then
                     // Only fold multi-insn expressions if no branch inside [start_pc..last_pc) could skip last_pc
                     local safe: bool = true

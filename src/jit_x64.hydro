@@ -93,6 +93,9 @@ const OP_FOR_PREP:     u32 = 52
 const OP_FOR_LOOP:     u32 = 53
 const OP_TFOR_CALL:    u32 = 54
 const OP_FOR_LOOP_I1:  u32 = 57
+const OP_SHLI:         u32 = 59
+const OP_SHRI:         u32 = 60
+const OP_BANDK:        u32 = 61
 
 const PROTO_VARARG: u32 = 1
 
@@ -805,11 +808,14 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                             else
                                 if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
                             end
-                        elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_SHL or kop == OP_SHR or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I or kop == OP_BNOT then
+                        elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_SHL or kop == OP_SHR or kop == OP_SHLI or kop == OP_SHRI or kop == OP_BANDK or kop == OP_ADDI or kop == OP_MOVE or kop == OP_LOAD_I or kop == OP_BNOT then
                             if ka >= for_base and ka <= var_reg then
                                 ok = false
                             else
                                 if pin_find_or_add(&tmp_regs[0], &tmp_cnt, ka) >= 4 then ok = false end
+                            end
+                            if ok and kop == OP_BANDK then
+                                if kc >= p.imm.const_len or p.consts[kc as u64].tag ~= KVAL_INT then ok = false end
                             end
                             if ok and (kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_BAND or kop == OP_BOR or kop == OP_BXOR or kop == OP_SHL or kop == OP_SHR) then
                                 if (kb >= for_base and kb < var_reg) or (kc >= for_base and kc < var_reg) then
@@ -818,7 +824,7 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                     if kb ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kb) >= 4 then ok = false end
                                     if kc ~= var_reg and pin_find_or_add(&tmp_regs[0], &tmp_cnt, kc) >= 4 then ok = false end
                                 end
-                            elseif ok and (kop == OP_ADDI or kop == OP_MOVE or kop == OP_BNOT) then
+                            elseif ok and (kop == OP_ADDI or kop == OP_SHLI or kop == OP_SHRI or kop == OP_BANDK or kop == OP_MOVE or kop == OP_BNOT) then
                                 if kb >= for_base and kb < var_reg then
                                     ok = false
                                 else
@@ -1474,7 +1480,7 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
                     local sc: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kc)
                     if pin_written[sc as u64] == 0 then pin_live_in[sc as u64] = 1 end
                 end
-            elseif kop == OP_ADDI or kop == OP_MOVE or kop == OP_BNOT then
+            elseif kop == OP_ADDI or kop == OP_SHLI or kop == OP_SHRI or kop == OP_BANDK or kop == OP_MOVE or kop == OP_BNOT then
                 if kb ~= var_reg then
                     local sb: u32 = pin_find_or_add(&pin_regs[0], &pin_cnt, kb)
                     if pin_written[sb as u64] == 0 then pin_live_in[sb as u64] = 1 end
@@ -1798,6 +1804,32 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
             if ka == kb then emit_xor_rr(jb, ga, gc)
             elseif ka == kc then emit_xor_rr(jb, ga, gb)
             else emit_mov_rr(jb, 0, gb); emit_xor_rr(jb, 0, gc); emit_mov_rr(jb, ga, 0) end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_BANDK then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            local kv: u64 = p.consts[kc as u64].data
+            if kv == 0xFFFFFFFF then
+                local rex32: u8 = (0x40 | (((gb >> 3) & 1) << 2) | ((ga >> 3) & 1)) as u8
+                if rex32 ~= 0x40 then jb_u8(jb, rex32) end
+                jb_u8(jb, 0x89)
+                jb_u8(jb, (0xC0 | ((gb & 7) << 3) | (ga & 7)) as u8)
+            else
+                if ka ~= kb then emit_mov_rr(jb, ga, gb) end
+                jb_u8(jb, 0x48); jb_u8(jb, 0xB8); jb_u64(jb, kv)
+                emit_and_rr(jb, ga, 0)
+            end
+            c_valid[sa as u64] = 0
+            def_mask = def_mask | ((1 as u32) << sa)
+        elseif kop == OP_SHLI or kop == OP_SHRI then
+            local ga: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, ka)
+            local gb: u32 = pin_lookup_gpr(&pin_regs[0], pin_cnt, var_reg, kb)
+            local sh: u8 = (kc & 63) as u8
+            if ka ~= kb then emit_mov_rr(jb, ga, gb) end
+            if sh ~= 0 then
+                if kop == OP_SHLI then emit_shl_ri8(jb, ga, sh) else emit_shr_ri8(jb, ga, sh) end
+            end
             c_valid[sa as u64] = 0
             def_mask = def_mask | ((1 as u32) << sa)
         elseif kop == OP_SHL or kop == OP_SHR then
@@ -5839,6 +5871,43 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
                 known_flt = clr_known_int(known_flt, a)
             elseif op == OP_LEN then
                 jit_emit_len(&jb, instr, pc, epi_sent)
+                known_int = set_known_int(known_int, a)
+                known_flt = clr_known_int(known_flt, a)
+            elseif op == OP_BANDK then
+                if cc >= p.imm.const_len or p.consts[cc as u64].tag ~= KVAL_INT then
+                    emit_deopt(&jb, pc, epi_sent)
+                else
+                    if not is_known_int(known_int, b) then
+                        emit_cmp_tag_rbx(&jb, db, KVAL_INT as u8)
+                        emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+                    end
+                    emit_ld_rax_rbx(&jb, db + 8)
+                    local kv: u64 = p.consts[cc as u64].data
+                    if kv == 0xFFFFFFFF then
+                        jb_u8(&jb, 0x89); jb_u8(&jb, 0xC0) // mov eax, eax
+                    else
+                        jb_u8(&jb, 0x48); jb_u8(&jb, 0xB9); jb_u64(&jb, kv)
+                        jb_u8(&jb, 0x48); jb_u8(&jb, 0x21); jb_u8(&jb, 0xC8) // and rax, rcx
+                    end
+                    emit_st_rbx_imm(&jb, da, KVAL_INT as i32)
+                    emit_st_rbx_rax(&jb, da + 8)
+                    known_int = set_known_int(known_int, b)
+                    known_int = set_known_int(known_int, a)
+                    known_flt = clr_known_int(known_flt, a)
+                end
+            elseif op == OP_SHLI or op == OP_SHRI then
+                if not is_known_int(known_int, b) then
+                    emit_cmp_tag_rbx(&jb, db, KVAL_INT as u8)
+                    emit_guard_deopt(&jb, 0x74, pc, epi_sent)
+                end
+                emit_ld_rax_rbx(&jb, db + 8)
+                local sh: u8 = (cc & 63) as u8
+                if sh ~= 0 then
+                    if op == OP_SHLI then emit_shl_ri8(&jb, 0, sh) else emit_shr_ri8(&jb, 0, sh) end
+                end
+                emit_st_rbx_imm(&jb, da, KVAL_INT as i32)
+                emit_st_rbx_rax(&jb, da + 8)
+                known_int = set_known_int(known_int, b)
                 known_int = set_known_int(known_int, a)
                 known_flt = clr_known_int(known_flt, a)
             elseif op == OP_ADDI then

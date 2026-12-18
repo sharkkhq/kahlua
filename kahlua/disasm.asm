@@ -79,6 +79,9 @@ OP_FOR_LOOP = 53
 OP_TFOR_CALL = 54
 OP_SET_LIST_W = 55
 OP_CONCAT_N = 58
+OP_SHLI = 59
+OP_SHRI = 60
+OP_BANDK = 61
 OP_ADD_II = 56
 OP_FOR_LOOP_I1 = 57
 struct DisBuf, layout=c
@@ -267,9 +270,9 @@ contract kahlua_vm_disasm_proto
 end
 end
 region text
-// @hydro-local db_ch b *DisBuf disasm.hydro 106 1 0 0 8 7
-// @hydro-local db_ch ch u8 disasm.hydro 106 1 1 0 1 7
-// @loc disasm.hydro:106
+// @hydro-local db_ch b *DisBuf disasm.hydro 109 1 0 0 8 7
+// @hydro-local db_ch ch u8 disasm.hydro 109 1 1 0 1 7
+// @loc disasm.hydro:109
 align 4
 db_ch:
     do
@@ -281,7 +284,7 @@ db_ch:
             r_s0 := a0
             r_s1 := a1
             r_s1 = zext8(r_s1)
-        // @loc disasm.hydro:107
+        // @loc disasm.hydro:110
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L1
@@ -291,7 +294,7 @@ db_ch:
             if t0 >=u t1 then
                 goto .L1
             end
-        // @loc disasm.hydro:108
+        // @loc disasm.hydro:111
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
             t0 = mem64[r_s0 + 8]
@@ -301,7 +304,7 @@ db_ch:
             t0 := r_s1
             mem8[t1] = t0
             .L1:
-        // @loc disasm.hydro:110
+        // @loc disasm.hydro:113
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
@@ -310,10 +313,10 @@ db_ch:
         ret
     end
 
-// @hydro-local db_c2 b *DisBuf disasm.hydro 113 1 0 0 8 7
-// @hydro-local db_c2 c0 u8 disasm.hydro 113 1 1 0 1 7
-// @hydro-local db_c2 c1 u8 disasm.hydro 113 1 2 0 1 7
-// @loc disasm.hydro:113
+// @hydro-local db_c2 b *DisBuf disasm.hydro 116 1 0 0 8 7
+// @hydro-local db_c2 c0 u8 disasm.hydro 116 1 1 0 1 7
+// @hydro-local db_c2 c1 u8 disasm.hydro 116 1 2 0 1 7
+// @loc disasm.hydro:116
 align 4
 db_c2:
     do
@@ -327,7 +330,7 @@ db_c2:
             r_s1 = zext8(r_s1)
             r_s2 := a2
             r_s2 = zext8(r_s2)
-        // @loc disasm.hydro:114
+        // @loc disasm.hydro:117
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L4
@@ -350,7 +353,7 @@ db_c2:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L3:
-        // @loc disasm.hydro:115
+        // @loc disasm.hydro:118
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L6
@@ -378,11 +381,11 @@ db_c2:
         ret
     end
 
-// @hydro-local db_c3 b *DisBuf disasm.hydro 118 1 0 0 8 7
-// @hydro-local db_c3 c0 u8 disasm.hydro 118 1 1 0 1 7
-// @hydro-local db_c3 c1 u8 disasm.hydro 118 1 2 0 1 7
-// @hydro-local db_c3 c2 u8 disasm.hydro 118 1 3 0 1 7
-// @loc disasm.hydro:118
+// @hydro-local db_c3 b *DisBuf disasm.hydro 121 1 0 0 8 7
+// @hydro-local db_c3 c0 u8 disasm.hydro 121 1 1 0 1 7
+// @hydro-local db_c3 c1 u8 disasm.hydro 121 1 2 0 1 7
+// @hydro-local db_c3 c2 u8 disasm.hydro 121 1 3 0 1 7
+// @loc disasm.hydro:121
 align 4
 db_c3:
     do
@@ -398,7 +401,7 @@ db_c3:
             r_s2 = zext8(r_s2)
             r_s3 := a3
             r_s3 = zext8(r_s3)
-        // @loc disasm.hydro:119
+        // @loc disasm.hydro:122
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L9
@@ -421,7 +424,7 @@ db_c3:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L8:
-        // @loc disasm.hydro:120
+        // @loc disasm.hydro:123
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L11
@@ -444,7 +447,7 @@ db_c3:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L10:
-        // @loc disasm.hydro:121
+        // @loc disasm.hydro:124
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L13
@@ -472,12 +475,12 @@ db_c3:
         ret
     end
 
-// @hydro-local db_c4 b *DisBuf disasm.hydro 124 1 0 0 8 7
-// @hydro-local db_c4 c0 u8 disasm.hydro 124 1 1 0 1 7
-// @hydro-local db_c4 c1 u8 disasm.hydro 124 1 2 0 1 7
-// @hydro-local db_c4 c2 u8 disasm.hydro 124 1 3 0 1 7
-// @hydro-local db_c4 c3 u8 disasm.hydro 124 1 4 0 1 7
-// @loc disasm.hydro:124
+// @hydro-local db_c4 b *DisBuf disasm.hydro 127 1 0 0 8 7
+// @hydro-local db_c4 c0 u8 disasm.hydro 127 1 1 0 1 7
+// @hydro-local db_c4 c1 u8 disasm.hydro 127 1 2 0 1 7
+// @hydro-local db_c4 c2 u8 disasm.hydro 127 1 3 0 1 7
+// @hydro-local db_c4 c3 u8 disasm.hydro 127 1 4 0 1 7
+// @loc disasm.hydro:127
 align 4
 db_c4:
     do
@@ -502,7 +505,7 @@ db_c4:
             r_s2 = zext8(r_s2)
             r_s3 := a3
             r_s3 = zext8(r_s3)
-        // @loc disasm.hydro:125
+        // @loc disasm.hydro:128
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L16
@@ -525,7 +528,7 @@ db_c4:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L15:
-        // @loc disasm.hydro:126
+        // @loc disasm.hydro:129
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L18
@@ -548,7 +551,7 @@ db_c4:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L17:
-        // @loc disasm.hydro:127
+        // @loc disasm.hydro:130
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L20
@@ -571,7 +574,7 @@ db_c4:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L19:
-        // @loc disasm.hydro:128
+        // @loc disasm.hydro:131
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L22
@@ -599,11 +602,11 @@ db_c4:
         ret
     end
 
-// @hydro-local db_bytes b *DisBuf disasm.hydro 131 1 2 0 8 7
-// @hydro-local db_bytes s const*u8 disasm.hydro 131 1 1 0 8 7
-// @hydro-local db_bytes n u64 disasm.hydro 131 1 3 0 8 7
-// @hydro-local db_bytes i u64 disasm.hydro 135 1 0 0 8 4
-// @loc disasm.hydro:131
+// @hydro-local db_bytes b *DisBuf disasm.hydro 134 1 2 0 8 7
+// @hydro-local db_bytes s const*u8 disasm.hydro 134 1 1 0 8 7
+// @hydro-local db_bytes n u64 disasm.hydro 134 1 3 0 8 7
+// @hydro-local db_bytes i u64 disasm.hydro 138 1 0 0 8 4
+// @loc disasm.hydro:134
 align 4
 db_bytes:
     do
@@ -615,13 +618,13 @@ db_bytes:
             r_s2 := a0
             r_s1 := a1
             r_s3 := a2
-        // @loc disasm.hydro:132
+        // @loc disasm.hydro:135
             t0 := r_s1
             if t0 == 0 then
-        // @loc disasm.hydro:133
+        // @loc disasm.hydro:136
             goto .L23
             end
-        // @loc disasm.hydro:135
+        // @loc disasm.hydro:138
             t0 = 0
             r_s0 := t0
             t0 := r_s3
@@ -631,7 +634,7 @@ db_bytes:
             if r_s0 >=u t1 then
                 goto .L26
             end
-        // @loc disasm.hydro:136
+        // @loc disasm.hydro:139
             t0 = mem8[r_s1 + r_s0]
             mem64[stack + frame.e1] = t0
             t0 = mem64[r_s2]
@@ -665,14 +668,14 @@ db_bytes:
         ret
     end
 
-// @hydro-local db_u64 b *DisBuf disasm.hydro 140 1 4 0 8 7
-// @hydro-local db_u64 v u64 disasm.hydro 140 1 1 0 8 7
-// @hydro-local db_u64 tmp [24]u8 disasm.hydro 145 0 0 0 24 2
-// @hydro-local db_u64 n u64 disasm.hydro 146 1 0 0 8 6
-// @hydro-local db_u64 u u64 disasm.hydro 147 1 1 0 8 6
-// @hydro-local db_u64 q u64 disasm.hydro 149 1 2 0 8 6
-// @hydro-local db_u64 r u64 disasm.hydro 150 1 3 0 8 6
-// @loc disasm.hydro:140
+// @hydro-local db_u64 b *DisBuf disasm.hydro 143 1 4 0 8 7
+// @hydro-local db_u64 v u64 disasm.hydro 143 1 1 0 8 7
+// @hydro-local db_u64 tmp [24]u8 disasm.hydro 148 0 0 0 24 2
+// @hydro-local db_u64 n u64 disasm.hydro 149 1 0 0 8 6
+// @hydro-local db_u64 u u64 disasm.hydro 150 1 1 0 8 6
+// @hydro-local db_u64 q u64 disasm.hydro 152 1 2 0 8 6
+// @hydro-local db_u64 r u64 disasm.hydro 153 1 3 0 8 6
+// @loc disasm.hydro:143
 align 4
 db_u64:
     do
@@ -683,9 +686,9 @@ db_u64:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[24], e0: u64, e1: u64), align 16
             r_s4 := a0
             r_s1 := a1
-        // @loc disasm.hydro:141
+        // @loc disasm.hydro:144
             if r_s1 == 0 then
-        // @loc disasm.hydro:142
+        // @loc disasm.hydro:145
             t0 = mem64[r_s4]
             if t0 == 0 then
                 goto .L31
@@ -708,25 +711,25 @@ db_u64:
             t0 += 1
             mem64[r_s4 + 8] = t0
             .L30:
-        // @loc disasm.hydro:143
+        // @loc disasm.hydro:146
             goto .L29
             end
-        // @loc disasm.hydro:145
-        // @loc disasm.hydro:146
-            r_s0 = 0
-        // @loc disasm.hydro:147
         // @loc disasm.hydro:148
+        // @loc disasm.hydro:149
+            r_s0 = 0
+        // @loc disasm.hydro:150
+        // @loc disasm.hydro:151
             .L32:
             if r_s1 <=u 0 then
                 goto .L33
             end
-        // @loc disasm.hydro:149
+        // @loc disasm.hydro:152
             a0 := r_s1
             a1 = 10
             invoke rt.rt_udiv_u64
             t0 := r0
             r_s2 := t0
-        // @loc disasm.hydro:150
+        // @loc disasm.hydro:153
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -736,26 +739,26 @@ db_u64:
             t0 = mem64[stack + frame.e0]
             t0 -= t1
             r_s3 := t0
-        // @loc disasm.hydro:151
+        // @loc disasm.hydro:154
             t0 := r_s3
             t0 += 48
             t0 = zext8(t0)
             addr_stack @t1, frame.l2
             mem8[t1 + r_s0] = t0
-        // @loc disasm.hydro:152
+        // @loc disasm.hydro:155
             r_s0 += 1
-        // @loc disasm.hydro:153
+        // @loc disasm.hydro:156
             r_s1 := r_s2
             goto .L32
             .L33:
-        // @loc disasm.hydro:155
+        // @loc disasm.hydro:158
             .L34:
             if r_s0 <=u 0 then
                 goto .L35
             end
-        // @loc disasm.hydro:156
+        // @loc disasm.hydro:159
             r_s0 -= 1
-        // @loc disasm.hydro:157
+        // @loc disasm.hydro:160
             addr_stack @t1, frame.l2
             t0 = mem8[t1 + r_s0]
             mem64[stack + frame.e0] = t0
@@ -788,9 +791,9 @@ db_u64:
         ret
     end
 
-// @hydro-local db_i64 b *DisBuf disasm.hydro 161 1 0 0 8 7
-// @hydro-local db_i64 v i64 disasm.hydro 161 1 1 0 8 7
-// @loc disasm.hydro:161
+// @hydro-local db_i64 b *DisBuf disasm.hydro 164 1 0 0 8 7
+// @hydro-local db_i64 v i64 disasm.hydro 164 1 1 0 8 7
+// @loc disasm.hydro:164
 align 4
 db_i64:
     do
@@ -801,9 +804,9 @@ db_i64:
         frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
             r_s0 := a0
             r_s1 := a1
-        // @loc disasm.hydro:162
+        // @loc disasm.hydro:165
             if r_s1 <s 0 then
-        // @loc disasm.hydro:163
+        // @loc disasm.hydro:166
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L40
@@ -826,7 +829,7 @@ db_i64:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L39:
-        // @loc disasm.hydro:164
+        // @loc disasm.hydro:167
             a0 := r_s0
             t0 = 0
             mem64[stack + frame.e0] = t0
@@ -837,7 +840,7 @@ db_i64:
             a1 := t0
             invoke db_u64
             else
-        // @loc disasm.hydro:166
+        // @loc disasm.hydro:169
             a0 := r_s0
             t0 := r_s1
             a1 := t0
@@ -848,8 +851,8 @@ db_i64:
         ret
     end
 
-// @hydro-local hex_digit nib u8 disasm.hydro 170 1 0 0 1 7
-// @loc disasm.hydro:170
+// @hydro-local hex_digit nib u8 disasm.hydro 173 1 0 0 1 7
+// @loc disasm.hydro:173
 align 4
 hex_digit:
     do
@@ -860,9 +863,9 @@ hex_digit:
         frame save abi.s0, align 16
             r_s0 := a0
             r_s0 = zext8(r_s0)
-        // @loc disasm.hydro:171
+        // @loc disasm.hydro:174
             if r_s0 <u 10 then
-        // @loc disasm.hydro:172
+        // @loc disasm.hydro:175
             t0 := r_s0
             t0 += 48
             t0 = zext8(t0)
@@ -870,7 +873,7 @@ hex_digit:
             r0 := t0
             goto .L41
             end
-        // @loc disasm.hydro:174
+        // @loc disasm.hydro:177
             t0 := r_s0
             t0 -= 10
             t0 = zext8(t0)
@@ -883,12 +886,12 @@ hex_digit:
         ret
     end
 
-// @hydro-local db_escaped_str b *DisBuf disasm.hydro 177 1 1 0 8 7
-// @hydro-local db_escaped_str ptr const*u8 disasm.hydro 177 1 3 0 8 7
-// @hydro-local db_escaped_str len u64 disasm.hydro 177 1 4 0 8 7
-// @hydro-local db_escaped_str i u64 disasm.hydro 180 1 2 0 8 4
-// @hydro-local db_escaped_str ch u8 disasm.hydro 181 1 0 0 1 6
-// @loc disasm.hydro:177
+// @hydro-local db_escaped_str b *DisBuf disasm.hydro 180 1 1 0 8 7
+// @hydro-local db_escaped_str ptr const*u8 disasm.hydro 180 1 3 0 8 7
+// @hydro-local db_escaped_str len u64 disasm.hydro 180 1 4 0 8 7
+// @hydro-local db_escaped_str i u64 disasm.hydro 183 1 2 0 8 4
+// @hydro-local db_escaped_str ch u8 disasm.hydro 184 1 0 0 1 6
+// @loc disasm.hydro:180
 align 4
 db_escaped_str:
     do
@@ -900,7 +903,7 @@ db_escaped_str:
             r_s1 := a0
             r_s3 := a1
             r_s4 := a2
-        // @loc disasm.hydro:178
+        // @loc disasm.hydro:181
             t0 = mem64[r_s1]
             if t0 == 0 then
                 goto .L44
@@ -923,10 +926,10 @@ db_escaped_str:
             t0 += 1
             mem64[r_s1 + 8] = t0
             .L43:
-        // @loc disasm.hydro:179
+        // @loc disasm.hydro:182
             t0 := r_s3
             if t0 ~= 0 then
-        // @loc disasm.hydro:180
+        // @loc disasm.hydro:183
             t0 = 0
             r_s2 := t0
             t0 := r_s4
@@ -936,50 +939,50 @@ db_escaped_str:
             if r_s2 >=u t1 then
                 goto .L47
             end
-        // @loc disasm.hydro:181
+        // @loc disasm.hydro:184
             t0 = mem8[r_s3 + r_s2]
             r_s0 := t0
-        // @loc disasm.hydro:182
+        // @loc disasm.hydro:185
             if r_s0 == 34 then
-        // @loc disasm.hydro:183
+        // @loc disasm.hydro:186
             a0 := r_s1
             a1 = 92
             a2 = 34
             invoke db_c2
             else
-        // @loc disasm.hydro:184
+        // @loc disasm.hydro:187
             if r_s0 == 92 then
-        // @loc disasm.hydro:185
+        // @loc disasm.hydro:188
             a0 := r_s1
             a1 = 92
             a2 = 92
             invoke db_c2
             else
-        // @loc disasm.hydro:186
+        // @loc disasm.hydro:189
             if r_s0 == 10 then
-        // @loc disasm.hydro:187
+        // @loc disasm.hydro:190
             a0 := r_s1
             a1 = 92
             a2 = 110
             invoke db_c2
             else
-        // @loc disasm.hydro:188
+        // @loc disasm.hydro:191
             if r_s0 == 13 then
-        // @loc disasm.hydro:189
+        // @loc disasm.hydro:192
             a0 := r_s1
             a1 = 92
             a2 = 114
             invoke db_c2
             else
-        // @loc disasm.hydro:190
+        // @loc disasm.hydro:193
             if r_s0 == 9 then
-        // @loc disasm.hydro:191
+        // @loc disasm.hydro:194
             a0 := r_s1
             a1 = 92
             a2 = 116
             invoke db_c2
             else
-        // @loc disasm.hydro:192
+        // @loc disasm.hydro:195
             if r_s0 <u 32 then
                 goto .L49
             end
@@ -987,7 +990,7 @@ db_escaped_str:
                 goto .L48
             end
             .L49:
-        // @loc disasm.hydro:193
+        // @loc disasm.hydro:196
             t0 := r_s1
             mem64[stack + frame.e1] = t0
             t0 = 92
@@ -1044,7 +1047,7 @@ db_escaped_str:
             invoke db_c4
             goto .L52
             .L48:
-        // @loc disasm.hydro:195
+        // @loc disasm.hydro:198
             t0 = mem64[r_s1]
             if t0 == 0 then
                 goto .L54
@@ -1078,7 +1081,7 @@ db_escaped_str:
             goto .L45
             .L47:
             end
-        // @loc disasm.hydro:199
+        // @loc disasm.hydro:202
             t0 = mem64[r_s1]
             if t0 == 0 then
                 goto .L56
@@ -1106,14 +1109,14 @@ db_escaped_str:
         ret
     end
 
-// @hydro-local db_frac6 b *DisBuf disasm.hydro 202 1 2 0 8 7
-// @hydro-local db_frac6 fdig u64 disasm.hydro 202 1 0 0 8 7
-// @hydro-local db_frac6 fbuf [8]u8 disasm.hydro 203 0 0 0 8 2
-// @hydro-local db_frac6 rem u64 disasm.hydro 204 1 1 0 8 6
-// @hydro-local db_frac6 k u64 disasm.hydro 205 1 0 0 8 6
-// @hydro-local db_frac6 flen u64 disasm.hydro 211 1 0 0 8 6
-// @hydro-local db_frac6 i u64 disasm.hydro 215 1 1 0 8 4
-// @loc disasm.hydro:202
+// @hydro-local db_frac6 b *DisBuf disasm.hydro 205 1 2 0 8 7
+// @hydro-local db_frac6 fdig u64 disasm.hydro 205 1 0 0 8 7
+// @hydro-local db_frac6 fbuf [8]u8 disasm.hydro 206 0 0 0 8 2
+// @hydro-local db_frac6 rem u64 disasm.hydro 207 1 1 0 8 6
+// @hydro-local db_frac6 k u64 disasm.hydro 208 1 0 0 8 6
+// @hydro-local db_frac6 flen u64 disasm.hydro 214 1 0 0 8 6
+// @hydro-local db_frac6 i u64 disasm.hydro 218 1 1 0 8 4
+// @loc disasm.hydro:205
 align 4
 db_frac6:
     do
@@ -1124,19 +1127,19 @@ db_frac6:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l2: u64, e0: u64, e1: u64, e2: u64), align 16
             r_s2 := a0
             r_s0 := a1
-        // @loc disasm.hydro:203
-        // @loc disasm.hydro:204
-            r_s1 := r_s0
-        // @loc disasm.hydro:205
-            r_s0 = 6
         // @loc disasm.hydro:206
+        // @loc disasm.hydro:207
+            r_s1 := r_s0
+        // @loc disasm.hydro:208
+            r_s0 = 6
+        // @loc disasm.hydro:209
             .L58:
             if r_s0 <=u 0 then
                 goto .L59
             end
-        // @loc disasm.hydro:207
+        // @loc disasm.hydro:210
             r_s0 -= 1
-        // @loc disasm.hydro:208
+        // @loc disasm.hydro:211
             a0 := r_s1
             a1 = 10
             invoke rt.rt_umod_u64
@@ -1145,7 +1148,7 @@ db_frac6:
             t0 = zext8(t0)
             addr_stack @t1, frame.l2
             mem8[t1 + r_s0] = t0
-        // @loc disasm.hydro:209
+        // @loc disasm.hydro:212
             a0 := r_s1
             a1 = 10
             invoke rt.rt_udiv_u64
@@ -1153,9 +1156,9 @@ db_frac6:
             r_s1 := t0
             goto .L58
             .L59:
-        // @loc disasm.hydro:211
+        // @loc disasm.hydro:214
             r_s0 = 6
-        // @loc disasm.hydro:212
+        // @loc disasm.hydro:215
             .L60:
             if r_s0 <=u 1 then
                 goto .L61
@@ -1167,11 +1170,11 @@ db_frac6:
             if t0 ~= 48 then
                 goto .L61
             end
-        // @loc disasm.hydro:213
+        // @loc disasm.hydro:216
             r_s0 -= 1
             goto .L60
             .L61:
-        // @loc disasm.hydro:215
+        // @loc disasm.hydro:218
             t0 = 0
             r_s1 := t0
             t0 := r_s0
@@ -1181,7 +1184,7 @@ db_frac6:
             if r_s1 >=u t1 then
                 goto .L64
             end
-        // @loc disasm.hydro:216
+        // @loc disasm.hydro:219
             addr_stack @t1, frame.l2
             t0 = mem8[t1 + r_s1]
             mem64[stack + frame.e1] = t0
@@ -1216,30 +1219,30 @@ db_frac6:
         ret
     end
 
-// @hydro-local db_f64 b *DisBuf disasm.hydro 220 1 2 0 8 7
-// @hydro-local db_f64 bits u64 disasm.hydro 220 1 0 0 8 7
-// @hydro-local db_f64 abs_bits u64 disasm.hydro 228 1 4 0 8 6
-// @hydro-local db_f64 exp_bits u64 disasm.hydro 238 0 0 0 8 2
-// @hydro-local db_f64 p2 u64 disasm.hydro 240 0 0 8 8 2
-// @hydro-local db_f64 p4 u64 disasm.hydro 241 0 0 16 8 2
-// @hydro-local db_f64 p8 u64 disasm.hydro 242 0 0 24 8 2
-// @hydro-local db_f64 p16 u64 disasm.hydro 243 1 3 0 8 6
-// @hydro-local db_f64 v u64 disasm.hydro 244 1 0 0 8 6
-// @hydro-local db_f64 exp10 i64 disasm.hydro 245 1 1 0 8 6
-// @hydro-local db_f64 inv16 u64 disasm.hydro 268 0 0 32 8 2
-// @hydro-local db_f64 inv8 u64 disasm.hydro 269 0 0 40 8 2
-// @hydro-local db_f64 inv4 u64 disasm.hydro 270 0 0 48 8 2
-// @hydro-local db_f64 inv2 u64 disasm.hydro 271 0 0 56 8 2
-// @hydro-local db_f64 scale_s u64 disasm.hydro 297 1 3 0 8 6
-// @hydro-local db_f64 scaled i64 disasm.hydro 298 1 0 0 8 6
-// @hydro-local db_f64 lead u64 disasm.hydro 303 1 3 0 8 6
-// @hydro-local db_f64 fdig_s u64 disasm.hydro 304 1 0 0 8 6
-// @hydro-local db_f64 ipart_f u64 disasm.hydro 318 1 0 0 8 6
-// @hydro-local db_f64 ipart i64 disasm.hydro 319 1 1 0 8 6
-// @hydro-local db_f64 frac u64 disasm.hydro 320 1 0 0 8 6
-// @hydro-local db_f64 scale u64 disasm.hydro 321 1 3 0 8 6
-// @hydro-local db_f64 fdig i64 disasm.hydro 322 1 0 0 8 6
-// @loc disasm.hydro:220
+// @hydro-local db_f64 b *DisBuf disasm.hydro 223 1 2 0 8 7
+// @hydro-local db_f64 bits u64 disasm.hydro 223 1 0 0 8 7
+// @hydro-local db_f64 abs_bits u64 disasm.hydro 231 1 4 0 8 6
+// @hydro-local db_f64 exp_bits u64 disasm.hydro 241 0 0 0 8 2
+// @hydro-local db_f64 p2 u64 disasm.hydro 243 0 0 8 8 2
+// @hydro-local db_f64 p4 u64 disasm.hydro 244 0 0 16 8 2
+// @hydro-local db_f64 p8 u64 disasm.hydro 245 0 0 24 8 2
+// @hydro-local db_f64 p16 u64 disasm.hydro 246 1 3 0 8 6
+// @hydro-local db_f64 v u64 disasm.hydro 247 1 0 0 8 6
+// @hydro-local db_f64 exp10 i64 disasm.hydro 248 1 1 0 8 6
+// @hydro-local db_f64 inv16 u64 disasm.hydro 271 0 0 32 8 2
+// @hydro-local db_f64 inv8 u64 disasm.hydro 272 0 0 40 8 2
+// @hydro-local db_f64 inv4 u64 disasm.hydro 273 0 0 48 8 2
+// @hydro-local db_f64 inv2 u64 disasm.hydro 274 0 0 56 8 2
+// @hydro-local db_f64 scale_s u64 disasm.hydro 300 1 3 0 8 6
+// @hydro-local db_f64 scaled i64 disasm.hydro 301 1 0 0 8 6
+// @hydro-local db_f64 lead u64 disasm.hydro 306 1 3 0 8 6
+// @hydro-local db_f64 fdig_s u64 disasm.hydro 307 1 0 0 8 6
+// @hydro-local db_f64 ipart_f u64 disasm.hydro 321 1 0 0 8 6
+// @hydro-local db_f64 ipart i64 disasm.hydro 322 1 1 0 8 6
+// @hydro-local db_f64 frac u64 disasm.hydro 323 1 0 0 8 6
+// @hydro-local db_f64 scale u64 disasm.hydro 324 1 3 0 8 6
+// @hydro-local db_f64 fdig i64 disasm.hydro 325 1 0 0 8 6
+// @loc disasm.hydro:223
 align 4
 db_f64:
     do
@@ -1250,26 +1253,26 @@ db_f64:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l10: u64, l11: u64, l12: u64, l13: u64, e0: u64, e1: u64), align 16
             r_s2 := a0
             r_s0 := a1
-        // @loc disasm.hydro:221
+        // @loc disasm.hydro:224
             a0 := r_s0
             invoke core.f64_is_nan
             t0 := r0
             if t0 ~= 0 then
-        // @loc disasm.hydro:222
+        // @loc disasm.hydro:225
             a0 := r_s2
             a1 = 110
             a2 = 97
             a3 = 110
             invoke db_c3
-        // @loc disasm.hydro:223
+        // @loc disasm.hydro:226
             goto .L67
             end
-        // @loc disasm.hydro:225
+        // @loc disasm.hydro:228
             t0 := r_s0
             movi @t1, 9223372036854775808
             t0 &= t1
             if t0 ~= 0 then
-        // @loc disasm.hydro:226
+        // @loc disasm.hydro:229
             t0 = mem64[r_s2]
             if t0 == 0 then
                 goto .L69
@@ -1293,42 +1296,42 @@ db_f64:
             mem64[r_s2 + 8] = t0
             .L68:
             end
-        // @loc disasm.hydro:228
+        // @loc disasm.hydro:231
             t0 := r_s0
             movi @t1, 9223372036854775807
             t0 &= t1
             r_s4 := t0
-        // @loc disasm.hydro:229
+        // @loc disasm.hydro:232
             a0 := r_s4
             invoke core.f64_is_inf
             t0 := r0
             if t0 ~= 0 then
-        // @loc disasm.hydro:230
+        // @loc disasm.hydro:233
             a0 := r_s2
             a1 = 105
             a2 = 110
             a3 = 102
             invoke db_c3
-        // @loc disasm.hydro:231
+        // @loc disasm.hydro:234
             goto .L67
             end
-        // @loc disasm.hydro:233
+        // @loc disasm.hydro:236
             if r_s4 == 0 then
-        // @loc disasm.hydro:234
+        // @loc disasm.hydro:237
             a0 := r_s2
             a1 = 48
             a2 = 46
             a3 = 48
             invoke db_c3
-        // @loc disasm.hydro:235
+        // @loc disasm.hydro:238
             goto .L67
             end
-        // @loc disasm.hydro:238
+        // @loc disasm.hydro:241
             t0 := r_s4
             t0 >>= 52
             t0 &= 2047
             mem64[stack + frame.l3] = t0
-        // @loc disasm.hydro:239
+        // @loc disasm.hydro:242
             if t0 >=u 1086 then
                 goto .L71
             end
@@ -1340,38 +1343,38 @@ db_f64:
                 goto .L70
             end
             .L71:
-        // @loc disasm.hydro:240
+        // @loc disasm.hydro:243
             movi @a0, 4621819117588971520
             movi @a1, 4621819117588971520
             invoke rt.rt_f64_mul
             t0 := r0
             mem64[stack + frame.l4] = t0
-        // @loc disasm.hydro:241
+        // @loc disasm.hydro:244
             a0 := t0
             a1 := t0
             invoke rt.rt_f64_mul
             t0 := r0
             mem64[stack + frame.l5] = t0
-        // @loc disasm.hydro:242
+        // @loc disasm.hydro:245
             a0 := t0
             a1 := t0
             invoke rt.rt_f64_mul
             t0 := r0
             mem64[stack + frame.l6] = t0
-        // @loc disasm.hydro:243
+        // @loc disasm.hydro:246
             a0 := t0
             a1 := t0
             invoke rt.rt_f64_mul
             t0 := r0
             r_s3 := t0
-        // @loc disasm.hydro:244
+        // @loc disasm.hydro:247
             r_s0 := r_s4
-        // @loc disasm.hydro:245
+        // @loc disasm.hydro:248
             r_s1 = 0
-        // @loc disasm.hydro:246
+        // @loc disasm.hydro:249
             t0 = mem64[stack + frame.l3]
             if t0 >=u 1086 then
-        // @loc disasm.hydro:247
+        // @loc disasm.hydro:250
             .L72:
             a0 := r_s0
             a1 := r_s3
@@ -1380,102 +1383,102 @@ db_f64:
             if t0 <s 0 then
                 goto .L73
             end
-        // @loc disasm.hydro:248
+        // @loc disasm.hydro:251
             a0 := r_s0
             a1 := r_s3
             invoke rt.rt_f64_div
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:249
+        // @loc disasm.hydro:252
             r_s1 += 16
             goto .L72
             .L73:
-        // @loc disasm.hydro:251
+        // @loc disasm.hydro:254
             a0 := r_s0
             a1 = mem64[stack + frame.l6]
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 >=s 0 then
-        // @loc disasm.hydro:252
-            a0 := r_s0
-            a1 = mem64[stack + frame.l6]
-            invoke rt.rt_f64_div
-            t0 := r0
-            r_s0 := t0
-        // @loc disasm.hydro:253
-            r_s1 += 8
-            end
         // @loc disasm.hydro:255
             a0 := r_s0
+            a1 = mem64[stack + frame.l6]
+            invoke rt.rt_f64_div
+            t0 := r0
+            r_s0 := t0
+        // @loc disasm.hydro:256
+            r_s1 += 8
+            end
+        // @loc disasm.hydro:258
+            a0 := r_s0
             a1 = mem64[stack + frame.l5]
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 >=s 0 then
-        // @loc disasm.hydro:256
-            a0 := r_s0
-            a1 = mem64[stack + frame.l5]
-            invoke rt.rt_f64_div
-            t0 := r0
-            r_s0 := t0
-        // @loc disasm.hydro:257
-            r_s1 += 4
-            end
         // @loc disasm.hydro:259
             a0 := r_s0
+            a1 = mem64[stack + frame.l5]
+            invoke rt.rt_f64_div
+            t0 := r0
+            r_s0 := t0
+        // @loc disasm.hydro:260
+            r_s1 += 4
+            end
+        // @loc disasm.hydro:262
+            a0 := r_s0
             a1 = mem64[stack + frame.l4]
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 >=s 0 then
-        // @loc disasm.hydro:260
-            a0 := r_s0
-            a1 = mem64[stack + frame.l4]
-            invoke rt.rt_f64_div
-            t0 := r0
-            r_s0 := t0
-        // @loc disasm.hydro:261
-            r_s1 += 2
-            end
         // @loc disasm.hydro:263
             a0 := r_s0
+            a1 = mem64[stack + frame.l4]
+            invoke rt.rt_f64_div
+            t0 := r0
+            r_s0 := t0
+        // @loc disasm.hydro:264
+            r_s1 += 2
+            end
+        // @loc disasm.hydro:266
+            a0 := r_s0
             movi @a1, 4621819117588971520
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 >=s 0 then
-        // @loc disasm.hydro:264
+        // @loc disasm.hydro:267
             a0 := r_s0
             movi @a1, 4621819117588971520
             invoke rt.rt_f64_div
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:265
+        // @loc disasm.hydro:268
             r_s1 += 1
             end
             else
-        // @loc disasm.hydro:268
+        // @loc disasm.hydro:271
             movi @a0, 4607182418800017408
             a1 := r_s3
             invoke rt.rt_f64_div
             t0 := r0
             mem64[stack + frame.l10] = t0
-        // @loc disasm.hydro:269
+        // @loc disasm.hydro:272
             movi @a0, 4607182418800017408
             a1 = mem64[stack + frame.l6]
             invoke rt.rt_f64_div
             t0 := r0
             mem64[stack + frame.l11] = t0
-        // @loc disasm.hydro:270
+        // @loc disasm.hydro:273
             movi @a0, 4607182418800017408
             a1 = mem64[stack + frame.l5]
             invoke rt.rt_f64_div
             t0 := r0
             mem64[stack + frame.l12] = t0
-        // @loc disasm.hydro:271
+        // @loc disasm.hydro:274
             movi @a0, 4607182418800017408
             a1 = mem64[stack + frame.l4]
             invoke rt.rt_f64_div
             t0 := r0
             mem64[stack + frame.l13] = t0
-        // @loc disasm.hydro:272
+        // @loc disasm.hydro:275
             .L74:
             a0 := r_s0
             a1 = mem64[stack + frame.l10]
@@ -1484,62 +1487,62 @@ db_f64:
             if t0 >=s 0 then
                 goto .L75
             end
-        // @loc disasm.hydro:273
+        // @loc disasm.hydro:276
             a0 := r_s0
             a1 := r_s3
             invoke rt.rt_f64_mul
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:274
+        // @loc disasm.hydro:277
             r_s1 -= 16
             goto .L74
             .L75:
-        // @loc disasm.hydro:276
+        // @loc disasm.hydro:279
             a0 := r_s0
             a1 = mem64[stack + frame.l11]
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 <s 0 then
-        // @loc disasm.hydro:277
+        // @loc disasm.hydro:280
             a0 := r_s0
             a1 = mem64[stack + frame.l6]
             invoke rt.rt_f64_mul
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:278
+        // @loc disasm.hydro:281
             r_s1 -= 8
             end
-        // @loc disasm.hydro:280
+        // @loc disasm.hydro:283
             a0 := r_s0
             a1 = mem64[stack + frame.l12]
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 <s 0 then
-        // @loc disasm.hydro:281
+        // @loc disasm.hydro:284
             a0 := r_s0
             a1 = mem64[stack + frame.l5]
             invoke rt.rt_f64_mul
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:282
+        // @loc disasm.hydro:285
             r_s1 -= 4
             end
-        // @loc disasm.hydro:284
+        // @loc disasm.hydro:287
             a0 := r_s0
             a1 = mem64[stack + frame.l13]
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 <s 0 then
-        // @loc disasm.hydro:285
+        // @loc disasm.hydro:288
             a0 := r_s0
             a1 = mem64[stack + frame.l4]
             invoke rt.rt_f64_mul
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:286
+        // @loc disasm.hydro:289
             r_s1 -= 2
             end
-        // @loc disasm.hydro:288
+        // @loc disasm.hydro:291
             .L76:
             a0 := r_s0
             movi @a1, 4607182418800017408
@@ -1548,38 +1551,38 @@ db_f64:
             if t0 >=s 0 then
                 goto .L77
             end
-        // @loc disasm.hydro:289
+        // @loc disasm.hydro:292
             a0 := r_s0
             movi @a1, 4621819117588971520
             invoke rt.rt_f64_mul
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:290
+        // @loc disasm.hydro:293
             r_s1 -= 1
             goto .L76
             .L77:
-        // @loc disasm.hydro:292
+        // @loc disasm.hydro:295
             a0 := r_s0
             movi @a1, 4621819117588971520
             invoke rt.rt_f64_cmp
             t0 := r0
             if t0 >=s 0 then
-        // @loc disasm.hydro:293
+        // @loc disasm.hydro:296
             a0 := r_s0
             movi @a1, 4621819117588971520
             invoke rt.rt_f64_div
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:294
+        // @loc disasm.hydro:297
             r_s1 += 1
             end
             end
-        // @loc disasm.hydro:297
+        // @loc disasm.hydro:300
             movi @a0, 1000000
             invoke rt.rt_i64_to_f64
             t0 := r0
             r_s3 := t0
-        // @loc disasm.hydro:298
+        // @loc disasm.hydro:301
             a0 := r_s0
             a1 := r_s3
             invoke rt.rt_f64_mul
@@ -1596,29 +1599,29 @@ db_f64:
             invoke rt.rt_f64_to_i64
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:299
+        // @loc disasm.hydro:302
             movi @t0, 10000000
             if r_s0 >=s t0 then
-        // @loc disasm.hydro:300
+        // @loc disasm.hydro:303
             movi @r_s0, 1000000
-        // @loc disasm.hydro:301
+        // @loc disasm.hydro:304
             r_s1 += 1
             end
-        // @loc disasm.hydro:303
+        // @loc disasm.hydro:306
             t0 := r_s0
             a0 := t0
             movi @a1, 1000000
             invoke rt.rt_udiv_u64
             t0 := r0
             r_s3 := t0
-        // @loc disasm.hydro:304
+        // @loc disasm.hydro:307
             t0 := r_s0
             a0 := t0
             movi @a1, 1000000
             invoke rt.rt_umod_u64
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:305
+        // @loc disasm.hydro:308
             t0 := r_s3
             t0 += 48
             t0 = zext8(t0)
@@ -1645,9 +1648,9 @@ db_f64:
             t0 += 1
             mem64[r_s2 + 8] = t0
             .L78:
-        // @loc disasm.hydro:306
+        // @loc disasm.hydro:309
             if r_s0 >u 0 then
-        // @loc disasm.hydro:307
+        // @loc disasm.hydro:310
             t0 = mem64[r_s2]
             if t0 == 0 then
                 goto .L81
@@ -1670,12 +1673,12 @@ db_f64:
             t0 += 1
             mem64[r_s2 + 8] = t0
             .L80:
-        // @loc disasm.hydro:308
+        // @loc disasm.hydro:311
             a0 := r_s2
             a1 := r_s0
             invoke db_frac6
             end
-        // @loc disasm.hydro:310
+        // @loc disasm.hydro:313
             t0 = mem64[r_s2]
             if t0 == 0 then
                 goto .L83
@@ -1698,9 +1701,9 @@ db_f64:
             t0 += 1
             mem64[r_s2 + 8] = t0
             .L82:
-        // @loc disasm.hydro:311
+        // @loc disasm.hydro:314
             if r_s1 >=s 0 then
-        // @loc disasm.hydro:312
+        // @loc disasm.hydro:315
             t0 = mem64[r_s2]
             if t0 == 0 then
                 goto .L85
@@ -1724,35 +1727,35 @@ db_f64:
             mem64[r_s2 + 8] = t0
             .L84:
             end
-        // @loc disasm.hydro:314
+        // @loc disasm.hydro:317
             a0 := r_s2
             a1 := r_s1
             invoke db_i64
-        // @loc disasm.hydro:315
+        // @loc disasm.hydro:318
             goto .L67
             .L70:
-        // @loc disasm.hydro:318
+        // @loc disasm.hydro:321
             a0 := r_s4
             invoke rt.rt_f64_floor
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:319
+        // @loc disasm.hydro:322
             a0 := r_s0
             invoke rt.rt_f64_to_i64
             t0 := r0
             r_s1 := t0
-        // @loc disasm.hydro:320
+        // @loc disasm.hydro:323
             a0 := r_s4
             a1 := r_s0
             invoke rt.rt_f64_sub
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:321
+        // @loc disasm.hydro:324
             movi @a0, 1000000
             invoke rt.rt_i64_to_f64
             t0 := r0
             r_s3 := t0
-        // @loc disasm.hydro:322
+        // @loc disasm.hydro:325
             a0 := r_s0
             a1 := r_s3
             invoke rt.rt_f64_mul
@@ -1769,19 +1772,19 @@ db_f64:
             invoke rt.rt_f64_to_i64
             t0 := r0
             r_s0 := t0
-        // @loc disasm.hydro:323
+        // @loc disasm.hydro:326
             movi @t0, 1000000
             if r_s0 >=s t0 then
-        // @loc disasm.hydro:324
+        // @loc disasm.hydro:327
             r_s1 += 1
-        // @loc disasm.hydro:325
+        // @loc disasm.hydro:328
             r_s0 = 0
             end
-        // @loc disasm.hydro:327
+        // @loc disasm.hydro:330
             a0 := r_s2
             a1 := r_s1
             invoke db_i64
-        // @loc disasm.hydro:328
+        // @loc disasm.hydro:331
             t0 = mem64[r_s2]
             if t0 == 0 then
                 goto .L87
@@ -1804,9 +1807,9 @@ db_f64:
             t0 += 1
             mem64[r_s2 + 8] = t0
             .L86:
-        // @loc disasm.hydro:329
+        // @loc disasm.hydro:332
             if r_s0 <=s 0 then
-        // @loc disasm.hydro:330
+        // @loc disasm.hydro:333
             t0 = mem64[r_s2]
             if t0 == 0 then
                 goto .L89
@@ -1830,7 +1833,7 @@ db_f64:
             mem64[r_s2 + 8] = t0
             .L88:
             else
-        // @loc disasm.hydro:332
+        // @loc disasm.hydro:335
             a0 := r_s2
             t0 := r_s0
             a1 := t0
@@ -1841,10 +1844,10 @@ db_f64:
         ret
     end
 
-// @hydro-local db_kval b *DisBuf disasm.hydro 336 1 0 0 8 7
-// @hydro-local db_kval kv const*core.KVal disasm.hydro 336 1 1 0 8 7
-// @hydro-local db_kval ks *core.KStr disasm.hydro 357 1 1 0 8 6
-// @loc disasm.hydro:336
+// @hydro-local db_kval b *DisBuf disasm.hydro 339 1 0 0 8 7
+// @hydro-local db_kval kv const*core.KVal disasm.hydro 339 1 1 0 8 7
+// @hydro-local db_kval ks *core.KStr disasm.hydro 360 1 1 0 8 6
+// @loc disasm.hydro:339
 align 4
 db_kval:
     do
@@ -1855,10 +1858,10 @@ db_kval:
         frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), outargs 48, align 16
             r_s0 := a0
             r_s1 := a1
-        // @loc disasm.hydro:337
+        // @loc disasm.hydro:340
             t0 := r_s1
             if t0 == 0 then
-        // @loc disasm.hydro:338
+        // @loc disasm.hydro:341
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto _L92
@@ -1881,10 +1884,10 @@ db_kval:
             t0 += 1
             mem64[r_s0 + 8] = t0
             _L91:
-        // @loc disasm.hydro:339
+        // @loc disasm.hydro:342
             goto _L90
             end
-        // @loc disasm.hydro:341
+        // @loc disasm.hydro:344
             t0 = mem32[r_s1]
             if t0 >=u 11 then
                 goto _L102
@@ -1898,7 +1901,7 @@ db_kval:
                 br @t1 // advise:jumptable db_kval__jt_1
             end
             _L93:
-        // @loc disasm.hydro:343
+        // @loc disasm.hydro:346
             a0 := r_s0
             a1 = 110
             a2 = 105
@@ -1906,10 +1909,10 @@ db_kval:
             invoke db_c3
             goto _L101
             _L94:
-        // @loc disasm.hydro:345
+        // @loc disasm.hydro:348
             t0 = mem32[r_s1 + 4]
             if t0 ~= 0 then
-        // @loc disasm.hydro:346
+        // @loc disasm.hydro:349
             a0 := r_s0
             a1 = 116
             a2 = 114
@@ -1924,7 +1927,7 @@ db_kval:
             end
             invoke db_c4
             else
-        // @loc disasm.hydro:348
+        // @loc disasm.hydro:351
             a0 := r_s0
             a1 = 102
             a2 = 97
@@ -1938,7 +1941,7 @@ db_kval:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:349
+        // @loc disasm.hydro:352
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto _L104
@@ -1964,27 +1967,27 @@ db_kval:
             end
             goto _L101
             _L95:
-        // @loc disasm.hydro:352
+        // @loc disasm.hydro:355
             a0 := r_s0
             t0 = mem64[r_s1 + 8]
             a1 := t0
             invoke db_i64
             goto _L101
             _L96:
-        // @loc disasm.hydro:354
+        // @loc disasm.hydro:357
             a0 := r_s0
             t0 = mem64[r_s1 + 8]
             a1 := t0
             invoke db_f64
             goto _L101
             _L97:
-        // @loc disasm.hydro:356
+        // @loc disasm.hydro:359
             t0 = mem64[r_s1 + 8]
             if t0 ~= 0 then
-        // @loc disasm.hydro:357
+        // @loc disasm.hydro:360
             t0 = mem64[r_s1 + 8]
             r_s1 := t0
-        // @loc disasm.hydro:358
+        // @loc disasm.hydro:361
             a0 := r_s0
             t0 = mem64[r_s1 + 24]
             a1 := t0
@@ -1992,7 +1995,7 @@ db_kval:
             a2 := t0
             invoke db_escaped_str
             else
-        // @loc disasm.hydro:360
+        // @loc disasm.hydro:363
             a0 := r_s0
             a1 = 34
             a2 = 34
@@ -2000,7 +2003,7 @@ db_kval:
             end
             goto _L101
             _L98:
-        // @loc disasm.hydro:363
+        // @loc disasm.hydro:366
             a0 := r_s0
             a1 = 116
             a2 = 97
@@ -2014,7 +2017,7 @@ db_kval:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:364
+        // @loc disasm.hydro:367
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto _L106
@@ -2039,7 +2042,7 @@ db_kval:
             _L105:
             goto _L101
             _L99:
-        // @loc disasm.hydro:366
+        // @loc disasm.hydro:369
             a0 := r_s0
             a1 = 102
             a2 = 117
@@ -2053,7 +2056,7 @@ db_kval:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:367
+        // @loc disasm.hydro:370
             a0 := r_s0
             a1 = 116
             a2 = 105
@@ -2069,7 +2072,7 @@ db_kval:
             invoke db_c4
             goto _L101
             _L100:
-        // @loc disasm.hydro:369
+        // @loc disasm.hydro:372
             a0 := r_s0
             a1 = 116
             a2 = 104
@@ -2083,14 +2086,14 @@ db_kval:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:370
+        // @loc disasm.hydro:373
             a0 := r_s0
             a1 = 97
             a2 = 100
             invoke db_c2
             goto _L101
             _L102:
-        // @loc disasm.hydro:372
+        // @loc disasm.hydro:375
             a0 := r_s0
             a1 = 117
             a2 = 115
@@ -2104,7 +2107,7 @@ db_kval:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:373
+        // @loc disasm.hydro:376
             a0 := r_s0
             a1 = 100
             a2 = 97
@@ -2138,9 +2141,9 @@ db_kval__jt_1:
     dword _L100 - db_kval__jt_1
     dword _L99 - db_kval__jt_1
 
-// @hydro-local emit_op_name b *DisBuf disasm.hydro 379 1 0 0 8 7
-// @hydro-local emit_op_name op u32 disasm.hydro 379 1 1 0 4 7
-// @loc disasm.hydro:379
+// @hydro-local emit_op_name b *DisBuf disasm.hydro 382 1 0 0 8 7
+// @hydro-local emit_op_name op u32 disasm.hydro 382 1 1 0 4 7
+// @loc disasm.hydro:382
 align 4
 emit_op_name:
     do
@@ -2152,10 +2155,10 @@ emit_op_name:
             r_s0 := a0
             r_s1 := a1
             r_s1:32 := r_s1:32
-        // @loc disasm.hydro:380
+        // @loc disasm.hydro:383
             t0 := r_s1
-            if t0 >=u 59 then
-                goto _L168
+            if t0 >=u 62 then
+                goto _L171
             end
             addr @t1, emit_op_name__jt_2
             t0 = smem32[t1 + t0 * 4]
@@ -2166,15 +2169,15 @@ emit_op_name:
                 br @t1 // advise:jumptable emit_op_name__jt_2
             end
             _L108:
-        // @loc disasm.hydro:382
+        // @loc disasm.hydro:385
             a0 := r_s0
             a1 = 78
             a2 = 79
             a3 = 80
             invoke db_c3
-            goto _L167
+            goto _L170
             _L109:
-        // @loc disasm.hydro:384
+        // @loc disasm.hydro:387
             a0 := r_s0
             a1 = 77
             a2 = 79
@@ -2188,9 +2191,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L110:
-        // @loc disasm.hydro:386
+        // @loc disasm.hydro:389
             a0 := r_s0
             a1 = 76
             a2 = 79
@@ -2217,9 +2220,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L111:
-        // @loc disasm.hydro:388
+        // @loc disasm.hydro:391
             a0 := r_s0
             a1 = 76
             a2 = 79
@@ -2248,12 +2251,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L170
+                goto _L173
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L170
+                goto _L173
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2263,14 +2266,14 @@ emit_op_name:
             t1 := t0
             t0 = 76
             mem8[t1] = t0
-            _L170:
+            _L173:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L169:
-            goto _L167
+            _L172:
+            goto _L170
             _L112:
-        // @loc disasm.hydro:390
+        // @loc disasm.hydro:393
             a0 := r_s0
             a1 = 76
             a2 = 79
@@ -2288,9 +2291,9 @@ emit_op_name:
             a1 = 95
             a2 = 73
             invoke db_c2
-            goto _L167
+            goto _L170
             _L113:
-        // @loc disasm.hydro:392
+        // @loc disasm.hydro:395
             a0 := r_s0
             a1 = 76
             a2 = 79
@@ -2308,9 +2311,9 @@ emit_op_name:
             a1 = 95
             a2 = 75
             invoke db_c2
-            goto _L167
+            goto _L170
             _L114:
-        // @loc disasm.hydro:394
+        // @loc disasm.hydro:397
             a0 := r_s0
             a1 = 71
             a2 = 69
@@ -2342,9 +2345,9 @@ emit_op_name:
             a2 = 95
             a3 = 87
             invoke db_c3
-            goto _L167
+            goto _L170
             _L115:
-        // @loc disasm.hydro:396
+        // @loc disasm.hydro:399
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -2376,9 +2379,9 @@ emit_op_name:
             a2 = 95
             a3 = 87
             invoke db_c3
-            goto _L167
+            goto _L170
             _L116:
-        // @loc disasm.hydro:398
+        // @loc disasm.hydro:401
             a0 := r_s0
             a1 = 71
             a2 = 69
@@ -2407,12 +2410,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L172
+                goto _L175
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L172
+                goto _L175
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2422,14 +2425,14 @@ emit_op_name:
             t1 := t0
             t0 = 76
             mem8[t1] = t0
-            _L172:
+            _L175:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L171:
-            goto _L167
+            _L174:
+            goto _L170
             _L117:
-        // @loc disasm.hydro:400
+        // @loc disasm.hydro:403
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -2458,12 +2461,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L174
+                goto _L177
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L174
+                goto _L177
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2473,14 +2476,14 @@ emit_op_name:
             t1 := t0
             t0 = 76
             mem8[t1] = t0
-            _L174:
+            _L177:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L173:
-            goto _L167
+            _L176:
+            goto _L170
             _L118:
-        // @loc disasm.hydro:402
+        // @loc disasm.hydro:405
             a0 := r_s0
             a1 = 67
             a2 = 76
@@ -2496,12 +2499,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L176
+                goto _L179
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L176
+                goto _L179
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2511,14 +2514,14 @@ emit_op_name:
             t1 := t0
             t0 = 69
             mem8[t1] = t0
-            _L176:
+            _L179:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L175:
-            goto _L167
+            _L178:
+            goto _L170
             _L119:
-        // @loc disasm.hydro:404
+        // @loc disasm.hydro:407
             a0 := r_s0
             a1 = 71
             a2 = 69
@@ -2549,9 +2552,9 @@ emit_op_name:
             a1 = 65
             a2 = 76
             invoke db_c2
-            goto _L167
+            goto _L170
             _L120:
-        // @loc disasm.hydro:406
+        // @loc disasm.hydro:409
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -2582,9 +2585,9 @@ emit_op_name:
             a1 = 65
             a2 = 76
             invoke db_c2
-            goto _L167
+            goto _L170
             _L121:
-        // @loc disasm.hydro:408
+        // @loc disasm.hydro:411
             a0 := r_s0
             a1 = 73
             a2 = 78
@@ -2616,9 +2619,9 @@ emit_op_name:
             a2 = 65
             a3 = 76
             invoke db_c3
-            goto _L167
+            goto _L170
             _L122:
-        // @loc disasm.hydro:410
+        // @loc disasm.hydro:413
             a0 := r_s0
             a1 = 78
             a2 = 69
@@ -2647,12 +2650,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L178
+                goto _L181
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L178
+                goto _L181
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2662,116 +2665,116 @@ emit_op_name:
             t1 := t0
             t0 = 69
             mem8[t1] = t0
-            _L178:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            _L177:
-            goto _L167
-            _L123:
-        // @loc disasm.hydro:412
-            a0 := r_s0
-            a1 = 71
-            a2 = 69
-            a3 = 84
-            t0 = 95
-            if_abi win64_x64
-                mov [rsp + 32], @t0
-            elseif_arch x86_64
-                mov r8, @t0
-            elseif_arch aarch64
-                mov x4, @t0
-            end
-            invoke db_c4
-            a0 := r_s0
-            a1 = 84
-            a2 = 65
-            a3 = 66
-            t0 = 76
-            if_abi win64_x64
-                mov [rsp + 32], @t0
-            elseif_arch x86_64
-                mov r8, @t0
-            elseif_arch aarch64
-                mov x4, @t0
-            end
-            invoke db_c4
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto _L180
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto _L180
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e0]
-            t0 += t1
-            t1 := t0
-            t0 = 69
-            mem8[t1] = t0
-            _L180:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            _L179:
-            goto _L167
-            _L124:
-        // @loc disasm.hydro:414
-            a0 := r_s0
-            a1 = 83
-            a2 = 69
-            a3 = 84
-            t0 = 95
-            if_abi win64_x64
-                mov [rsp + 32], @t0
-            elseif_arch x86_64
-                mov r8, @t0
-            elseif_arch aarch64
-                mov x4, @t0
-            end
-            invoke db_c4
-            a0 := r_s0
-            a1 = 84
-            a2 = 65
-            a3 = 66
-            t0 = 76
-            if_abi win64_x64
-                mov [rsp + 32], @t0
-            elseif_arch x86_64
-                mov r8, @t0
-            elseif_arch aarch64
-                mov x4, @t0
-            end
-            invoke db_c4
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto _L182
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto _L182
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e0] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e0]
-            t0 += t1
-            t1 := t0
-            t0 = 69
-            mem8[t1] = t0
-            _L182:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
             _L181:
-            goto _L167
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            _L180:
+            goto _L170
+            _L123:
+        // @loc disasm.hydro:415
+            a0 := r_s0
+            a1 = 71
+            a2 = 69
+            a3 = 84
+            t0 = 95
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            a0 := r_s0
+            a1 = 84
+            a2 = 65
+            a3 = 66
+            t0 = 76
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto _L183
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto _L183
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            t1 := t0
+            t0 = 69
+            mem8[t1] = t0
+            _L183:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            _L182:
+            goto _L170
+            _L124:
+        // @loc disasm.hydro:417
+            a0 := r_s0
+            a1 = 83
+            a2 = 69
+            a3 = 84
+            t0 = 95
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            a0 := r_s0
+            a1 = 84
+            a2 = 65
+            a3 = 66
+            t0 = 76
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto _L185
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto _L185
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            t1 := t0
+            t0 = 69
+            mem8[t1] = t0
+            _L185:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            _L184:
+            goto _L170
             _L125:
-        // @loc disasm.hydro:416
+        // @loc disasm.hydro:419
             a0 := r_s0
             a1 = 71
             a2 = 69
@@ -2800,12 +2803,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L184
+                goto _L187
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L184
+                goto _L187
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2815,14 +2818,14 @@ emit_op_name:
             t1 := t0
             t0 = 68
             mem8[t1] = t0
-            _L184:
+            _L187:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L183:
-            goto _L167
+            _L186:
+            goto _L170
             _L126:
-        // @loc disasm.hydro:418
+        // @loc disasm.hydro:421
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -2851,12 +2854,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L186
+                goto _L189
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L186
+                goto _L189
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -2866,14 +2869,14 @@ emit_op_name:
             t1 := t0
             t0 = 68
             mem8[t1] = t0
-            _L186:
+            _L189:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L185:
-            goto _L167
+            _L188:
+            goto _L170
             _L127:
-        // @loc disasm.hydro:420
+        // @loc disasm.hydro:423
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -2900,9 +2903,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L128:
-        // @loc disasm.hydro:422
+        // @loc disasm.hydro:425
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -2916,41 +2919,41 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L129:
-        // @loc disasm.hydro:424
+        // @loc disasm.hydro:427
             a0 := r_s0
             a1 = 65
             a2 = 68
             a3 = 68
             invoke db_c3
-            goto _L167
+            goto _L170
             _L130:
-        // @loc disasm.hydro:426
+        // @loc disasm.hydro:429
             a0 := r_s0
             a1 = 83
             a2 = 85
             a3 = 66
             invoke db_c3
-            goto _L167
+            goto _L170
             _L131:
-        // @loc disasm.hydro:428
+        // @loc disasm.hydro:431
             a0 := r_s0
             a1 = 77
             a2 = 85
             a3 = 76
             invoke db_c3
-            goto _L167
+            goto _L170
             _L132:
-        // @loc disasm.hydro:430
+        // @loc disasm.hydro:433
             a0 := r_s0
             a1 = 68
             a2 = 73
             a3 = 86
             invoke db_c3
-            goto _L167
+            goto _L170
             _L133:
-        // @loc disasm.hydro:432
+        // @loc disasm.hydro:435
             a0 := r_s0
             a1 = 73
             a2 = 68
@@ -2964,25 +2967,25 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L134:
-        // @loc disasm.hydro:434
+        // @loc disasm.hydro:437
             a0 := r_s0
             a1 = 77
             a2 = 79
             a3 = 68
             invoke db_c3
-            goto _L167
+            goto _L170
             _L135:
-        // @loc disasm.hydro:436
+        // @loc disasm.hydro:439
             a0 := r_s0
             a1 = 80
             a2 = 79
             a3 = 87
             invoke db_c3
-            goto _L167
+            goto _L170
             _L136:
-        // @loc disasm.hydro:438
+        // @loc disasm.hydro:441
             a0 := r_s0
             a1 = 65
             a2 = 68
@@ -2996,9 +2999,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L137:
-        // @loc disasm.hydro:440
+        // @loc disasm.hydro:443
             a0 := r_s0
             a1 = 66
             a2 = 65
@@ -3012,17 +3015,17 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L138:
-        // @loc disasm.hydro:442
+        // @loc disasm.hydro:445
             a0 := r_s0
             a1 = 66
             a2 = 79
             a3 = 82
             invoke db_c3
-            goto _L167
+            goto _L170
             _L139:
-        // @loc disasm.hydro:444
+        // @loc disasm.hydro:447
             a0 := r_s0
             a1 = 66
             a2 = 88
@@ -3036,33 +3039,33 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L140:
-        // @loc disasm.hydro:446
+        // @loc disasm.hydro:449
             a0 := r_s0
             a1 = 83
             a2 = 72
             a3 = 76
             invoke db_c3
-            goto _L167
+            goto _L170
             _L141:
-        // @loc disasm.hydro:448
+        // @loc disasm.hydro:451
             a0 := r_s0
             a1 = 83
             a2 = 72
             a3 = 82
             invoke db_c3
-            goto _L167
+            goto _L170
             _L142:
-        // @loc disasm.hydro:450
+        // @loc disasm.hydro:453
             a0 := r_s0
             a1 = 85
             a2 = 78
             a3 = 77
             invoke db_c3
-            goto _L167
+            goto _L170
             _L143:
-        // @loc disasm.hydro:452
+        // @loc disasm.hydro:455
             a0 := r_s0
             a1 = 66
             a2 = 78
@@ -3076,25 +3079,25 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L144:
-        // @loc disasm.hydro:454
+        // @loc disasm.hydro:457
             a0 := r_s0
             a1 = 78
             a2 = 79
             a3 = 84
             invoke db_c3
-            goto _L167
+            goto _L170
             _L145:
-        // @loc disasm.hydro:456
+        // @loc disasm.hydro:459
             a0 := r_s0
             a1 = 76
             a2 = 69
             a3 = 78
             invoke db_c3
-            goto _L167
+            goto _L170
             _L146:
-        // @loc disasm.hydro:458
+        // @loc disasm.hydro:461
             a0 := r_s0
             a1 = 67
             a2 = 79
@@ -3112,9 +3115,9 @@ emit_op_name:
             a1 = 65
             a2 = 84
             invoke db_c2
-            goto _L167
+            goto _L170
             _L147:
-        // @loc disasm.hydro:460
+        // @loc disasm.hydro:463
             a0 := r_s0
             a1 = 67
             a2 = 79
@@ -3141,46 +3144,116 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
+            goto _L170
             _L148:
-        // @loc disasm.hydro:462
+        // @loc disasm.hydro:465
+            a0 := r_s0
+            a1 = 83
+            a2 = 72
+            a3 = 76
+            t0 = 73
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            goto _L170
+            _L149:
+        // @loc disasm.hydro:467
+            a0 := r_s0
+            a1 = 83
+            a2 = 72
+            a3 = 82
+            t0 = 73
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            goto _L170
+            _L150:
+        // @loc disasm.hydro:469
+            a0 := r_s0
+            a1 = 66
+            a2 = 65
+            a3 = 78
+            t0 = 68
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke db_c4
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto _L191
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto _L191
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            t1 := t0
+            t0 = 75
+            mem8[t1] = t0
+            _L191:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            _L190:
+            goto _L170
+            _L151:
+        // @loc disasm.hydro:471
             a0 := r_s0
             a1 = 69
             a2 = 81
             invoke db_c2
-            goto _L167
-            _L149:
-        // @loc disasm.hydro:464
+            goto _L170
+            _L152:
+        // @loc disasm.hydro:473
             a0 := r_s0
             a1 = 78
             a2 = 69
             a3 = 81
             invoke db_c3
-            goto _L167
-            _L150:
-        // @loc disasm.hydro:466
+            goto _L170
+            _L153:
+        // @loc disasm.hydro:475
             a0 := r_s0
             a1 = 76
             a2 = 84
             invoke db_c2
-            goto _L167
-            _L151:
-        // @loc disasm.hydro:468
+            goto _L170
+            _L154:
+        // @loc disasm.hydro:477
             a0 := r_s0
             a1 = 76
             a2 = 69
             invoke db_c2
-            goto _L167
-            _L152:
-        // @loc disasm.hydro:470
+            goto _L170
+            _L155:
+        // @loc disasm.hydro:479
             a0 := r_s0
             a1 = 74
             a2 = 77
             a3 = 80
             invoke db_c3
-            goto _L167
-            _L153:
-        // @loc disasm.hydro:472
+            goto _L170
+            _L156:
+        // @loc disasm.hydro:481
             a0 := r_s0
             a1 = 74
             a2 = 77
@@ -3209,12 +3282,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L188
+                goto _L193
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L188
+                goto _L193
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -3224,14 +3297,14 @@ emit_op_name:
             t1 := t0
             t0 = 69
             mem8[t1] = t0
-            _L188:
+            _L193:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L187:
-            goto _L167
-            _L154:
-        // @loc disasm.hydro:474
+            _L192:
+            goto _L170
+            _L157:
+        // @loc disasm.hydro:483
             a0 := r_s0
             a1 = 74
             a2 = 77
@@ -3258,9 +3331,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
-            _L155:
-        // @loc disasm.hydro:476
+            goto _L170
+            _L158:
+        // @loc disasm.hydro:485
             a0 := r_s0
             a1 = 84
             a2 = 69
@@ -3287,9 +3360,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
-            _L156:
-        // @loc disasm.hydro:478
+            goto _L170
+            _L159:
+        // @loc disasm.hydro:487
             a0 := r_s0
             a1 = 67
             a2 = 76
@@ -3308,9 +3381,9 @@ emit_op_name:
             a2 = 82
             a3 = 69
             invoke db_c3
-            goto _L167
-            _L157:
-        // @loc disasm.hydro:480
+            goto _L170
+            _L160:
+        // @loc disasm.hydro:489
             a0 := r_s0
             a1 = 67
             a2 = 65
@@ -3324,9 +3397,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
-            _L158:
-        // @loc disasm.hydro:482
+            goto _L170
+            _L161:
+        // @loc disasm.hydro:491
             a0 := r_s0
             a1 = 84
             a2 = 65
@@ -3353,9 +3426,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
-            _L159:
-        // @loc disasm.hydro:484
+            goto _L170
+            _L162:
+        // @loc disasm.hydro:493
             a0 := r_s0
             a1 = 82
             a2 = 69
@@ -3373,9 +3446,9 @@ emit_op_name:
             a1 = 82
             a2 = 78
             invoke db_c2
-            goto _L167
-            _L160:
-        // @loc disasm.hydro:486
+            goto _L170
+            _L163:
+        // @loc disasm.hydro:495
             a0 := r_s0
             a1 = 86
             a2 = 65
@@ -3393,9 +3466,9 @@ emit_op_name:
             a1 = 82
             a2 = 71
             invoke db_c2
-            goto _L167
-            _L161:
-        // @loc disasm.hydro:488
+            goto _L170
+            _L164:
+        // @loc disasm.hydro:497
             a0 := r_s0
             a1 = 70
             a2 = 79
@@ -3422,9 +3495,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
-            _L162:
-        // @loc disasm.hydro:490
+            goto _L170
+            _L165:
+        // @loc disasm.hydro:499
             a0 := r_s0
             a1 = 70
             a2 = 79
@@ -3451,9 +3524,9 @@ emit_op_name:
                 mov x4, @t0
             end
             invoke db_c4
-            goto _L167
-            _L163:
-        // @loc disasm.hydro:492
+            goto _L170
+            _L166:
+        // @loc disasm.hydro:501
             a0 := r_s0
             a1 = 84
             a2 = 70
@@ -3482,12 +3555,12 @@ emit_op_name:
             invoke db_c4
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto _L190
+                goto _L195
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto _L190
+                goto _L195
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -3497,14 +3570,14 @@ emit_op_name:
             t1 := t0
             t0 = 76
             mem8[t1] = t0
-            _L190:
+            _L195:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            _L189:
-            goto _L167
-            _L164:
-        // @loc disasm.hydro:494
+            _L194:
+            goto _L170
+            _L167:
+        // @loc disasm.hydro:503
             a0 := r_s0
             a1 = 83
             a2 = 69
@@ -3535,9 +3608,9 @@ emit_op_name:
             a1 = 95
             a2 = 87
             invoke db_c2
-            goto _L167
-            _L165:
-        // @loc disasm.hydro:496
+            goto _L170
+            _L168:
+        // @loc disasm.hydro:505
             a0 := r_s0
             a1 = 65
             a2 = 68
@@ -3555,9 +3628,9 @@ emit_op_name:
             a1 = 73
             a2 = 73
             invoke db_c2
-            goto _L167
-            _L166:
-        // @loc disasm.hydro:498
+            goto _L170
+            _L169:
+        // @loc disasm.hydro:507
             a0 := r_s0
             a1 = 70
             a2 = 79
@@ -3589,20 +3662,20 @@ emit_op_name:
             a2 = 73
             a3 = 49
             invoke db_c3
-            goto _L167
-            _L168:
-        // @loc disasm.hydro:500
+            goto _L170
+            _L171:
+        // @loc disasm.hydro:509
             a0 := r_s0
             a1 = 79
             a2 = 80
             a3 = 95
             invoke db_c3
-        // @loc disasm.hydro:501
+        // @loc disasm.hydro:510
             a0 := r_s0
             t0 := r_s1
             a1 := t0
             invoke db_u64
-            _L167:
+            _L170:
         _L107:
         end
         ret
@@ -3649,9 +3722,6 @@ emit_op_name__jt_2:
     dword _L144 - emit_op_name__jt_2
     dword _L145 - emit_op_name__jt_2
     dword _L146 - emit_op_name__jt_2
-    dword _L148 - emit_op_name__jt_2
-    dword _L149 - emit_op_name__jt_2
-    dword _L150 - emit_op_name__jt_2
     dword _L151 - emit_op_name__jt_2
     dword _L152 - emit_op_name__jt_2
     dword _L153 - emit_op_name__jt_2
@@ -3668,13 +3738,19 @@ emit_op_name__jt_2:
     dword _L164 - emit_op_name__jt_2
     dword _L165 - emit_op_name__jt_2
     dword _L166 - emit_op_name__jt_2
+    dword _L167 - emit_op_name__jt_2
+    dword _L168 - emit_op_name__jt_2
+    dword _L169 - emit_op_name__jt_2
     dword _L147 - emit_op_name__jt_2
+    dword _L148 - emit_op_name__jt_2
+    dword _L149 - emit_op_name__jt_2
+    dword _L150 - emit_op_name__jt_2
 
-// @hydro-local emit_const_annot b *DisBuf disasm.hydro 505 1 0 0 8 7
-// @hydro-local emit_const_annot p const*core.KProto disasm.hydro 505 1 1 0 8 7
-// @hydro-local emit_const_annot idx u32 disasm.hydro 505 1 2 0 4 7
-// @hydro-local emit_const_annot kv const*core.KVal disasm.hydro 508 1 1 0 8 6
-// @loc disasm.hydro:505
+// @hydro-local emit_const_annot b *DisBuf disasm.hydro 514 1 0 0 8 7
+// @hydro-local emit_const_annot p const*core.KProto disasm.hydro 514 1 1 0 8 7
+// @hydro-local emit_const_annot idx u32 disasm.hydro 514 1 2 0 4 7
+// @hydro-local emit_const_annot kv const*core.KVal disasm.hydro 517 1 1 0 8 6
+// @loc disasm.hydro:514
 align 4
 emit_const_annot:
     do
@@ -3687,23 +3763,23 @@ emit_const_annot:
             r_s1 := a1
             r_s2 := a2
             r_s2:32 := r_s2:32
-        // @loc disasm.hydro:506
+        // @loc disasm.hydro:515
             a0 := r_s0
             a1 = 9
             a2 = 59
             a3 = 32
             invoke db_c3
-        // @loc disasm.hydro:507
+        // @loc disasm.hydro:516
             t0 = mem64[r_s1 + 24]
             if t0 == 0 then
-                goto .L192
+                goto .L197
             end
             t0 = mem64[r_s1 + 16]
             t0 = mem32[t0 + 28]
             if r_s2 >=u t0 then
-                goto .L192
+                goto .L197
             end
-        // @loc disasm.hydro:508
+        // @loc disasm.hydro:517
             t0 = mem64[r_s1 + 24]
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -3712,21 +3788,21 @@ emit_const_annot:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             r_s1 := t0
-        // @loc disasm.hydro:509
+        // @loc disasm.hydro:518
             a0 := r_s0
             a1 := r_s1
             invoke db_kval
-            goto .L193
-            .L192:
-        // @loc disasm.hydro:511
+            goto .L198
+            .L197:
+        // @loc disasm.hydro:520
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L195
+                goto .L200
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L195
+                goto .L200
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -3736,21 +3812,21 @@ emit_const_annot:
             t1 := t0
             t0 = 63
             mem8[t1] = t0
-            .L195:
+            .L200:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L194:
-            .L193:
-        .L191:
+            .L199:
+            .L198:
+        .L196:
         end
         ret
     end
 
-// @hydro-local emit_jmp_annot b *DisBuf disasm.hydro 515 1 0 0 8 7
-// @hydro-local emit_jmp_annot pc u64 disasm.hydro 515 1 1 0 8 7
-// @hydro-local emit_jmp_annot disp i64 disasm.hydro 515 1 2 0 8 7
-// @loc disasm.hydro:515
+// @hydro-local emit_jmp_annot b *DisBuf disasm.hydro 524 1 0 0 8 7
+// @hydro-local emit_jmp_annot pc u64 disasm.hydro 524 1 1 0 8 7
+// @hydro-local emit_jmp_annot disp i64 disasm.hydro 524 1 2 0 8 7
+// @loc disasm.hydro:524
 align 4
 emit_jmp_annot:
     do
@@ -3762,54 +3838,54 @@ emit_jmp_annot:
             r_s0 := a0
             r_s1 := a1
             r_s2 := a2
-        // @loc disasm.hydro:516
+        // @loc disasm.hydro:525
             a0 := r_s0
             a1 = 9
             a2 = 59
             a3 = 32
             invoke db_c3
-        // @loc disasm.hydro:517
+        // @loc disasm.hydro:526
             a0 := r_s0
             a1 = 116
             a2 = 111
             a3 = 32
             invoke db_c3
-        // @loc disasm.hydro:518
+        // @loc disasm.hydro:527
             a0 := r_s0
             t0 := r_s1
             t0 += 2
             t0 += r_s2
             a1 := t0
             invoke db_i64
-        .L196:
+        .L201:
         end
         ret
     end
 
-// @hydro-local disasm_one_proto b *DisBuf disasm.hydro 521 1 0 0 8 7
-// @hydro-local disasm_one_proto p const*core.KProto disasm.hydro 521 0 0 0 8 3
-// @hydro-local disasm_one_proto is_main bool disasm.hydro 521 1 1 0 1 7
-// @hydro-local disasm_one_proto verbose u32 disasm.hydro 521 0 0 8 4 3
-// @hydro-local disasm_one_proto imm const*core.KProtoImm disasm.hydro 522 1 3 0 8 6
-// @hydro-local disasm_one_proto pc u64 disasm.hydro 579 0 0 16 8 0
-// @hydro-local disasm_one_proto ins u32 disasm.hydro 580 1 4 0 4 6
-// @hydro-local disasm_one_proto op u32 disasm.hydro 581 1 1 0 4 6
-// @hydro-local disasm_one_proto a u32 disasm.hydro 582 1 2 0 4 6
-// @hydro-local disasm_one_proto rb u32 disasm.hydro 583 0 0 24 4 2
-// @hydro-local disasm_one_proto rc u32 disasm.hydro 584 0 0 32 4 2
-// @hydro-local disasm_one_proto bx u32 disasm.hydro 585 0 0 40 4 2
-// @hydro-local disasm_one_proto sbx i64 disasm.hydro 586 0 0 48 8 2
-// @hydro-local disasm_one_proto op_start u64 disasm.hydro 600 0 0 56 8 2
-// @hydro-local disasm_one_proto sj i64 disasm.hydro 609 1 4 0 8 6
-// @hydro-local disasm_one_proto sc i64 disasm.hydro 633 1 4 0 8 6
-// @hydro-local disasm_one_proto sb i64 disasm.hydro 640 1 4 0 8 6
-// @hydro-local disasm_one_proto ki u64 disasm.hydro 679 1 1 0 8 4
-// @hydro-local disasm_one_proto kv const*core.KVal disasm.hydro 683 1 2 0 8 6
-// @hydro-local disasm_one_proto ui u64 disasm.hydro 695 1 1 0 8 4
-// @hydro-local disasm_one_proto uinfo u32 disasm.hydro 696 1 2 0 4 6
-// @hydro-local disasm_one_proto is_loc u32 disasm.hydro 697 1 4 0 4 6
-// @hydro-local disasm_one_proto uidx u32 disasm.hydro 698 1 2 0 4 6
-// @loc disasm.hydro:521
+// @hydro-local disasm_one_proto b *DisBuf disasm.hydro 530 1 0 0 8 7
+// @hydro-local disasm_one_proto p const*core.KProto disasm.hydro 530 0 0 0 8 3
+// @hydro-local disasm_one_proto is_main bool disasm.hydro 530 1 1 0 1 7
+// @hydro-local disasm_one_proto verbose u32 disasm.hydro 530 0 0 8 4 3
+// @hydro-local disasm_one_proto imm const*core.KProtoImm disasm.hydro 531 1 3 0 8 6
+// @hydro-local disasm_one_proto pc u64 disasm.hydro 588 0 0 16 8 0
+// @hydro-local disasm_one_proto ins u32 disasm.hydro 589 1 4 0 4 6
+// @hydro-local disasm_one_proto op u32 disasm.hydro 590 1 1 0 4 6
+// @hydro-local disasm_one_proto a u32 disasm.hydro 591 1 2 0 4 6
+// @hydro-local disasm_one_proto rb u32 disasm.hydro 592 0 0 24 4 2
+// @hydro-local disasm_one_proto rc u32 disasm.hydro 593 0 0 32 4 2
+// @hydro-local disasm_one_proto bx u32 disasm.hydro 594 0 0 40 4 2
+// @hydro-local disasm_one_proto sbx i64 disasm.hydro 595 0 0 48 8 2
+// @hydro-local disasm_one_proto op_start u64 disasm.hydro 609 0 0 56 8 2
+// @hydro-local disasm_one_proto sj i64 disasm.hydro 618 1 4 0 8 6
+// @hydro-local disasm_one_proto sc i64 disasm.hydro 642 1 4 0 8 6
+// @hydro-local disasm_one_proto sb i64 disasm.hydro 649 1 4 0 8 6
+// @hydro-local disasm_one_proto ki u64 disasm.hydro 688 1 1 0 8 4
+// @hydro-local disasm_one_proto kv const*core.KVal disasm.hydro 692 1 2 0 8 6
+// @hydro-local disasm_one_proto ui u64 disasm.hydro 704 1 1 0 8 4
+// @hydro-local disasm_one_proto uinfo u32 disasm.hydro 705 1 2 0 4 6
+// @hydro-local disasm_one_proto is_loc u32 disasm.hydro 706 1 4 0 4 6
+// @hydro-local disasm_one_proto uidx u32 disasm.hydro 707 1 2 0 4 6
+// @loc disasm.hydro:530
 align 4
 disasm_one_proto:
     do
@@ -3824,19 +3900,19 @@ disasm_one_proto:
             t0 := a3
             t0:32 := t0:32
             mem64[stack + frame.l3] = t0
-        // @loc disasm.hydro:522
+        // @loc disasm.hydro:531
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 16]
             r_s3 := t0
-        // @loc disasm.hydro:523
+        // @loc disasm.hydro:532
             t0 := r_s3
             if t0 == 0 then
-        // @loc disasm.hydro:524
-            goto .L197
+        // @loc disasm.hydro:533
+            goto .L202
             end
-        // @loc disasm.hydro:529
+        // @loc disasm.hydro:538
             if r_s1 ~= 0 then
-        // @loc disasm.hydro:530
+        // @loc disasm.hydro:539
             a0 := r_s0
             a1 = 109
             a2 = 97
@@ -3851,7 +3927,7 @@ disasm_one_proto:
             end
             invoke db_c4
             else
-        // @loc disasm.hydro:532
+        // @loc disasm.hydro:541
             a0 := r_s0
             a1 = 102
             a2 = 117
@@ -3865,7 +3941,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:533
+        // @loc disasm.hydro:542
             a0 := r_s0
             a1 = 116
             a2 = 105
@@ -3880,15 +3956,15 @@ disasm_one_proto:
             end
             invoke db_c4
             end
-        // @loc disasm.hydro:535
+        // @loc disasm.hydro:544
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L199
+                goto .L204
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L199
+                goto .L204
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -3898,30 +3974,30 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L199:
+            .L204:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L198:
-        // @loc disasm.hydro:536
+            .L203:
+        // @loc disasm.hydro:545
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 48]
             if t0 == 0 then
-                goto .L200
+                goto .L205
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 48]
             t0 = mem32[t0 + 16]
             if t0 <=u 0 then
-                goto .L200
+                goto .L205
             end
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 48]
             t0 = mem64[t0 + 24]
             if t0 == 0 then
-                goto .L200
+                goto .L205
             end
-        // @loc disasm.hydro:537
+        // @loc disasm.hydro:546
             a0 := r_s0
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 48]
@@ -3932,25 +4008,25 @@ disasm_one_proto:
             t0 = mem32[t0 + 16]
             a2 := t0
             invoke db_bytes
-            goto .L201
-            .L200:
-        // @loc disasm.hydro:539
+            goto .L206
+            .L205:
+        // @loc disasm.hydro:548
             a0 := r_s0
             a1 = 61
             a2 = 63
             invoke db_c2
-            .L201:
-        // @loc disasm.hydro:542
+            .L206:
+        // @loc disasm.hydro:551
             a0 := r_s0
             a1 = 32
             a2 = 40
             invoke db_c2
-        // @loc disasm.hydro:543
+        // @loc disasm.hydro:552
             a0 := r_s0
             t0 = mem32[r_s3 + 24]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:544
+        // @loc disasm.hydro:553
             a0 := r_s0
             a1 = 32
             a2 = 105
@@ -3964,7 +4040,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:545
+        // @loc disasm.hydro:554
             a0 := r_s0
             a1 = 116
             a2 = 114
@@ -3978,7 +4054,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:546
+        // @loc disasm.hydro:555
             a0 := r_s0
             a1 = 116
             a2 = 105
@@ -3992,18 +4068,18 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:547
+        // @loc disasm.hydro:556
             a0 := r_s0
             a1 = 115
             a2 = 44
             a3 = 32
             invoke db_c3
-        // @loc disasm.hydro:549
+        // @loc disasm.hydro:558
             a0 := r_s0
             t0 = mem32[r_s3 + 40]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:550
+        // @loc disasm.hydro:559
             a0 := r_s0
             a1 = 32
             a2 = 112
@@ -4017,18 +4093,18 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:551
+        // @loc disasm.hydro:560
             a0 := r_s0
             a1 = 97
             a2 = 109
             a3 = 115
             invoke db_c3
-        // @loc disasm.hydro:552
+        // @loc disasm.hydro:561
             t0 = mem32[r_s3 + 44]
             t0 &= 1
             t0:32 := t0:32
             if t0 ~= 0 then
-        // @loc disasm.hydro:553
+        // @loc disasm.hydro:562
             a0 := r_s0
             a1 = 44
             a2 = 32
@@ -4042,7 +4118,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:554
+        // @loc disasm.hydro:563
             a0 := r_s0
             a1 = 114
             a2 = 97
@@ -4057,17 +4133,17 @@ disasm_one_proto:
             end
             invoke db_c4
             end
-        // @loc disasm.hydro:556
+        // @loc disasm.hydro:565
             a0 := r_s0
             a1 = 44
             a2 = 32
             invoke db_c2
-        // @loc disasm.hydro:558
+        // @loc disasm.hydro:567
             a0 := r_s0
             t0 = mem32[r_s3 + 48]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:559
+        // @loc disasm.hydro:568
             a0 := r_s0
             a1 = 32
             a2 = 115
@@ -4081,7 +4157,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:560
+        // @loc disasm.hydro:569
             a0 := r_s0
             a1 = 116
             a2 = 115
@@ -4095,12 +4171,12 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:562
+        // @loc disasm.hydro:571
             a0 := r_s0
             t0 = mem32[r_s3 + 36]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:563
+        // @loc disasm.hydro:572
             a0 := r_s0
             a1 = 32
             a2 = 117
@@ -4114,7 +4190,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:564
+        // @loc disasm.hydro:573
             a0 := r_s0
             a1 = 97
             a2 = 108
@@ -4128,15 +4204,15 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:565
+        // @loc disasm.hydro:574
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L203
+                goto .L208
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L203
+                goto .L208
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -4146,17 +4222,17 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L203:
+            .L208:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L202:
-        // @loc disasm.hydro:567
+            .L207:
+        // @loc disasm.hydro:576
             a0 := r_s0
             t0 = mem32[r_s3 + 28]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:568
+        // @loc disasm.hydro:577
             a0 := r_s0
             a1 = 32
             a2 = 99
@@ -4170,7 +4246,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:569
+        // @loc disasm.hydro:578
             a0 := r_s0
             a1 = 115
             a2 = 116
@@ -4184,15 +4260,15 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:570
+        // @loc disasm.hydro:579
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L205
+                goto .L210
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L205
+                goto .L210
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -4202,17 +4278,17 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L205:
+            .L210:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L204:
-        // @loc disasm.hydro:572
+            .L209:
+        // @loc disasm.hydro:581
             a0 := r_s0
             t0 = mem32[r_s3 + 32]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:573
+        // @loc disasm.hydro:582
             a0 := r_s0
             a1 = 32
             a2 = 112
@@ -4226,7 +4302,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:574
+        // @loc disasm.hydro:583
             a0 := r_s0
             a1 = 116
             a2 = 111
@@ -4240,15 +4316,15 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:575
+        // @loc disasm.hydro:584
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L207
+                goto .L212
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L207
+                goto .L212
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e0] = t0
@@ -4258,26 +4334,26 @@ disasm_one_proto:
             t1 := t0
             t0 = 10
             mem8[t1] = t0
-            .L207:
+            .L212:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L206:
-        // @loc disasm.hydro:578
+            .L211:
+        // @loc disasm.hydro:587
             t0 = mem64[r_s3]
             if t0 ~= 0 then
-        // @loc disasm.hydro:579
+        // @loc disasm.hydro:588
             t0 = 0
             mem64[stack + frame.l5] = t0
             t0 = mem32[r_s3 + 24]
             mem64[stack + frame.e0] = t0
-            .L208:
+            .L213:
             t1 = mem64[stack + frame.e0]
             t0 = mem64[stack + frame.l5]
             if t0 >=u t1 then
-                goto .L210
+                goto .L215
             end
-        // @loc disasm.hydro:580
+        // @loc disasm.hydro:589
             t0 = mem64[r_s3]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l5]
@@ -4286,49 +4362,49 @@ disasm_one_proto:
             t0 += t1
             t0 = mem32[t0]
             r_s4 := t0
-        // @loc disasm.hydro:581
+        // @loc disasm.hydro:590
             t0 := r_s4
             t0 &= 255
             t0:32 := t0:32
             r_s1 := t0
-        // @loc disasm.hydro:582
+        // @loc disasm.hydro:591
             t0 := r_s4
             t0 >>= 8
             t0 &= 255
             t0:32 := t0:32
             r_s2 := t0
-        // @loc disasm.hydro:583
+        // @loc disasm.hydro:592
             t0 := r_s4
             t0 >>= 16
             t0 &= 255
             t0:32 := t0:32
             mem64[stack + frame.l9] = t0
-        // @loc disasm.hydro:584
+        // @loc disasm.hydro:593
             t0 := r_s4
             t0 >>= 24
             t0 &= 255
             t0:32 := t0:32
             mem64[stack + frame.l10] = t0
-        // @loc disasm.hydro:585
+        // @loc disasm.hydro:594
             t0 := r_s4
             t0 >>= 16
             t0 &= 65535
             t0:32 := t0:32
             mem64[stack + frame.l11] = t0
-        // @loc disasm.hydro:586
+        // @loc disasm.hydro:595
             t0 := r_s4
             t0 = sext32(t0)
             t0 >>>= 16
             mem64[stack + frame.l12] = t0
-        // @loc disasm.hydro:589
+        // @loc disasm.hydro:598
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L212
+                goto .L217
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L212
+                goto .L217
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4338,26 +4414,26 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L212:
+            .L217:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L211:
-        // @loc disasm.hydro:590
+            .L216:
+        // @loc disasm.hydro:599
             a0 := r_s0
             t0 = mem64[stack + frame.l5]
             t0 += 1
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:591
+        // @loc disasm.hydro:600
             a0 := r_s0
             a1 = 9
             a2 = 91
             invoke db_c2
-        // @loc disasm.hydro:592
+        // @loc disasm.hydro:601
             t0 = mem64[r_s3 + 8]
             if t0 ~= 0 then
-        // @loc disasm.hydro:593
+        // @loc disasm.hydro:602
             a0 := r_s0
             t0 = mem64[r_s3 + 8]
             mem64[stack + frame.e1] = t0
@@ -4369,15 +4445,15 @@ disasm_one_proto:
             a1 := t0
             invoke db_u64
             else
-        // @loc disasm.hydro:595
+        // @loc disasm.hydro:604
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L214
+                goto .L219
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L214
+                goto .L219
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4387,26 +4463,26 @@ disasm_one_proto:
             t1 := t0
             t0 = 45
             mem8[t1] = t0
-            .L214:
+            .L219:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L213:
+            .L218:
             end
-        // @loc disasm.hydro:597
+        // @loc disasm.hydro:606
             a0 := r_s0
             a1 = 93
             a2 = 9
             invoke db_c2
-        // @loc disasm.hydro:600
+        // @loc disasm.hydro:609
             t0 = mem64[r_s0 + 8]
             mem64[stack + frame.l13] = t0
-        // @loc disasm.hydro:601
+        // @loc disasm.hydro:610
             a0 := r_s0
             a1 := r_s1
             invoke emit_op_name
-        // @loc disasm.hydro:602
-            .L215:
+        // @loc disasm.hydro:611
+            .L220:
             t0 = mem64[r_s0 + 8]
             mem64[stack + frame.e1] = t0
             t0 = mem64[stack + frame.l13]
@@ -4414,17 +4490,17 @@ disasm_one_proto:
             t1 := t0
             t0 = mem64[stack + frame.e1]
             if t0 >=u t1 then
-                goto .L216
+                goto .L221
             end
-        // @loc disasm.hydro:603
+        // @loc disasm.hydro:612
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L218
+                goto .L223
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L218
+                goto .L223
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4434,22 +4510,22 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L218:
+            .L223:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L217:
-            goto .L215
-            .L216:
-        // @loc disasm.hydro:605
+            .L222:
+            goto .L220
+            .L221:
+        // @loc disasm.hydro:614
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L220
+                goto .L225
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L220
+                goto .L225
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4459,133 +4535,45 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L220:
+            .L225:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L219:
-        // @loc disasm.hydro:608
+            .L224:
+        // @loc disasm.hydro:617
             if r_s1 == 43 then
-        // @loc disasm.hydro:609
+        // @loc disasm.hydro:618
             t0 := r_s4
             t0 = sext32(t0)
             t0 >>>= 8
             r_s4 := t0
-        // @loc disasm.hydro:610
+        // @loc disasm.hydro:619
             a0 := r_s0
             a1 := r_s4
             invoke db_i64
-        // @loc disasm.hydro:611
+        // @loc disasm.hydro:620
             a0 := r_s0
             a1 = mem64[stack + frame.l5]
             a2 := r_s4
             invoke emit_jmp_annot
             else
-        // @loc disasm.hydro:612
+        // @loc disasm.hydro:621
             if r_s1 == 44 then
-                goto .L222
+                goto .L227
             end
             if r_s1 == 45 then
-                goto .L222
+                goto .L227
             end
             if r_s1 == 52 then
-                goto .L222
+                goto .L227
             end
             if r_s1 == 53 then
-                goto .L222
+                goto .L227
             end
             if r_s1 ~= 57 then
-                goto .L221
+                goto .L226
             end
-            .L222:
-        // @loc disasm.hydro:613
-            a0 := r_s0
-            t0 := r_s2
-            a1 := t0
-            invoke db_u64
-        // @loc disasm.hydro:614
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto .L224
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto .L224
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e1]
-            t0 += t1
-            t1 := t0
-            t0 = 32
-            mem8[t1] = t0
-            .L224:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            .L223:
-        // @loc disasm.hydro:615
-            a0 := r_s0
-            a1 = mem64[stack + frame.l12]
-            invoke db_i64
-        // @loc disasm.hydro:616
-            a0 := r_s0
-            a1 = mem64[stack + frame.l5]
-            a2 = mem64[stack + frame.l12]
-            invoke emit_jmp_annot
-            goto .L225
-            .L221:
-        // @loc disasm.hydro:617
-            if r_s1 == 4 then
-        // @loc disasm.hydro:618
-            a0 := r_s0
-            t0 := r_s2
-            a1 := t0
-            invoke db_u64
-        // @loc disasm.hydro:619
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto .L227
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto .L227
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e1]
-            t0 += t1
-            t1 := t0
-            t0 = 32
-            mem8[t1] = t0
             .L227:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            .L226:
-        // @loc disasm.hydro:620
-            a0 := r_s0
-            a1 = mem64[stack + frame.l12]
-            invoke db_i64
-            else
-        // @loc disasm.hydro:621
-            if r_s1 == 5 then
-                goto .L229
-            end
-            if r_s1 == 11 then
-                goto .L229
-            end
-            if r_s1 == 12 then
-                goto .L229
-            end
-            if r_s1 ~= 13 then
-                goto .L228
-            end
-            .L229:
         // @loc disasm.hydro:622
             a0 := r_s0
             t0 := r_s2
@@ -4594,12 +4582,12 @@ disasm_one_proto:
         // @loc disasm.hydro:623
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L231
+                goto .L229
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L231
+                goto .L229
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4609,57 +4597,77 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L231:
+            .L229:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L230:
+            .L228:
         // @loc disasm.hydro:624
             a0 := r_s0
-            t0 = mem64[stack + frame.l11]
-            a1 := t0
-            invoke db_u64
+            a1 = mem64[stack + frame.l12]
+            invoke db_i64
         // @loc disasm.hydro:625
             a0 := r_s0
-            a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l11]
-            invoke emit_const_annot
-            goto .L232
-            .L228:
+            a1 = mem64[stack + frame.l5]
+            a2 = mem64[stack + frame.l12]
+            invoke emit_jmp_annot
+            goto .L230
+            .L226:
         // @loc disasm.hydro:626
-            if r_s1 == 10 then
+            if r_s1 == 4 then
         // @loc disasm.hydro:627
-            a0 := r_s0
-            t0 = mem64[stack + frame.l11]
-            a1 := t0
-            invoke db_u64
-            else
-        // @loc disasm.hydro:628
-            if r_s1 == 6 then
-                goto .L234
-            end
-            if r_s1 == 7 then
-                goto .L234
-            end
-            if r_s1 == 8 then
-                goto .L234
-            end
-            if r_s1 == 9 then
-                goto .L234
-            end
-            if r_s1 == 47 then
-                goto .L234
-            end
-            if r_s1 ~= 55 then
-                goto .L233
-            end
-            .L234:
-        // @loc disasm.hydro:629
             a0 := r_s0
             t0 := r_s2
             a1 := t0
             invoke db_u64
+        // @loc disasm.hydro:628
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto .L232
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto .L232
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 := t0
+            t0 = 32
+            mem8[t1] = t0
+            .L232:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            .L231:
+        // @loc disasm.hydro:629
+            a0 := r_s0
+            a1 = mem64[stack + frame.l12]
+            invoke db_i64
+            else
         // @loc disasm.hydro:630
+            if r_s1 == 5 then
+                goto .L234
+            end
+            if r_s1 == 11 then
+                goto .L234
+            end
+            if r_s1 == 12 then
+                goto .L234
+            end
+            if r_s1 ~= 13 then
+                goto .L233
+            end
+            .L234:
+        // @loc disasm.hydro:631
+            a0 := r_s0
+            t0 := r_s2
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:632
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L236
@@ -4682,56 +4690,52 @@ disasm_one_proto:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L235:
-        // @loc disasm.hydro:631
+        // @loc disasm.hydro:633
             a0 := r_s0
             t0 = mem64[stack + frame.l11]
             a1 := t0
             invoke db_u64
+        // @loc disasm.hydro:634
+            a0 := r_s0
+            a1 = mem64[stack + frame.l1]
+            a2 = mem64[stack + frame.l11]
+            invoke emit_const_annot
             goto .L237
             .L233:
-        // @loc disasm.hydro:632
-            if r_s1 == 28 then
-        // @loc disasm.hydro:633
-            t0 = mem64[stack + frame.l10]
-            t0 = sext32(t0)
-            t0 <<= 24
-            t0 = sext32(t0)
-            t0 >>>= 24
-            r_s4 := t0
-        // @loc disasm.hydro:634
+        // @loc disasm.hydro:635
+            if r_s1 == 10 then
+        // @loc disasm.hydro:636
+            a0 := r_s0
+            t0 = mem64[stack + frame.l11]
+            a1 := t0
+            invoke db_u64
+            else
+        // @loc disasm.hydro:637
+            if r_s1 == 6 then
+                goto .L239
+            end
+            if r_s1 == 7 then
+                goto .L239
+            end
+            if r_s1 == 8 then
+                goto .L239
+            end
+            if r_s1 == 9 then
+                goto .L239
+            end
+            if r_s1 == 47 then
+                goto .L239
+            end
+            if r_s1 ~= 55 then
+                goto .L238
+            end
+            .L239:
+        // @loc disasm.hydro:638
             a0 := r_s0
             t0 := r_s2
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:635
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto .L239
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto .L239
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e1]
-            t0 += t1
-            t1 := t0
-            t0 = 32
-            mem8[t1] = t0
-            .L239:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            .L238:
-        // @loc disasm.hydro:636
-            a0 := r_s0
-            t0 = mem64[stack + frame.l9]
-            a1 := t0
-            invoke db_u64
-        // @loc disasm.hydro:637
+        // @loc disasm.hydro:639
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L241
@@ -4754,34 +4758,106 @@ disasm_one_proto:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L240:
-        // @loc disasm.hydro:638
+        // @loc disasm.hydro:640
+            a0 := r_s0
+            t0 = mem64[stack + frame.l11]
+            a1 := t0
+            invoke db_u64
+            goto .L242
+            .L238:
+        // @loc disasm.hydro:641
+            if r_s1 == 28 then
+        // @loc disasm.hydro:642
+            t0 = mem64[stack + frame.l10]
+            t0 = sext32(t0)
+            t0 <<= 24
+            t0 = sext32(t0)
+            t0 >>>= 24
+            r_s4 := t0
+        // @loc disasm.hydro:643
+            a0 := r_s0
+            t0 := r_s2
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:644
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto .L244
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto .L244
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 := t0
+            t0 = 32
+            mem8[t1] = t0
+            .L244:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            .L243:
+        // @loc disasm.hydro:645
+            a0 := r_s0
+            t0 = mem64[stack + frame.l9]
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:646
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto .L246
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto .L246
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 := t0
+            t0 = 32
+            mem8[t1] = t0
+            .L246:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            .L245:
+        // @loc disasm.hydro:647
             a0 := r_s0
             a1 := r_s4
             invoke db_i64
             else
-        // @loc disasm.hydro:639
+        // @loc disasm.hydro:648
             if r_s1 == 46 then
-        // @loc disasm.hydro:640
+        // @loc disasm.hydro:649
             t0 = mem64[stack + frame.l9]
             t0 = sext32(t0)
             t0 <<= 24
             t0 = sext32(t0)
             t0 >>>= 24
             r_s4 := t0
-        // @loc disasm.hydro:641
+        // @loc disasm.hydro:650
             a0 := r_s0
             t0 := r_s2
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:642
+        // @loc disasm.hydro:651
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L243
+                goto .L248
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L243
+                goto .L248
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4791,24 +4867,24 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L243:
+            .L248:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L242:
-        // @loc disasm.hydro:643
+            .L247:
+        // @loc disasm.hydro:652
             a0 := r_s0
             a1 := r_s4
             invoke db_i64
-        // @loc disasm.hydro:644
+        // @loc disasm.hydro:653
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L245
+                goto .L250
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L245
+                goto .L250
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -4818,101 +4894,31 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L245:
+            .L250:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L244:
-        // @loc disasm.hydro:645
+            .L249:
+        // @loc disasm.hydro:654
             a0 := r_s0
             t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke db_u64
             else
-        // @loc disasm.hydro:646
+        // @loc disasm.hydro:655
             if r_s1 == 17 then
-                goto .L247
+                goto .L252
             end
             if r_s1 ~= 20 then
-                goto .L246
+                goto .L251
             end
-            .L247:
-        // @loc disasm.hydro:647
+            .L252:
+        // @loc disasm.hydro:656
             a0 := r_s0
             t0 := r_s2
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:648
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto .L249
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto .L249
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e1]
-            t0 += t1
-            t1 := t0
-            t0 = 32
-            mem8[t1] = t0
-            .L249:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            .L248:
-        // @loc disasm.hydro:649
-            a0 := r_s0
-            t0 = mem64[stack + frame.l9]
-            a1 := t0
-            invoke db_u64
-        // @loc disasm.hydro:650
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto .L251
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto .L251
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e1]
-            t0 += t1
-            t1 := t0
-            t0 = 32
-            mem8[t1] = t0
-            .L251:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            .L250:
-        // @loc disasm.hydro:651
-            a0 := r_s0
-            t0 = mem64[stack + frame.l10]
-            a1 := t0
-            invoke db_u64
-        // @loc disasm.hydro:652
-            a0 := r_s0
-            a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l10]
-            invoke emit_const_annot
-            goto .L252
-            .L246:
-        // @loc disasm.hydro:653
-            if r_s1 == 18 then
-        // @loc disasm.hydro:654
-            a0 := r_s0
-            t0 := r_s2
-            a1 := t0
-            invoke db_u64
-        // @loc disasm.hydro:655
+        // @loc disasm.hydro:657
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L254
@@ -4935,12 +4941,12 @@ disasm_one_proto:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L253:
-        // @loc disasm.hydro:656
+        // @loc disasm.hydro:658
             a0 := r_s0
             t0 = mem64[stack + frame.l9]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:657
+        // @loc disasm.hydro:659
             t0 = mem64[r_s0]
             if t0 == 0 then
                 goto .L256
@@ -4963,59 +4969,34 @@ disasm_one_proto:
             t0 += 1
             mem64[r_s0 + 8] = t0
             .L255:
-        // @loc disasm.hydro:658
+        // @loc disasm.hydro:660
             a0 := r_s0
             t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:659
-            a0 := r_s0
-            a1 = mem64[stack + frame.l1]
-            a2 = mem64[stack + frame.l9]
-            invoke emit_const_annot
-            else
         // @loc disasm.hydro:661
             a0 := r_s0
-            t0 := r_s2
-            a1 := t0
-            invoke db_u64
+            a1 = mem64[stack + frame.l1]
+            a2 = mem64[stack + frame.l10]
+            invoke emit_const_annot
+            goto .L257
+            .L251:
         // @loc disasm.hydro:662
-            t0 = mem64[r_s0]
-            if t0 == 0 then
-                goto .L258
-            end
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[r_s0 + 16]
-            if t0 >=u t1 then
-                goto .L258
-            end
-            t0 = mem64[r_s0]
-            mem64[stack + frame.e1] = t0
-            t0 = mem64[r_s0 + 8]
-            t1 = mem64[stack + frame.e1]
-            t0 += t1
-            t1 := t0
-            t0 = 32
-            mem8[t1] = t0
-            .L258:
-            t0 = mem64[r_s0 + 8]
-            t0 += 1
-            mem64[r_s0 + 8] = t0
-            .L257:
+            if r_s1 == 18 then
         // @loc disasm.hydro:663
             a0 := r_s0
-            t0 = mem64[stack + frame.l9]
+            t0 := r_s2
             a1 := t0
             invoke db_u64
         // @loc disasm.hydro:664
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L260
+                goto .L259
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L260
+                goto .L259
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5025,35 +5006,130 @@ disasm_one_proto:
             t1 := t0
             t0 = 32
             mem8[t1] = t0
-            .L260:
+            .L259:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L259:
+            .L258:
         // @loc disasm.hydro:665
+            a0 := r_s0
+            t0 = mem64[stack + frame.l9]
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:666
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto .L261
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto .L261
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 := t0
+            t0 = 32
+            mem8[t1] = t0
+            .L261:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            .L260:
+        // @loc disasm.hydro:667
+            a0 := r_s0
+            t0 = mem64[stack + frame.l10]
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:668
+            a0 := r_s0
+            a1 = mem64[stack + frame.l1]
+            a2 = mem64[stack + frame.l9]
+            invoke emit_const_annot
+            else
+        // @loc disasm.hydro:670
+            a0 := r_s0
+            t0 := r_s2
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:671
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto .L263
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto .L263
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 := t0
+            t0 = 32
+            mem8[t1] = t0
+            .L263:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            .L262:
+        // @loc disasm.hydro:672
+            a0 := r_s0
+            t0 = mem64[stack + frame.l9]
+            a1 := t0
+            invoke db_u64
+        // @loc disasm.hydro:673
+            t0 = mem64[r_s0]
+            if t0 == 0 then
+                goto .L265
+            end
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[r_s0 + 16]
+            if t0 >=u t1 then
+                goto .L265
+            end
+            t0 = mem64[r_s0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[r_s0 + 8]
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 := t0
+            t0 = 32
+            mem8[t1] = t0
+            .L265:
+            t0 = mem64[r_s0 + 8]
+            t0 += 1
+            mem64[r_s0 + 8] = t0
+            .L264:
+        // @loc disasm.hydro:674
             a0 := r_s0
             t0 = mem64[stack + frame.l10]
             a1 := t0
             invoke db_u64
             end
-            .L252:
+            .L257:
             end
+            end
+            .L242:
             end
             .L237:
             end
-            .L232:
+            .L230:
             end
-            .L225:
-            end
-        // @loc disasm.hydro:667
+        // @loc disasm.hydro:676
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L262
+                goto .L267
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L262
+                goto .L267
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5063,22 +5139,22 @@ disasm_one_proto:
             t1 := t0
             t0 = 10
             mem8[t1] = t0
-            .L262:
+            .L267:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L261:
-            .L209:
+            .L266:
+            .L214:
             t0 = mem64[stack + frame.l5]
             t0 += 1
             mem64[stack + frame.l5] = t0
-            goto .L208
-            .L210:
+            goto .L213
+            .L215:
             end
-        // @loc disasm.hydro:672
+        // @loc disasm.hydro:681
             t0 = mem64[stack + frame.l3]
             if t0 ~= 0 then
-        // @loc disasm.hydro:673
+        // @loc disasm.hydro:682
             a0 := r_s0
             a1 = 99
             a2 = 111
@@ -5092,7 +5168,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:674
+        // @loc disasm.hydro:683
             a0 := r_s0
             a1 = 116
             a2 = 97
@@ -5106,46 +5182,46 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:675
+        // @loc disasm.hydro:684
             a0 := r_s0
             a1 = 115
             a2 = 32
             a3 = 40
             invoke db_c3
-        // @loc disasm.hydro:676
+        // @loc disasm.hydro:685
             a0 := r_s0
             t0 = mem32[r_s3 + 28]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:677
+        // @loc disasm.hydro:686
             a0 := r_s0
             a1 = 41
             a2 = 58
             a3 = 10
             invoke db_c3
-        // @loc disasm.hydro:678
+        // @loc disasm.hydro:687
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 24]
             if t0 ~= 0 then
-        // @loc disasm.hydro:679
+        // @loc disasm.hydro:688
             t0 = 0
             r_s1 := t0
             t0 = mem32[r_s3 + 28]
             mem64[stack + frame.e0] = t0
-            .L263:
+            .L268:
             t1 = mem64[stack + frame.e0]
             if r_s1 >=u t1 then
-                goto .L265
+                goto .L270
             end
-        // @loc disasm.hydro:680
+        // @loc disasm.hydro:689
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L267
+                goto .L272
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L267
+                goto .L272
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5155,24 +5231,24 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L267:
+            .L272:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L266:
-        // @loc disasm.hydro:681
+            .L271:
+        // @loc disasm.hydro:690
             a0 := r_s0
             a1 := r_s1
             invoke db_u64
-        // @loc disasm.hydro:682
+        // @loc disasm.hydro:691
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L269
+                goto .L274
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L269
+                goto .L274
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5182,12 +5258,12 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L269:
+            .L274:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L268:
-        // @loc disasm.hydro:683
+            .L273:
+        // @loc disasm.hydro:692
             t0 = mem64[stack + frame.l1]
             t0 = mem64[t0 + 24]
             mem64[stack + frame.e1] = t0
@@ -5197,19 +5273,19 @@ disasm_one_proto:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s2 := t0
-        // @loc disasm.hydro:684
+        // @loc disasm.hydro:693
             a0 := r_s0
             a1 := r_s2
             invoke db_kval
-        // @loc disasm.hydro:685
+        // @loc disasm.hydro:694
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L271
+                goto .L276
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L271
+                goto .L276
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5219,17 +5295,17 @@ disasm_one_proto:
             t1 := t0
             t0 = 10
             mem8[t1] = t0
-            .L271:
+            .L276:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L270:
-            .L264:
+            .L275:
+            .L269:
             r_s1 += 1
-            goto .L263
-            .L265:
+            goto .L268
+            .L270:
             end
-        // @loc disasm.hydro:689
+        // @loc disasm.hydro:698
             a0 := r_s0
             a1 = 117
             a2 = 112
@@ -5243,7 +5319,7 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:690
+        // @loc disasm.hydro:699
             a0 := r_s0
             a1 = 108
             a2 = 117
@@ -5257,59 +5333,59 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:691
+        // @loc disasm.hydro:700
             a0 := r_s0
             a1 = 32
             a2 = 40
             invoke db_c2
-        // @loc disasm.hydro:692
+        // @loc disasm.hydro:701
             a0 := r_s0
             t0 = mem32[r_s3 + 36]
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:693
+        // @loc disasm.hydro:702
             a0 := r_s0
             a1 = 41
             a2 = 58
             a3 = 10
             invoke db_c3
-        // @loc disasm.hydro:694
+        // @loc disasm.hydro:703
             t0 = mem64[r_s3 + 16]
             if t0 ~= 0 then
-        // @loc disasm.hydro:695
+        // @loc disasm.hydro:704
             t0 = 0
             r_s1 := t0
             t0 = mem32[r_s3 + 36]
             mem64[stack + frame.e0] = t0
-            .L272:
+            .L277:
             t1 = mem64[stack + frame.e0]
             if r_s1 >=u t1 then
-                goto .L274
+                goto .L279
             end
-        // @loc disasm.hydro:696
+        // @loc disasm.hydro:705
             t0 = mem64[r_s3 + 16]
             t0 = mem32[t0 + r_s1 * 4]
             r_s2 := t0
-        // @loc disasm.hydro:697
+        // @loc disasm.hydro:706
             t0 := r_s2
             t0 &= 255
             t0:32 := t0:32
             r_s4 := t0
-        // @loc disasm.hydro:698
+        // @loc disasm.hydro:707
             t0 := r_s2
             t0 >>= 8
             t0 &= 65535
             t0:32 := t0:32
             r_s2 := t0
-        // @loc disasm.hydro:699
+        // @loc disasm.hydro:708
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L276
+                goto .L281
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L276
+                goto .L281
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5319,24 +5395,24 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L276:
+            .L281:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L275:
-        // @loc disasm.hydro:700
+            .L280:
+        // @loc disasm.hydro:709
             a0 := r_s0
             a1 := r_s1
             invoke db_u64
-        // @loc disasm.hydro:701
+        // @loc disasm.hydro:710
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L278
+                goto .L283
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L278
+                goto .L283
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5346,14 +5422,14 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L278:
+            .L283:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L277:
-        // @loc disasm.hydro:702
+            .L282:
+        // @loc disasm.hydro:711
             if r_s4 ~= 0 then
-        // @loc disasm.hydro:703
+        // @loc disasm.hydro:712
             a0 := r_s0
             a1 = 108
             a2 = 111
@@ -5367,15 +5443,15 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:704
+        // @loc disasm.hydro:713
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L280
+                goto .L285
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L280
+                goto .L285
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5385,13 +5461,13 @@ disasm_one_proto:
             t1 := t0
             t0 = 108
             mem8[t1] = t0
-            .L280:
+            .L285:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L279:
+            .L284:
             else
-        // @loc disasm.hydro:706
+        // @loc disasm.hydro:715
             a0 := r_s0
             a1 = 117
             a2 = 112
@@ -5405,15 +5481,15 @@ disasm_one_proto:
                 mov x4, @t0
             end
             invoke db_c4
-        // @loc disasm.hydro:707
+        // @loc disasm.hydro:716
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L282
+                goto .L287
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L282
+                goto .L287
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5423,21 +5499,21 @@ disasm_one_proto:
             t1 := t0
             t0 = 108
             mem8[t1] = t0
-            .L282:
+            .L287:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L281:
+            .L286:
             end
-        // @loc disasm.hydro:709
+        // @loc disasm.hydro:718
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L284
+                goto .L289
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L284
+                goto .L289
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5447,25 +5523,25 @@ disasm_one_proto:
             t1 := t0
             t0 = 9
             mem8[t1] = t0
-            .L284:
+            .L289:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L283:
-        // @loc disasm.hydro:710
+            .L288:
+        // @loc disasm.hydro:719
             a0 := r_s0
             t0 := r_s2
             a1 := t0
             invoke db_u64
-        // @loc disasm.hydro:711
+        // @loc disasm.hydro:720
             t0 = mem64[r_s0]
             if t0 == 0 then
-                goto .L286
+                goto .L291
             end
             t0 = mem64[r_s0 + 8]
             t1 = mem64[r_s0 + 16]
             if t0 >=u t1 then
-                goto .L286
+                goto .L291
             end
             t0 = mem64[r_s0]
             mem64[stack + frame.e1] = t0
@@ -5475,44 +5551,44 @@ disasm_one_proto:
             t1 := t0
             t0 = 10
             mem8[t1] = t0
-            .L286:
+            .L291:
             t0 = mem64[r_s0 + 8]
             t0 += 1
             mem64[r_s0 + 8] = t0
-            .L285:
-            .L273:
+            .L290:
+            .L278:
             r_s1 += 1
-            goto .L272
-            .L274:
+            goto .L277
+            .L279:
             end
             end
-        .L197:
+        .L202:
         end
         ret
     end
 
-// @hydro-local kahlua_vm_disasm_proto vm *core.VmState disasm.hydro 717 0 0 0 8 3
-// @hydro-local kahlua_vm_disasm_proto fn_val const*core.KVal disasm.hydro 717 1 0 0 8 7
-// @hydro-local kahlua_vm_disasm_proto verbose u32 disasm.hydro 717 0 0 8 4 3
-// @hydro-local kahlua_vm_disasm_proto out_buf *u8 disasm.hydro 717 0 0 16 8 3
-// @hydro-local kahlua_vm_disasm_proto out_cap u64 disasm.hydro 717 0 0 24 8 3
-// @hydro-local kahlua_vm_disasm_proto cl *core.KClosure disasm.hydro 721 1 0 0 8 6
-// @hydro-local kahlua_vm_disasm_proto root_p *core.KProto disasm.hydro 722 1 0 0 8 6
-// @hydro-local kahlua_vm_disasm_proto prev_paused u32 disasm.hydro 727 0 0 32 4 2
-// @hydro-local kahlua_vm_disasm_proto cap u64 disasm.hydro 731 0 0 40 8 2
-// @hydro-local kahlua_vm_disasm_proto list_raw *u8 disasm.hydro 732 0 0 48 8 2
-// @hydro-local kahlua_vm_disasm_proto list *u64 disasm.hydro 737 1 4 0 8 6
-// @hydro-local kahlua_vm_disasm_proto head u64 disasm.hydro 739 0 0 56 8 2
-// @hydro-local kahlua_vm_disasm_proto tail u64 disasm.hydro 740 1 0 0 8 6
-// @hydro-local kahlua_vm_disasm_proto p *core.KProto disasm.hydro 743 1 2 0 8 6
-// @hydro-local kahlua_vm_disasm_proto plen u64 disasm.hydro 745 1 3 0 8 6
-// @hydro-local kahlua_vm_disasm_proto ncap u64 disasm.hydro 748 1 1 0 8 6
-// @hydro-local kahlua_vm_disasm_proto nl *u8 disasm.hydro 752 0 0 64 8 2
-// @hydro-local kahlua_vm_disasm_proto ci u64 disasm.hydro 764 1 1 0 8 4
-// @hydro-local kahlua_vm_disasm_proto db DisBuf disasm.hydro 774 0 0 72 24 2
-// @hydro-local kahlua_vm_disasm_proto pi u64 disasm.hydro 779 1 1 0 8 4
-// @hydro-local kahlua_vm_disasm_proto p const*core.KProto disasm.hydro 780 1 2 0 8 6
-// @loc disasm.hydro:717
+// @hydro-local kahlua_vm_disasm_proto vm *core.VmState disasm.hydro 726 0 0 0 8 3
+// @hydro-local kahlua_vm_disasm_proto fn_val const*core.KVal disasm.hydro 726 1 0 0 8 7
+// @hydro-local kahlua_vm_disasm_proto verbose u32 disasm.hydro 726 0 0 8 4 3
+// @hydro-local kahlua_vm_disasm_proto out_buf *u8 disasm.hydro 726 0 0 16 8 3
+// @hydro-local kahlua_vm_disasm_proto out_cap u64 disasm.hydro 726 0 0 24 8 3
+// @hydro-local kahlua_vm_disasm_proto cl *core.KClosure disasm.hydro 730 1 0 0 8 6
+// @hydro-local kahlua_vm_disasm_proto root_p *core.KProto disasm.hydro 731 1 0 0 8 6
+// @hydro-local kahlua_vm_disasm_proto prev_paused u32 disasm.hydro 736 0 0 32 4 2
+// @hydro-local kahlua_vm_disasm_proto cap u64 disasm.hydro 740 0 0 40 8 2
+// @hydro-local kahlua_vm_disasm_proto list_raw *u8 disasm.hydro 741 0 0 48 8 2
+// @hydro-local kahlua_vm_disasm_proto list *u64 disasm.hydro 746 1 4 0 8 6
+// @hydro-local kahlua_vm_disasm_proto head u64 disasm.hydro 748 0 0 56 8 2
+// @hydro-local kahlua_vm_disasm_proto tail u64 disasm.hydro 749 1 0 0 8 6
+// @hydro-local kahlua_vm_disasm_proto p *core.KProto disasm.hydro 752 1 2 0 8 6
+// @hydro-local kahlua_vm_disasm_proto plen u64 disasm.hydro 754 1 3 0 8 6
+// @hydro-local kahlua_vm_disasm_proto ncap u64 disasm.hydro 757 1 1 0 8 6
+// @hydro-local kahlua_vm_disasm_proto nl *u8 disasm.hydro 761 0 0 64 8 2
+// @hydro-local kahlua_vm_disasm_proto ci u64 disasm.hydro 773 1 1 0 8 4
+// @hydro-local kahlua_vm_disasm_proto db DisBuf disasm.hydro 783 0 0 72 24 2
+// @hydro-local kahlua_vm_disasm_proto pi u64 disasm.hydro 788 1 1 0 8 4
+// @hydro-local kahlua_vm_disasm_proto p const*core.KProto disasm.hydro 789 1 2 0 8 6
+// @loc disasm.hydro:726
 align 4
 kahlua_vm_disasm_proto:
     do
@@ -5535,70 +5611,70 @@ kahlua_vm_disasm_proto:
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
             mem64[stack + frame.l3] = a3
-        // @loc disasm.hydro:718
+        // @loc disasm.hydro:727
             t0 = mem64[stack + frame.l0]
             if t0 == 0 then
-                goto .L289
+                goto .L294
             end
             t0 := r_s0
             if t0 == 0 then
-                goto .L289
+                goto .L294
             end
             t0 = mem32[r_s0]
             if t0 ~= 6 then
-                goto .L289
+                goto .L294
             end
             t0 = mem64[r_s0 + 8]
             if t0 ~= 0 then
-                goto .L288
+                goto .L293
             end
-            .L289:
-        // @loc disasm.hydro:719
+            .L294:
+        // @loc disasm.hydro:728
             t0 = 0
             mem64[stack + frame.e0] = t0
             t0 = 2
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L287
-            .L288:
-        // @loc disasm.hydro:721
+            goto .L292
+            .L293:
+        // @loc disasm.hydro:730
             t0 = mem64[r_s0 + 8]
             r_s0 := t0
-        // @loc disasm.hydro:722
+        // @loc disasm.hydro:731
             t0 = mem64[r_s0 + 16]
             r_s0 := t0
-        // @loc disasm.hydro:723
+        // @loc disasm.hydro:732
             t0 := r_s0
             if t0 == 0 then
-                goto .L291
+                goto .L296
             end
             t0 = mem64[r_s0 + 16]
             if t0 ~= 0 then
-                goto .L290
+                goto .L295
             end
-            .L291:
-        // @loc disasm.hydro:724
+            .L296:
+        // @loc disasm.hydro:733
             t0 = 0
             mem64[stack + frame.e0] = t0
             t0 = 2
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L287
-            .L290:
-        // @loc disasm.hydro:727
+            goto .L292
+            .L295:
+        // @loc disasm.hydro:736
             t0 = mem64[stack + frame.l0]
             t0 = mem32[t0 + 48]
             mem64[stack + frame.l7] = t0
-        // @loc disasm.hydro:728
+        // @loc disasm.hydro:737
             t0 = mem64[stack + frame.l0]
             t0 += 48
             t1 := t0
             t0 = 1
             mem32[t1] = t0
-        // @loc disasm.hydro:731
+        // @loc disasm.hydro:740
             t0 = 16
             mem64[stack + frame.l8] = t0
-        // @loc disasm.hydro:732
+        // @loc disasm.hydro:741
             a0 = mem64[stack + frame.l0]
             t0 = mem64[stack + frame.l8]
             t0 <<= 3
@@ -5606,87 +5682,87 @@ kahlua_vm_disasm_proto:
             invoke core.heap_alloc_raw
             t0 := r0
             mem64[stack + frame.l9] = t0
-        // @loc disasm.hydro:733
+        // @loc disasm.hydro:742
             if t0 == 0 then
-        // @loc disasm.hydro:734
+        // @loc disasm.hydro:743
             t0 = mem64[stack + frame.l0]
             t0 += 48
             t1 := t0
             t0 = mem64[stack + frame.l7]
             mem32[t1] = t0
-        // @loc disasm.hydro:735
+        // @loc disasm.hydro:744
             t0 = 0
             mem64[stack + frame.e0] = t0
             t0 = 4
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L287
+            goto .L292
             end
-        // @loc disasm.hydro:737
+        // @loc disasm.hydro:746
             t0 = mem64[stack + frame.l9]
             r_s4 := t0
-        // @loc disasm.hydro:738
+        // @loc disasm.hydro:747
             t0 := r_s0
             mem64[r_s4] = t0
-        // @loc disasm.hydro:739
+        // @loc disasm.hydro:748
             t0 = 0
             mem64[stack + frame.l11] = t0
-        // @loc disasm.hydro:740
+        // @loc disasm.hydro:749
             r_s0 = 1
-        // @loc disasm.hydro:742
-            .L292:
+        // @loc disasm.hydro:751
+            .L297:
             t0 = mem64[stack + frame.l11]
             if t0 >=u r_s0 then
-                goto .L293
+                goto .L298
             end
-        // @loc disasm.hydro:743
+        // @loc disasm.hydro:752
             t0 = mem64[stack + frame.l11]
             t0 = mem64[r_s4 + t0 * 8]
             r_s2 := t0
-        // @loc disasm.hydro:744
+        // @loc disasm.hydro:753
             t0 := r_s2
             if t0 == 0 then
-                goto .L294
+                goto .L299
             end
             t0 = mem64[r_s2 + 16]
             if t0 == 0 then
-                goto .L294
+                goto .L299
             end
-        // @loc disasm.hydro:745
+        // @loc disasm.hydro:754
             t0 = mem64[r_s2 + 16]
             t0 = mem32[t0 + 32]
             r_s3 := t0
-        // @loc disasm.hydro:746
+        // @loc disasm.hydro:755
             if r_s3 <=u 0 then
-                goto .L295
+                goto .L300
             end
             t0 = mem64[r_s2 + 32]
             if t0 == 0 then
-                goto .L295
+                goto .L300
             end
-        // @loc disasm.hydro:747
+        // @loc disasm.hydro:756
             t0 := r_s0
             t0 += r_s3
             t1 = mem64[stack + frame.l8]
             if t0 >u t1 then
-        // @loc disasm.hydro:748
+        // @loc disasm.hydro:757
             t0 = mem64[stack + frame.l8]
             t0 <<= 1
             r_s1 := t0
-        // @loc disasm.hydro:749
-            .L296:
+        // @loc disasm.hydro:758
+            .L301:
             t0 := r_s0
             t0 += r_s3
             if r_s1 >=u t0 then
-                goto .L297
+                goto .L302
             end
-        // @loc disasm.hydro:750
+        // @loc disasm.hydro:759
             t0 := r_s1
             t0 <<= 1
             r_s1 := t0
-            goto .L296
-            .L297:
-        // @loc disasm.hydro:752
+            goto .L301
+            .L302:
+        // @loc disasm.hydro:761
             a0 = mem64[stack + frame.l0]
             t0 := r_s1
             t0 <<= 3
@@ -5694,27 +5770,27 @@ kahlua_vm_disasm_proto:
             invoke core.heap_alloc_raw
             t0 := r0
             mem64[stack + frame.l16] = t0
-        // @loc disasm.hydro:753
+        // @loc disasm.hydro:762
             if t0 == 0 then
-        // @loc disasm.hydro:754
+        // @loc disasm.hydro:763
             a0 = mem64[stack + frame.l0]
             a1 = mem64[stack + frame.l9]
             invoke core.heap_free_raw
-        // @loc disasm.hydro:755
+        // @loc disasm.hydro:764
             t0 = mem64[stack + frame.l0]
             t0 += 48
             t1 := t0
             t0 = mem64[stack + frame.l7]
             mem32[t1] = t0
-        // @loc disasm.hydro:756
+        // @loc disasm.hydro:765
             t0 = 0
             mem64[stack + frame.e0] = t0
             t0 = 4
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L287
+            goto .L292
             end
-        // @loc disasm.hydro:758
+        // @loc disasm.hydro:767
             a0 = mem64[stack + frame.l16]
             t0 = mem64[stack + frame.l9]
             a1 := t0
@@ -5723,49 +5799,49 @@ kahlua_vm_disasm_proto:
             a2 := t0
             invoke rt.rt_memcpy
             t0 := r0
-        // @loc disasm.hydro:759
+        // @loc disasm.hydro:768
             a0 = mem64[stack + frame.l0]
             a1 = mem64[stack + frame.l9]
             invoke core.heap_free_raw
-        // @loc disasm.hydro:760
+        // @loc disasm.hydro:769
             t0 = mem64[stack + frame.l16]
             mem64[stack + frame.l9] = t0
-        // @loc disasm.hydro:761
+        // @loc disasm.hydro:770
             t0 = mem64[stack + frame.l16]
             r_s4 := t0
-        // @loc disasm.hydro:762
+        // @loc disasm.hydro:771
             t0 := r_s1
             mem64[stack + frame.l8] = t0
             end
-        // @loc disasm.hydro:764
+        // @loc disasm.hydro:773
             t0 = 0
             r_s1 := t0
             t0 := r_s3
             mem64[stack + frame.e0] = t0
-            .L298:
+            .L303:
             t1 = mem64[stack + frame.e0]
             if r_s1 >=u t1 then
-                goto .L300
+                goto .L305
             end
-        // @loc disasm.hydro:765
+        // @loc disasm.hydro:774
             t0 = mem64[r_s2 + 32]
             t0 = mem64[t0 + r_s1 * 8]
             mem64[r_s4 + r_s0 * 8] = t0
-        // @loc disasm.hydro:766
+        // @loc disasm.hydro:775
             r_s0 += 1
-            .L299:
+            .L304:
             r_s1 += 1
-            goto .L298
+            goto .L303
+            .L305:
             .L300:
-            .L295:
-            .L294:
-        // @loc disasm.hydro:770
+            .L299:
+        // @loc disasm.hydro:779
             t0 = mem64[stack + frame.l11]
             t0 += 1
             mem64[stack + frame.l11] = t0
-            goto .L292
-            .L293:
-        // @loc disasm.hydro:774
+            goto .L297
+            .L298:
+        // @loc disasm.hydro:783
             addr_stack @t0, frame.l18
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l3]
@@ -5779,46 +5855,46 @@ kahlua_vm_disasm_proto:
             t1 = mem64[stack + frame.e0]
             t1 += 16
             mem64[t1] = t0
-        // @loc disasm.hydro:775
+        // @loc disasm.hydro:784
             t0 = mem64[stack + frame.l3]
             if t0 == 0 then
-        // @loc disasm.hydro:776
+        // @loc disasm.hydro:785
             addr_stack @t0, frame.l18
             t0 += 16
             t1 := t0
             t0 = 0
             mem64[t1] = t0
             end
-        // @loc disasm.hydro:779
+        // @loc disasm.hydro:788
             t0 = 0
             r_s1 := t0
             t0 := r_s0
             mem64[stack + frame.e0] = t0
-            .L301:
+            .L306:
             t1 = mem64[stack + frame.e0]
             if r_s1 >=u t1 then
-                goto .L303
+                goto .L308
             end
-        // @loc disasm.hydro:780
+        // @loc disasm.hydro:789
             t0 = mem64[r_s4 + r_s1 * 8]
             r_s2 := t0
-        // @loc disasm.hydro:781
+        // @loc disasm.hydro:790
             t0 := r_s2
             if t0 == 0 then
-                goto .L304
+                goto .L309
             end
             t0 = mem64[r_s2 + 16]
             if t0 == 0 then
-                goto .L304
+                goto .L309
             end
-        // @loc disasm.hydro:782
+        // @loc disasm.hydro:791
             if r_s1 >u 0 then
-        // @loc disasm.hydro:783
+        // @loc disasm.hydro:792
             addr_stack @t0, frame.l18
             mem64[stack + frame.e1] = t0
             t0 = mem64[t0]
             if t0 == 0 then
-                goto .L306
+                goto .L311
             end
             t0 = mem64[stack + frame.e1]
             t0 = mem64[t0 + 8]
@@ -5828,7 +5904,7 @@ kahlua_vm_disasm_proto:
             t1 := t0
             t0 = mem64[stack + frame.e2]
             if t0 >=u t1 then
-                goto .L306
+                goto .L311
             end
             t0 = mem64[stack + frame.e1]
             t0 = mem64[t0]
@@ -5840,7 +5916,7 @@ kahlua_vm_disasm_proto:
             t1 := t0
             t0 = 10
             mem8[t1] = t0
-            .L306:
+            .L311:
             t0 = mem64[stack + frame.e1]
             t0 += 8
             mem64[stack + frame.e2] = t0
@@ -5848,9 +5924,9 @@ kahlua_vm_disasm_proto:
             t0 += 1
             t1 = mem64[stack + frame.e2]
             mem64[t1] = t0
-            .L305:
+            .L310:
             end
-        // @loc disasm.hydro:785
+        // @loc disasm.hydro:794
             addr_stack @t0, frame.l18
             a0 := t0
             a1 := r_s2
@@ -5867,43 +5943,43 @@ kahlua_vm_disasm_proto:
             a2 := t0
             a3 = mem64[stack + frame.l2]
             invoke disasm_one_proto
-            .L304:
-            .L302:
+            .L309:
+            .L307:
             r_s1 += 1
-            goto .L301
-            .L303:
-        // @loc disasm.hydro:789
+            goto .L306
+            .L308:
+        // @loc disasm.hydro:798
             a0 = mem64[stack + frame.l0]
             a1 = mem64[stack + frame.l9]
             invoke core.heap_free_raw
-        // @loc disasm.hydro:790
+        // @loc disasm.hydro:799
             t0 = mem64[stack + frame.l0]
             t0 += 48
             t1 := t0
             t0 = mem64[stack + frame.l7]
             mem32[t1] = t0
-        // @loc disasm.hydro:792
+        // @loc disasm.hydro:801
             t0 = mem64[stack + frame.l3]
             if t0 ~= 0 then
-                goto .L307
+                goto .L312
             end
             t0 = mem64[stack + frame.l4]
             if t0 ~= 0 then
-                goto .L307
+                goto .L312
             end
-        // @loc disasm.hydro:793
+        // @loc disasm.hydro:802
             addr_stack @t0, frame.l18
             t0 = mem64[t0 + 8]
             mem64[stack + frame.e0] = t0
             t0 = 0
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L287
-            .L307:
-        // @loc disasm.hydro:795
+            goto .L292
+            .L312:
+        // @loc disasm.hydro:804
             t0 = mem64[stack + frame.l3]
             if t0 == 0 then
-                goto .L309
+                goto .L314
             end
             t0 = mem64[stack + frame.l4]
             mem64[stack + frame.e0] = t0
@@ -5912,26 +5988,26 @@ kahlua_vm_disasm_proto:
             t1 := t0
             t0 = mem64[stack + frame.e0]
             if t0 >=u t1 then
-                goto .L308
+                goto .L313
             end
-            .L309:
-        // @loc disasm.hydro:796
+            .L314:
+        // @loc disasm.hydro:805
             addr_stack @t0, frame.l18
             t0 = mem64[t0 + 8]
             mem64[stack + frame.e0] = t0
             t0 = 2
             r1 := t0
             r0 = mem64[stack + frame.e0]
-            goto .L287
-            .L308:
-        // @loc disasm.hydro:798
+            goto .L292
+            .L313:
+        // @loc disasm.hydro:807
             addr_stack @t0, frame.l18
             t0 = mem64[t0 + 8]
             mem64[stack + frame.e0] = t0
             t0 = 0
             r1 := t0
             r0 = mem64[stack + frame.e0]
-        .L287:
+        .L292:
         end
         ret
     end
@@ -5940,10 +6016,10 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5135f2d4173f44e5b9648ea3cc917ac1e5c62caeb4aa5fed9f3673ddb8f4c865 target=portable
-// @hydro-input kind=hydro path=disasm.hydro ver=0.0.0 blake3=57614be332ee09b1d8261bd2a893e2eef1fc8bf18556749fff3c8e4dca3cbeec
-// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=0f160d1c5272cb7b001a64a180267417d038dd76f83b616ef917716fb083064e
+// @hydro-input kind=hydro path=disasm.hydro ver=0.0.0 blake3=fc44e47e7477bcaba18c0a571b7a40108f14d0469eb8a0f3f103f42c32aaee61
+// @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=ba86be1341c61c9cf378ca759a6eaa5dce205e672c5a32f87bd59166cd287ab6
 // @hydro-input kind=asm path=kahlua/jit_rt.asm ver=0.0.0 blake3=55797038667f1167910e0730e6911291638e302a8a7cd836103eed00a9b36bcc
-// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=7f2217a8e5bf44dafdcd73f1f34a665a8342f29fdb1044426c09179c532d8bd7
+// @hydro-input kind=asm path=kahlua/rt.asm ver=0.0.0 blake3=8cdd17c9c523730ba427bc19dbc91e3324238caeaafbf140d440bbb227a6d158
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=0390787c94ae007480c0a9c079119a75529eafb57f8d433ea05ddd38d1658876
 // @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
 // @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae

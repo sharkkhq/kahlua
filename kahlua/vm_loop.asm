@@ -441,7 +441,8 @@ vm_run_fast:
             a5 = mem64[a1 + 8]
             mem64[t0 + 0] = a4
             mem64[t0 + 8] = a5
-            t0 = mem32[a1 + 0]              // val.tag
+            t0 := a4
+            t0 &= 0xFF                      // val.tag
             if t0 >=u KVAL_STR then
                 t0 = mem8[a3 + 9]           // uv.gc.marked
                 if t0 == 3 then             // GC_BLACK
@@ -455,7 +456,17 @@ vm_run_fast:
                     end
                 end
             end
-            goto _vrf_dispatch
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
 
         // ---- OP_CLOSE: close open upvals >= R(Bx) (sorted-list O(1) fast path!) ----
         _vrf_op_close:
@@ -2503,6 +2514,45 @@ vm_run_fast:
             goto _vrf_slow
 
         // ---- OP_BAND / OP_BOR / OP_BXOR / OP_SHL / OP_SHR / OP_BNOT (KVAL_INT fast paths!) ----
+        _vrf_op_bandk:
+            a2 := a0
+            a2 >>= 12
+            a2 &= 0xFF0
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 ~= KVAL_INT then
+                goto _vrf_slow
+            end
+            a3 := a0
+            a3 >>= 24
+            a3 <<= 4
+            a5 = mem64[stack + frame.consts]
+            a3 += a5
+            t1 = mem32[a3 + 0]
+            if t1 ~= KVAL_INT then
+                goto _vrf_slow
+            end
+            a4 = mem64[a2 + 8]
+            a5 = mem64[a3 + 8]
+            a4 &= a5
+            a1 := a0
+            a1 >>= 4
+            a1 &= 0xFF0
+            a1 += s_base
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+
         _vrf_op_band:
             a2 := a0
             a2 >>= 12
@@ -2606,6 +2656,78 @@ vm_run_fast:
             a1 &= 0xFF0
             a1 += s_base
             t0 = KVAL_INT
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+
+        _vrf_op_shli:
+            a2 := a0
+            a2 >>= 12
+            a2 &= 0xFF0
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 ~= KVAL_INT then
+                goto _vrf_slow
+            end
+            a4 = mem64[a2 + 8]
+            a1 := a0
+            a1 >>= 4
+            a1 &= 0xFF0
+            a1 += s_base
+            t1 := a0
+            t1 >>= 24
+            if_arch x86
+                mov rcx, @t1
+                shl @a4, cl
+            elseif_arch aarch64
+                lslv @a4, @a4, @t1
+            end
+            mem64[a1 + 0] = t0
+            mem64[a1 + 8] = a4
+            a0 = mem32[s_pc]
+            s_pc += 4
+            t0 := a0
+            t0 &= 0x3F
+            t1 = smem32[s_jt + t0 * 4]
+            t1 += s_jt
+            if_arch x86
+                jmp @t1 // advise:jumptable vm_run_fast__jt
+            elseif_arch aarch64
+                br @t1 // advise:jumptable vm_run_fast__jt
+            end
+
+        _vrf_op_shri:
+            a2 := a0
+            a2 >>= 12
+            a2 &= 0xFF0
+            a2 += s_base
+            t0 = mem32[a2 + 0]
+            if t0 ~= KVAL_INT then
+                goto _vrf_slow
+            end
+            a4 = mem64[a2 + 8]
+            a1 := a0
+            a1 >>= 4
+            a1 &= 0xFF0
+            a1 += s_base
+            t1 := a0
+            t1 >>= 24
+            if_arch x86
+                mov rcx, @t1
+                shr @a4, cl
+            elseif_arch aarch64
+                lsrv @a4, @a4, @t1
+            end
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
             a0 = mem32[s_pc]
@@ -4804,11 +4926,12 @@ vm_run_fast:
             mem32[s_fr + 16] = a1
 
             // Zero-pad registers [nargs .. cms - 1] in callee frame (a3 = cbase, a2 = nargs, t0 = cms)
-            // Compute new s_base = vm.stack + (cbase << 4)
-            s_base := a3
-            s_base <<= 4
-            t1 = mem64[s_vm + 56]
-            s_base += t1
+            // Compute new s_base = old s_base + ((A + 1) << 4) (zero vm.stack reload!)
+            a1 := a0
+            a1 >>= 4
+            a1 &= 0xFF0
+            s_base += a1
+            s_base += 16
             a1 := a2                        // i = nargs
             a1 <<= 4
             a1 += s_base                    // ptr = &R(nargs)
@@ -4821,14 +4944,14 @@ vm_run_fast:
                 a1 += 16
             end
 
-            // Push new CallFrame at s_fr + 48
+            // Push new CallFrame at s_fr + 48 (packed 64-bit stores for adjacent 32-bit fields!)
+            a2 = mem64[s_fr + 0]            // caller closure (for self-recursion fast path!)
             s_fr += 48
             mem64[s_fr + 0] = a4            // fr.closure = ccl
-            t1 = 0
-            mem64[s_fr + 8] = t1             // fr.vararg_tab = nil
-            t1 = 0
-            mem32[s_fr + 16] = t1            // fr.pc = 0
-            mem32[s_fr + 20] = a3           // fr.base = cbase
+            mem64[s_fr + 8] = t1            // fr.vararg_tab = nil (t1 == 0)
+            a1 := a3
+            a1 <<= 32
+            mem64[s_fr + 16] = a1           // fr.pc = 0, fr.base = cbase
             a3 -= 1                         // call_slot
             mem32[s_fr + 24] = a3           // fr.func_slot = call_slot
             a1 := a0
@@ -4839,10 +4962,9 @@ vm_run_fast:
                 a1 -= 1
             end
             mem32[s_fr + 28] = a1           // fr.ret_want
-            t1 = 0
-            mem32[s_fr + 32] = t1            // fr.is_pcall = 0
-            mem32[s_fr + 36] = t0           // fr.num_locals = cms
-            mem32[s_fr + 40] = t1            // fr.msgh_slot = 0
+            a1 := t0
+            a1 <<= 32
+            mem64[s_fr + 32] = a1           // fr.is_pcall = 0, fr.num_locals = cms
 
             // vm.frame_count += 1; vm.stack_top = cbase + cms
             t1 = mem32[s_vm + 140]
@@ -4852,12 +4974,16 @@ vm_run_fast:
             a3 += t0                        // cbase + cms
             mem32[s_vm + 136] = a3
 
-            // Switch s_pc, code_base, consts to callee proto (a5)
-            t0 = mem64[a5 + 16]             // cp.imm
-            s_pc = mem64[t0 + 0]            // cp.imm.code
-            mem64[stack + frame.code_base] = s_pc
-            t0 = mem64[a5 + 24]             // cp.consts
-            mem64[stack + frame.consts] = t0
+            // Switch s_pc, code_base, consts to callee proto (skip pointer chases on self-recursion!)
+            if a2 == a4 then
+                s_pc = mem64[stack + frame.code_base]
+            else
+                t0 = mem64[a5 + 16]         // cp.imm
+                s_pc = mem64[t0 + 0]        // cp.imm.code
+                mem64[stack + frame.code_base] = s_pc
+                t0 = mem64[a5 + 24]         // cp.consts
+                mem64[stack + frame.consts] = t0
+            end
 
             // Tier 1 JIT function-entry trigger (opt-in via vm.jit_seal_fn)
         _vrf_op_call_jit_check:
@@ -5366,7 +5492,8 @@ vm_run_fast:
                 goto _vrf_done
             end
 
-            // Restore caller frame directly into pinned regs!
+            // Restore caller frame directly into pinned regs (skip 4 pointer chases on self-recursive return!)
+            a1 = mem64[s_fr + 0]            // callee cl
             s_fr -= 48
             a3 = mem32[s_fr + 20]           // caller.base
             a4 = mem32[s_fr + 36]           // caller.num_locals
@@ -5380,12 +5507,16 @@ vm_run_fast:
             s_base <<= 4
             s_base += t0                    // caller s_base = vm.stack + (caller.base << 4)
             a5 = mem64[s_fr + 0]            // caller cl
-            a5 = mem64[a5 + 16]             // caller p
-            t1 = mem64[a5 + 24]             // caller p.consts
-            mem64[stack + frame.consts] = t1
-            t0 = mem64[a5 + 16]             // caller p.imm
-            t0 = mem64[t0 + 0]              // caller imm.code
-            mem64[stack + frame.code_base] = t0
+            if a5 == a1 then
+                t0 = mem64[stack + frame.code_base]
+            else
+                a5 = mem64[a5 + 16]         // caller p
+                t1 = mem64[a5 + 24]         // caller p.consts
+                mem64[stack + frame.consts] = t1
+                t0 = mem64[a5 + 16]         // caller p.imm
+                t0 = mem64[t0 + 0]          // caller imm.code
+                mem64[stack + frame.code_base] = t0
+            end
             a1 = mem32[s_fr + 16]           // caller fr.pc
             a1 <<= 2
             s_pc := t0
@@ -5520,9 +5651,9 @@ vm_run_fast__jt:
     dword _vrf_slow - vm_run_fast__jt
     dword _vrf_op_for_loop_i1 - vm_run_fast__jt
     dword _vrf_op_concat_n - vm_run_fast__jt
-    dword _vrf_slow - vm_run_fast__jt
-    dword _vrf_slow - vm_run_fast__jt
-    dword _vrf_slow - vm_run_fast__jt
+    dword _vrf_op_shli - vm_run_fast__jt
+    dword _vrf_op_shri - vm_run_fast__jt
+    dword _vrf_op_bandk - vm_run_fast__jt
     dword _vrf_slow - vm_run_fast__jt
     dword _vrf_slow - vm_run_fast__jt
 
