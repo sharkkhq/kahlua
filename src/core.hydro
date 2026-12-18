@@ -1037,20 +1037,22 @@ end
 
 function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
     local dead_white: u8 = vm.gc_white ^ 1
+    local sb: *u64 = vm.small_bins
     local pp_addr: u64 = 0
-    if (vm.small_bins as u64) ~= 0 then
-        pp_addr = vm.small_bins[VM_EXT_GC_SWEEP_PP]
+    if (sb as u64) ~= 0 then
+        pp_addr = sb[VM_EXT_GC_SWEEP_PP]
     end
     if pp_addr == 0 then
         pp_addr = (&vm.gc_all) as u64
     end
+    local white: u8 = vm.gc_white
     local work: u64 = 0
     while work < budget do
         local pp: *u64 = pp_addr as *u64
         local cur: *GCHdr = pp[0] as *GCHdr
         if (cur as u64) == 0 then
-            if (vm.small_bins as u64) ~= 0 then
-                vm.small_bins[VM_EXT_GC_SWEEP_PP] = 0
+            if (sb as u64) ~= 0 then
+                sb[VM_EXT_GC_SWEEP_PP] = 0
             end
             gc_update_threshold(vm)
             vm.gc_count += 1
@@ -1060,18 +1062,17 @@ function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
         work += 1
         local nxt: *GCHdr = cur.next_gc
         if cur.marked ~= dead_white then
-            cur.marked = vm.gc_white
+            cur.marked = white
             cur.flags = cur.flags & (~GC_FLAG_SEEN)
             pp_addr = (&cur.next_gc) as u64
         else
             pp[0] = nxt as u64
-            if (vm.small_bins as u64) ~= 0 then
-                vm.small_bins[VM_EXT_GC_SWEEP_PP] = pp_addr
-            end
             local k: u8 = cur.kind
             if k == GC_TABLE then
                 local t: *KTable = cur as *KTable
-                heap_free_raw(vm, t.arr as *u8)
+                if (t.arr as u64) ~= 0 then
+                    heap_free_raw(vm, t.arr as *u8)
+                end
                 if (t.entries as u64) ~= 0 and (t.entries as u64) ~= ((t as u64) + 80) then
                     heap_free_raw(vm, t.entries as *u8)
                 end
@@ -1105,11 +1106,26 @@ function gc_sweep_step(vm: *VmState, budget: u64): (u64, bool)
                     co.frames = nil
                 end
             end
-            heap_free_raw(vm, cur as *u8)
+            // Inline small_bins cache push for swept small objects (avoids call overhead on 99% of objects!)
+            local hp: *u64 = ((cur as u64) - 8) as *u64
+            local hdr: u64 = hp[0]
+            if (hdr & (SEG_FLAG_USED | SEG_FLAG_CACHED)) == SEG_FLAG_USED then
+                local bsz: u64 = hdr & SEG_SIZE_MASK
+                if vm.gc_used >= bsz then vm.gc_used -= bsz else vm.gc_used = 0 end
+                local bin: u64 = bsz >> 4
+                if (sb as u64) ~= 0 and bin >= 2 and bin <= 17 then
+                    hp[0] = hdr | SEG_FLAG_CACHED
+                    local np: *u64 = cur as *u64
+                    np[0] = sb[bin]
+                    sb[bin] = cur as u64
+                else
+                    rt.rt_seg_free(vm.seg_alloc, cur as *u8)
+                end
+            end
         end
     end
-    if (vm.small_bins as u64) ~= 0 then
-        vm.small_bins[VM_EXT_GC_SWEEP_PP] = pp_addr
+    if (sb as u64) ~= 0 then
+        sb[VM_EXT_GC_SWEEP_PP] = pp_addr
     end
     return work, false
 end

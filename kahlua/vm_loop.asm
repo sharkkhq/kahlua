@@ -75,14 +75,25 @@ assert core.CallFrame.num_locals == 36
 assert core.CallFrame.msgh_slot == 40
 assert core.KClosure.proto == 16
 assert core.KClosure.upvals == 24
+assert core.KClosure.gray_next == 32
+assert core.KClosure.inline_uv == 40
 assert core.KClosure.env == 48
+assert core.KClosure.SIZE == 56
+assert core.KUpval.v == 16
+assert core.KUpval.next_open == 24
+assert core.KUpval.closed == 32
+assert core.KUpval.gray_next == 48
+assert core.KUpval.SIZE == 56
 assert core.KProtoImm.code == 0
+assert core.KProtoImm.upval_info == 16
 assert core.KProtoImm.proto_len == 32
+assert core.KProtoImm.upval_len == 36
 assert core.KProtoImm.num_params == 40
 assert core.KProtoImm.flags == 44
 assert core.KProtoImm.max_stack == 48
 assert core.KProto.imm == 16
 assert core.KProto.consts == 24
+assert core.KProto.protos == 32
 assert core.KProto.gray_next == 40
 assert core.KProto.jit_code == 64
 assert core.KProto.hot_count == 72
@@ -868,6 +879,265 @@ vm_run_fast:
 
         // ---- OP_CLOSURE: R(A) = closure(proto[Bx]) ----
         _vrf_op_closure:
+            // Inline fast path for 0-upval & 1-upval closures directly from small_bins[4] (64B) — 0 calls!
+            a1 = mem64[s_fr + 0]            // cl = fr.closure
+            a2 = mem64[a1 + 16]             // p = cl.proto
+            a2 = mem64[a2 + 32]             // p.protos
+            t0 := a0
+            t0 >>= 16                       // bx
+            t0 <<= 3
+            a2 += t0
+            a2 = mem64[a2 + 0]              // cp = p.protos[bx]
+            a3 = mem64[a2 + 16]             // imm = cp.imm
+            t0 = mem32[a3 + 36]             // nuv = imm.upval_len
+            if t0 <=u 1 then
+                a4 = mem64[s_vm + 232]      // sb = vm.small_bins
+                if a4 ~= 0 then
+                    t1 = mem64[s_vm + 32]   // vm.gc_used
+                    t1 += 128
+                    a5 = mem64[s_vm + 40]   // vm.gc_threshold
+                    if t1 <u a5 then
+                        a5 = mem64[a4 + 32] // ncl = sb[4] (64B bin)
+                        if a5 ~= 0 then
+                            if t0 == 0 then
+                                // 0-upval closure fast path: pop ncl only
+                                t1 = mem64[a5 + 0]
+                                mem64[a4 + 32] = t1
+                                t0 = mem64[a5 - 8]
+                                t0 &= ~4
+                                mem64[a5 - 8] = t0
+                                t0 &= ~15
+                                t1 = mem64[s_vm + 32]
+                                t1 += t0
+                                mem64[s_vm + 32] = t1
+                                t0 = mem64[s_vm + 24]
+                                mem64[a5 + 0] = t0
+                                t0 = mem8[s_vm + 205]
+                                t0 <<= 8
+                                t0 |= 4             // GC_CLOSURE(4)
+                                mem64[a5 + 8] = t0
+                                mem64[s_vm + 24] = a5
+                                t0 = mem8[s_vm + 204]
+                                if t0 == 4 then
+                                    t0 = mem64[a4 + 248]
+                                    t1 := s_vm
+                                    t1 += 24
+                                    if t0 == t1 then
+                                        mem64[a4 + 248] = a5
+                                    end
+                                end
+                                mem64[a5 + 16] = a2 // ncl.proto = cp
+                                t0 = 0
+                                mem64[a5 + 24] = t0 // ncl.upvals = nil
+                                mem64[a5 + 32] = t0 // ncl.gray_next = nil
+                                mem64[a5 + 40] = t0 // ncl.inline_uv = 0
+                                t0 = mem64[a1 + 48] // cl.env
+                                if t0 == 0 then
+                                    t0 = mem64[s_vm + 80] // vm.env
+                                end
+                                mem64[a5 + 48] = t0
+                                a1 := a0
+                                a1 >>= 4
+                                a1 &= 0xFF0
+                                a1 += s_base
+                                t0 = KVAL_CLOSURE
+                                mem64[a1 + 0] = t0
+                                mem64[a1 + 8] = a5
+                                goto _vrf_dispatch
+                            end
+                            // 1-upval closure fast path: check upval_info[0]
+                            a3 = mem64[a3 + 16]     // imm.upval_info
+                            t0 = mem32[a3 + 0]      // info
+                            t1 := t0
+                            t1 &= 0xFF              // is_loc
+                            t0 >>= 8
+                            t0 &= 0xFFFF            // uidx
+                            if t1 == 0 then
+                                // Parent upval: reuse cl.upvals[uidx] (pop ncl only!)
+                                a3 = mem64[a1 + 24] // cl.upvals
+                                t0 <<= 3
+                                a3 += t0
+                                a3 = mem64[a3 + 0]  // uv
+                                t1 = mem64[a5 + 0]
+                                mem64[a4 + 32] = t1
+                                t0 = mem64[a5 - 8]
+                                t0 &= ~4
+                                mem64[a5 - 8] = t0
+                                t0 &= ~15
+                                t1 = mem64[s_vm + 32]
+                                t1 += t0
+                                mem64[s_vm + 32] = t1
+                                t0 = mem64[s_vm + 24]
+                                mem64[a5 + 0] = t0
+                                t0 = mem8[s_vm + 205]
+                                t0 <<= 8
+                                t0 |= 4
+                                mem64[a5 + 8] = t0
+                                mem64[s_vm + 24] = a5
+                                t0 = mem8[s_vm + 204]
+                                if t0 == 4 then
+                                    t0 = mem64[a4 + 248]
+                                    t1 := s_vm
+                                    t1 += 24
+                                    if t0 == t1 then
+                                        mem64[a4 + 248] = a5
+                                    end
+                                end
+                                mem64[a5 + 16] = a2
+                                t0 := a5
+                                t0 += 40
+                                mem64[a5 + 24] = t0 // ncl.upvals = &ncl.inline_uv
+                                t0 = 0
+                                mem64[a5 + 32] = t0
+                                mem64[a5 + 40] = a3 // ncl.inline_uv = uv
+                                t0 = mem64[a1 + 48]
+                                if t0 == 0 then
+                                    t0 = mem64[s_vm + 80]
+                                end
+                                mem64[a5 + 48] = t0
+                                a1 := a0
+                                a1 >>= 4
+                                a1 &= 0xFF0
+                                a1 += s_base
+                                t0 = KVAL_CLOSURE
+                                mem64[a1 + 0] = t0
+                                mem64[a1 + 8] = a5
+                                goto _vrf_dispatch
+                            end
+                            // Local upval: slot_ptr = s_base + (uidx << 4)
+                            t0 <<= 4
+                            t0 += s_base            // slot_ptr
+                            a3 = mem64[s_vm + 88]   // cur = vm.open_upvals
+                            if a3 ~= 0 then
+                                t1 = mem64[a3 + 16] // cur.v
+                                if t1 == t0 then
+                                    // Reuse existing open upval a3! Pop ncl only
+                                    t1 = mem64[a5 + 0]
+                                    mem64[a4 + 32] = t1
+                                    t0 = mem64[a5 - 8]
+                                    t0 &= ~4
+                                    mem64[a5 - 8] = t0
+                                    t0 &= ~15
+                                    t1 = mem64[s_vm + 32]
+                                    t1 += t0
+                                    mem64[s_vm + 32] = t1
+                                    t0 = mem64[s_vm + 24]
+                                    mem64[a5 + 0] = t0
+                                    t0 = mem8[s_vm + 205]
+                                    t0 <<= 8
+                                    t0 |= 4
+                                    mem64[a5 + 8] = t0
+                                    mem64[s_vm + 24] = a5
+                                    t0 = mem8[s_vm + 204]
+                                    if t0 == 4 then
+                                        t0 = mem64[a4 + 248]
+                                        t1 := s_vm
+                                        t1 += 24
+                                        if t0 == t1 then
+                                            mem64[a4 + 248] = a5
+                                        end
+                                    end
+                                    mem64[a5 + 16] = a2
+                                    t0 := a5
+                                    t0 += 40
+                                    mem64[a5 + 24] = t0
+                                    t0 = 0
+                                    mem64[a5 + 32] = t0
+                                    mem64[a5 + 40] = a3
+                                    t0 = mem64[a1 + 48]
+                                    if t0 == 0 then
+                                        t0 = mem64[s_vm + 80]
+                                    end
+                                    mem64[a5 + 48] = t0
+                                    a1 := a0
+                                    a1 >>= 4
+                                    a1 &= 0xFF0
+                                    a1 += s_base
+                                    t0 = KVAL_CLOSURE
+                                    mem64[a1 + 0] = t0
+                                    mem64[a1 + 8] = a5
+                                    goto _vrf_dispatch
+                                end
+                                if t1 >u t0 then
+                                    goto _vrf_closure_slow
+                                end
+                            end
+                            // cur == 0 || cur.v < slot_ptr: pop BOTH ncl (a5) and uv (t1) from small_bins[4]!
+                            t1 = mem64[a5 + 0]      // uv = next node in sb[4]
+                            if t1 ~= 0 then
+                                // Pop both a5 & t1 in one store to sb[4]
+                                mem64[s_vm + 88] = t1 // temporarily stash uv? Wait: vm.open_upvals = uv!
+                                // Save uv.next_open = cur (a3) & uv.v = slot_ptr (t0)
+                                mem64[t1 + 16] = t0   // uv.v = slot_ptr
+                                mem64[t1 + 24] = a3   // uv.next_open = cur
+                                a3 = mem64[t1 + 0]    // sb4_rest = uv->next_free
+                                mem64[a4 + 32] = a3   // sb[4] = sb4_rest
+                                // Clear SEG_FLAG_CACHED on both ncl and uv & bump vm.gc_used
+                                t0 = mem64[a5 - 8]
+                                t0 &= ~4
+                                mem64[a5 - 8] = t0
+                                t0 &= ~15
+                                a3 = mem64[t1 - 8]
+                                a3 &= ~4
+                                mem64[t1 - 8] = a3
+                                a3 &= ~15
+                                t0 += a3
+                                a3 = mem64[s_vm + 32]
+                                a3 += t0
+                                mem64[s_vm + 32] = a3
+                                // Link ncl -> uv -> old vm.gc_all
+                                a3 = mem64[s_vm + 24]
+                                mem64[t1 + 0] = a3    // uv.gc.next_gc = old gc_all
+                                mem64[a5 + 0] = t1    // ncl.gc.next_gc = uv
+                                mem64[s_vm + 24] = a5 // vm.gc_all = ncl
+                                t0 = mem8[s_vm + 205] // gc_white
+                                t0 <<= 8
+                                a3 := t0
+                                a3 += 5               // GC_UPVAL(5)
+                                mem64[t1 + 8] = a3
+                                t0 += 4               // GC_CLOSURE(4)
+                                mem64[a5 + 8] = t0
+                                // GC_SWEEP cursor fixup (point to uv.next_gc so both ncl & uv are skipped)
+                                t0 = mem8[s_vm + 204]
+                                if t0 == 4 then
+                                    t0 = mem64[a4 + 248]
+                                    a3 := s_vm
+                                    a3 += 24
+                                    if t0 == a3 then
+                                        mem64[a4 + 248] = t1
+                                    end
+                                end
+                                // Finish uv init
+                                t0 = 0
+                                mem64[t1 + 32] = t0
+                                mem64[t1 + 40] = t0
+                                mem64[t1 + 48] = t0
+                                // Finish ncl init
+                                mem64[a5 + 16] = a2   // ncl.proto = cp
+                                a3 := a5
+                                a3 += 40
+                                mem64[a5 + 24] = a3   // ncl.upvals = &ncl.inline_uv
+                                mem64[a5 + 32] = t0   // ncl.gray_next = nil
+                                mem64[a5 + 40] = t1   // ncl.inline_uv = uv
+                                t0 = mem64[a1 + 48]   // cl.env
+                                if t0 == 0 then
+                                    t0 = mem64[s_vm + 80]
+                                end
+                                mem64[a5 + 48] = t0
+                                a1 := a0
+                                a1 >>= 4
+                                a1 &= 0xFF0
+                                a1 += s_base
+                                t0 = KVAL_CLOSURE
+                                mem64[a1 + 0] = t0
+                                mem64[a1 + 8] = a5
+                                goto _vrf_dispatch
+                            end
+                        end
+                    end
+                end
+            end
+        _vrf_closure_slow:
             a3 := a0
             a3 >>= 8
             a3 &= 0xFF                      // a
