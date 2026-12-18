@@ -652,7 +652,7 @@ function disasm_one_proto(b: *DisBuf, p: *const core.KProto, is_main: bool, verb
                 db_i64(b, sb)
                 db_ch(b, ' ')
                 db_u64(b, rc as u64)
-            elseif op == OP_GET_FIELD or op == OP_SELF then
+            elseif op == OP_GET_FIELD or op == OP_SELF or op == OP_BANDK then
                 db_u64(b, a as u64)
                 db_ch(b, ' ')
                 db_u64(b, rb as u64)

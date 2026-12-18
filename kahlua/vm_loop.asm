@@ -2761,6 +2761,10 @@ vm_run_fast:
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
+            a1 := a0
+            a1 >>= 4
+            a1 &= 0xFF0
+            a1 += s_base
             if a5 <u 64 then
                 if_arch x86
                     mov rcx, @a5
@@ -2788,10 +2792,6 @@ vm_run_fast:
                     a4 = 0
                 end
             end
-            a1 := a0
-            a1 >>= 4
-            a1 &= 0xFF0
-            a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
@@ -2826,6 +2826,10 @@ vm_run_fast:
             end
             a4 = mem64[a2 + 8]
             a5 = mem64[a3 + 8]
+            a1 := a0
+            a1 >>= 4
+            a1 &= 0xFF0
+            a1 += s_base
             if a5 <u 64 then
                 if_arch x86
                     mov rcx, @a5
@@ -2853,10 +2857,6 @@ vm_run_fast:
                     a4 = 0
                 end
             end
-            a1 := a0
-            a1 >>= 4
-            a1 &= 0xFF0
-            a1 += s_base
             t0 = KVAL_INT
             mem64[a1 + 0] = t0
             mem64[a1 + 8] = a4
@@ -3637,6 +3637,8 @@ vm_run_fast:
             end
             a2 += 1
             mem64[a1 + 8] = a2
+            t0 = KVAL_INT
+            mem64[a1 + 48] = t0
             mem64[a1 + 56] = a2
             a5 := a0
             a5 = sext32(a5)

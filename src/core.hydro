@@ -2372,7 +2372,8 @@ export function ktable_next(t: *KTable, key: *KVal, out_k: *KVal, out_v: *KVal):
             local idx: u32 = 0
             if key.tag == KVAL_STR then
                 local ks: *KStr = key.data as *KStr
-                idx = ks.hash & mask
+                local kh: u32 = kstr_ensure_hash_tbl(t, ks)
+                idx = kh & mask
                 for step in 0 ..< (t.hash_cap as u64) do
                     local ent: *KTableEntry = ((t.entries as u64) + (idx as u64) * 32) as *KTableEntry
                     local ek: *KVal = (ent as u64) as *KVal

@@ -631,6 +631,108 @@ do
         return s
     end
     assert(pcall(run46, 5) == false)
+
+    -- (r) Wave 5 swarm cross-review regressions (lazy KStr.hash next(), floor/abs int precision, A64 LR in self-rec, SHLI/SHRI/BANDK, mm_binop, coro_pp, tbl_mut)
+    -- 1. Lazy KStr.hash == 0 passed directly to next() (hash-seed independent full walk)
+    do
+        local nt = { a = 1, b = 2, key7 = 77, key8 = 88 }
+        local k, v = next(nt)
+        local cnt, sum = 0, 0
+        while k ~= nil do
+            cnt = cnt + 1
+            sum = sum + v
+            local fresh = string.sub(k .. "X", 1, #k) -- fresh unhashed KStr (hash == 0)
+            k, v = next(nt, fresh)
+        end
+        assert(cnt == 4 and sum == 168)
+    end
+    -- 2. math.floor / math.abs integer subtype & >2^53 precision in hot loops (must NOT coerce to float!)
+    local function w5_floor_int(n)
+        local fl = math.floor
+        local s = 0
+        for i = 1, n do s = s + fl(i + 0.5) end
+        return math.type(s), s
+    end
+    local function w5_abs_big()
+        local ab = math.abs
+        local s = 0
+        for i = 9007199254740993, 9007199254740996 do s = s + ab(i) end
+        return math.type(s), s
+    end
+    local function w5_floor_flt(n)
+        local fl, ab, sn, cs = math.floor, math.abs, math.sin, math.cos
+        local s = 0.0
+        for i = 1, n do
+            local x = i * 0.01
+            s = s + fl(ab(sn(x) + cs(x)) * 10.0)
+        end
+        return math.type(s), s
+    end
+    for r = 1, 6 do
+        local tf, sf = w5_floor_int(4)
+        assert(tf == "integer" and sf == 10)
+        local ta, sa = w5_abs_big()
+        assert(ta == "integer" and sa == 36028797018963978)
+        local tm, sm = w5_floor_flt(20)
+        assert(tm == "float" and sm > 0.0)
+    end
+    -- 3. Self-recursion containing a pinned trig loop (AArch64 LR x30 preservation across blr!)
+    local function w5_rec_pin_trig(depth)
+        if depth <= 0 then return 0.0 end
+        local sn, cs = math.sin, math.cos
+        local s = 0.0
+        for i = 1, 10 do s = s + sn(i * 0.1) + cs(i * 0.1) end
+        return s + w5_rec_pin_trig(depth - 1)
+    end
+    for r = 1, 6 do
+        local v = w5_rec_pin_trig(4)
+        assert(v > 40.0 and v < 60.0)
+    end
+    -- 4. OP_SHLI / OP_SHRI / OP_BANDK edge cases + non-int metamethods
+    local function w5_bitops(n)
+        local x = 0x12345678
+        for i = 1, n do
+            x = ((x << 5) ~ (x >> 3) ~ (x << 0) ~ (x >> 0) ~ i) & 0xFFFFFFFF
+        end
+        return x
+    end
+    for r = 1, 6 do assert(w5_bitops(50) == w5_bitops(50)) end
+    assert((1 << 63) == -9223372036854775808 and (1 << 64) == 0 and ((-1) >> 63) == 1)
+    local bmt = { __shl = function(a, b) return a.v * (1 << b) end, __band = function(a, b) return a.v + b end }
+    local bo = setmetatable({ v = 3 }, bmt)
+    assert((bo << 4) == 48 and (bo & 7) == 10)
+    -- 5. Allocation-sunk 2-field metamethod loop (int, float, and self-add a=a+a safety)
+    do
+        local V = {}
+        V.__index = V
+        function V.new(x, y) return setmetatable({ x = x, y = y }, V) end
+        function V:__add(o) return V.new(self.x + o.x, self.y + o.y) end
+        local a, b = V.new(1, 2), V.new(3, 4)
+        for i = 1, 200 do a = a + b end
+        assert(a.x == 601 and a.y == 802 and b.x == 3 and b.y == 4)
+        local fa, fb = V.new(1.5, 2.5), V.new(0.5, 0.25)
+        for i = 1, 100 do fa = fa + fb end
+        assert(fa.x == 51.5 and fa.y == 27.5)
+        local d = V.new(1, 2)
+        for i = 1, 5 do d = d + d end
+        assert(d.x == 32 and d.y == 64)
+    end
+    -- 6. Fused coroutine ping-pong loop: exact termination when main runs past coroutine's loop
+    do
+        local co = coroutine.create(function()
+            local s = 0
+            for i = 1, 150 do s = s + coroutine.yield(s) end
+            return s + 1000
+        end)
+        local acc = 0
+        for i = 1, 150 do
+            local ok, v = coroutine.resume(co, i)
+            assert(ok)
+            acc = acc + v
+        end
+        local ok_fin, v_fin = coroutine.resume(co, 5)
+        assert(ok_fin and v_fin == (150 * 151 // 2 - 1) + 5 + 1000 and coroutine.status(co) == "dead")
+    end
 end
 
 print("ok-self-assign")
