@@ -1213,42 +1213,54 @@ region text
                 and @tmp, 3
                 test @tmp, 1
                 jnz .sin_use_cos_x64
-                movsd xmm2, [@tbl + 40]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 48]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 56]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 64]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 72]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 80]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 88]
+                movsd xmm2, [@tbl + 88]
                 mulsd xmm2, xmm1
                 addsd xmm2, [@tbl + 96]
-                mulsd xmm1, xmm0
+                movapd xmm5, xmm1
+                mulsd xmm5, xmm5          // xmm5 = r4
+                movsd xmm3, [@tbl + 72]
+                mulsd xmm3, xmm1
+                addsd xmm3, [@tbl + 80]
+                movsd xmm4, [@tbl + 56]
+                mulsd xmm4, xmm1
+                addsd xmm4, [@tbl + 64]
+                mulsd xmm3, xmm5
+                addsd xmm3, xmm2          // xmm3 = p03
+                movsd xmm2, [@tbl + 40]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 48]   // xmm2 = p67
+                mulsd xmm1, xmm0          // xmm1 = r3
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm4          // xmm2 = p47
+                mulsd xmm5, xmm5          // xmm5 = r8
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm3          // xmm2 = p
                 mulsd xmm2, xmm1
                 addsd xmm0, xmm2
                 movq @r0, xmm0
                 jmp .sin_sign_x64
             .sin_use_cos_x64:
-                movsd xmm2, [@tbl + 104]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 112]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 120]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 128]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 136]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 144]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 152]
+                movsd xmm2, [@tbl + 152]
                 mulsd xmm2, xmm1
                 addsd xmm2, [@tbl + 160]
+                movapd xmm5, xmm1
+                mulsd xmm5, xmm5          // xmm5 = r4
+                movsd xmm3, [@tbl + 136]
+                mulsd xmm3, xmm1
+                addsd xmm3, [@tbl + 144]
+                movsd xmm4, [@tbl + 120]
+                mulsd xmm4, xmm1
+                addsd xmm4, [@tbl + 128]
+                mulsd xmm3, xmm5
+                addsd xmm3, xmm2          // xmm3 = p03
+                movsd xmm2, [@tbl + 104]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 112]  // xmm2 = p67
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm4          // xmm2 = p47
+                mulsd xmm5, xmm5          // xmm5 = r8
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm3          // xmm2 = p
                 mulsd xmm2, xmm1
                 addsd xmm2, [@tbl + 32]
                 movq @r0, xmm2
@@ -1268,50 +1280,53 @@ region text
                 fmul d1, d0, d0           // d1 = r2
                 and @tmp, @k, #3
                 tbnz @tmp, #0, .sin_use_cos_a64
-                ldr d2, [@tbl, #40]
-                ldr d3, [@tbl, #48]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #56]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #64]
-                fmadd d2, d2, d1, d3
+                fmul d5, d1, d1           // d5 = r4
+                ldr d2, [@tbl, #88]
+                ldr d6, [@tbl, #96]
+                fmadd d2, d2, d1, d6      // d2 = p01
                 ldr d3, [@tbl, #72]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #80]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #88]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #96]
-                fmadd d2, d2, d1, d3
-                fmul d1, d1, d0
+                ldr d6, [@tbl, #80]
+                fmadd d3, d3, d1, d6      // d3 = p23
+                ldr d4, [@tbl, #56]
+                ldr d6, [@tbl, #64]
+                fmadd d4, d4, d1, d6      // d4 = p45
+                fmadd d3, d3, d5, d2      // d3 = p03
+                ldr d2, [@tbl, #40]
+                ldr d6, [@tbl, #48]
+                fmadd d2, d2, d1, d6      // d2 = p67
+                fmul d1, d1, d0           // d1 = r3
+                fmadd d2, d2, d5, d4      // d2 = p47
+                fmul d5, d5, d5           // d5 = r8
+                fmadd d2, d2, d5, d3      // d2 = p
                 fmadd d0, d2, d1, d0
                 fmov @r0, d0
                 b .sin_sign_a64
             .sin_use_cos_a64:
-                ldr d2, [@tbl, #104]
-                ldr d3, [@tbl, #112]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #120]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #128]
-                fmadd d2, d2, d1, d3
+                fmul d5, d1, d1           // d5 = r4
+                ldr d2, [@tbl, #152]
+                ldr d6, [@tbl, #160]
+                fmadd d2, d2, d1, d6      // d2 = p01
                 ldr d3, [@tbl, #136]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #144]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #152]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #160]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #32]
-                fmadd d2, d2, d1, d3
+                ldr d6, [@tbl, #144]
+                fmadd d3, d3, d1, d6      // d3 = p23
+                ldr d4, [@tbl, #120]
+                ldr d6, [@tbl, #128]
+                fmadd d4, d4, d1, d6      // d4 = p45
+                fmadd d3, d3, d5, d2      // d3 = p03
+                ldr d2, [@tbl, #104]
+                ldr d6, [@tbl, #112]
+                fmadd d2, d2, d1, d6      // d2 = p67
+                fmadd d2, d2, d5, d4      // d2 = p47
+                fmul d5, d5, d5           // d5 = r8
+                fmadd d2, d2, d5, d3      // d2 = p
+                ldr d6, [@tbl, #32]
+                fmadd d2, d2, d1, d6
                 fmov @r0, d2
             .sin_sign_a64:
             end
-            if tmp >=u 2 then
-                movi @k, 0x8000000000000000
-                r0 ^= k
-            end
+            tmp &= 2
+            tmp <<= 62
+            r0 ^= tmp
             ret
         end
 
@@ -1354,42 +1369,54 @@ region text
                 and @tmp, 3
                 test @tmp, 1
                 jnz .cos_use_cos_x64
-                movsd xmm2, [@tbl + 40]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 48]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 56]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 64]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 72]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 80]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 88]
+                movsd xmm2, [@tbl + 88]
                 mulsd xmm2, xmm1
                 addsd xmm2, [@tbl + 96]
-                mulsd xmm1, xmm0
+                movapd xmm5, xmm1
+                mulsd xmm5, xmm5          // xmm5 = r4
+                movsd xmm3, [@tbl + 72]
+                mulsd xmm3, xmm1
+                addsd xmm3, [@tbl + 80]
+                movsd xmm4, [@tbl + 56]
+                mulsd xmm4, xmm1
+                addsd xmm4, [@tbl + 64]
+                mulsd xmm3, xmm5
+                addsd xmm3, xmm2          // xmm3 = p03
+                movsd xmm2, [@tbl + 40]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 48]   // xmm2 = p67
+                mulsd xmm1, xmm0          // xmm1 = r3
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm4          // xmm2 = p47
+                mulsd xmm5, xmm5          // xmm5 = r8
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm3          // xmm2 = p
                 mulsd xmm2, xmm1
                 addsd xmm0, xmm2
                 movq @r0, xmm0
                 jmp .cos_sign_x64
             .cos_use_cos_x64:
-                movsd xmm2, [@tbl + 104]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 112]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 120]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 128]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 136]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 144]
-                mulsd xmm2, xmm1
-                addsd xmm2, [@tbl + 152]
+                movsd xmm2, [@tbl + 152]
                 mulsd xmm2, xmm1
                 addsd xmm2, [@tbl + 160]
+                movapd xmm5, xmm1
+                mulsd xmm5, xmm5          // xmm5 = r4
+                movsd xmm3, [@tbl + 136]
+                mulsd xmm3, xmm1
+                addsd xmm3, [@tbl + 144]
+                movsd xmm4, [@tbl + 120]
+                mulsd xmm4, xmm1
+                addsd xmm4, [@tbl + 128]
+                mulsd xmm3, xmm5
+                addsd xmm3, xmm2          // xmm3 = p03
+                movsd xmm2, [@tbl + 104]
+                mulsd xmm2, xmm1
+                addsd xmm2, [@tbl + 112]  // xmm2 = p67
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm4          // xmm2 = p47
+                mulsd xmm5, xmm5          // xmm5 = r8
+                mulsd xmm2, xmm5
+                addsd xmm2, xmm3          // xmm2 = p
                 mulsd xmm2, xmm1
                 addsd xmm2, [@tbl + 32]
                 movq @r0, xmm2
@@ -1410,50 +1437,53 @@ region text
                 add @tmp, @k, #1
                 and @tmp, @tmp, #3
                 tbnz @tmp, #0, .cos_use_cos_a64
-                ldr d2, [@tbl, #40]
-                ldr d3, [@tbl, #48]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #56]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #64]
-                fmadd d2, d2, d1, d3
+                fmul d5, d1, d1           // d5 = r4
+                ldr d2, [@tbl, #88]
+                ldr d6, [@tbl, #96]
+                fmadd d2, d2, d1, d6      // d2 = p01
                 ldr d3, [@tbl, #72]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #80]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #88]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #96]
-                fmadd d2, d2, d1, d3
-                fmul d1, d1, d0
+                ldr d6, [@tbl, #80]
+                fmadd d3, d3, d1, d6      // d3 = p23
+                ldr d4, [@tbl, #56]
+                ldr d6, [@tbl, #64]
+                fmadd d4, d4, d1, d6      // d4 = p45
+                fmadd d3, d3, d5, d2      // d3 = p03
+                ldr d2, [@tbl, #40]
+                ldr d6, [@tbl, #48]
+                fmadd d2, d2, d1, d6      // d2 = p67
+                fmul d1, d1, d0           // d1 = r3
+                fmadd d2, d2, d5, d4      // d2 = p47
+                fmul d5, d5, d5           // d5 = r8
+                fmadd d2, d2, d5, d3      // d2 = p
                 fmadd d0, d2, d1, d0
                 fmov @r0, d0
                 b .cos_sign_a64
             .cos_use_cos_a64:
-                ldr d2, [@tbl, #104]
-                ldr d3, [@tbl, #112]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #120]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #128]
-                fmadd d2, d2, d1, d3
+                fmul d5, d1, d1           // d5 = r4
+                ldr d2, [@tbl, #152]
+                ldr d6, [@tbl, #160]
+                fmadd d2, d2, d1, d6      // d2 = p01
                 ldr d3, [@tbl, #136]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #144]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #152]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #160]
-                fmadd d2, d2, d1, d3
-                ldr d3, [@tbl, #32]
-                fmadd d2, d2, d1, d3
+                ldr d6, [@tbl, #144]
+                fmadd d3, d3, d1, d6      // d3 = p23
+                ldr d4, [@tbl, #120]
+                ldr d6, [@tbl, #128]
+                fmadd d4, d4, d1, d6      // d4 = p45
+                fmadd d3, d3, d5, d2      // d3 = p03
+                ldr d2, [@tbl, #104]
+                ldr d6, [@tbl, #112]
+                fmadd d2, d2, d1, d6      // d2 = p67
+                fmadd d2, d2, d5, d4      // d2 = p47
+                fmul d5, d5, d5           // d5 = r8
+                fmadd d2, d2, d5, d3      // d2 = p
+                ldr d6, [@tbl, #32]
+                fmadd d2, d2, d1, d6
                 fmov @r0, d2
             .cos_sign_a64:
             end
-            if tmp >=u 2 then
-                movi @k, 0x8000000000000000
-                r0 ^= k
-            end
+            tmp &= 2
+            tmp <<= 62
+            r0 ^= tmp
             ret
         end
 
