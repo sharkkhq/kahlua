@@ -641,7 +641,6 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                 end
             end
         end
-        return
     end
     // Also detect pinned pure-int TFOR_CALL (ipairs/pairs) loops: TFOR_CALL a,2; JMP exit; <int body>; JMP back
     for tpc in 0 ..< (p.imm.code_len as u64) do
@@ -725,7 +724,7 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                 local prep_a: u32 = (prep_instr >> 8) & 0xFF
                 local prep_bx: u32 = (prep_instr >> 16) & 0xFFFF
                 local prep_sbx: i32 = (((prep_bx as i32) << 16) >> 16)
-                local ok: bool = (prep_op == OP_FOR_PREP and prep_a == for_base and ((body_pc as i32) + prep_sbx == (lpc as i32) + 1))
+                local ok: bool = (pin_loop_end[body_pc as u64] == 0 and prep_op == OP_FOR_PREP and prep_a == for_base and ((body_pc as i32) + prep_sbx == (lpc as i32) + 1))
                 if ok then
                     for tk in ((body_pc + 1) as u64) ..< (lpc + 1) do
                         if is_target[tk] ~= 0 then
@@ -1006,6 +1005,8 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                             pin_loop_end[body_pc as u64] = (lpc as u32) | 0x80000000
                         elseif jit_detect_pinned_tbl_mut_loop(p, body_pc, lpc as u32, for_base) ~= 0 then
                             pin_loop_end[body_pc as u64] = (lpc as u32) | 0x10000000
+                        elseif jit_detect_pinned_coro_loop(p, body_pc, lpc as u32, for_base) then
+                            pin_loop_end[body_pc as u64] = (lpc as u32) | 0x08000000
                         end
                     end
                 end
@@ -1372,6 +1373,40 @@ function jit_emit_pinned_tfor_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, t
 end
 
 // Emit unboxed GPR-pinned code for an eligible counted integer inner loop [body_pc .. loop_pc]
+// Emit call to a 4-arg core helper stored at vm.small_bins[ext_off/8]: fn(vm, base_ptr, fr, packed) -> rax (1=done, 0=deopt).
+function emit_x64_call_ext_helper(jb: *JitBuf, ext_off: u32, packed: u32, body_pc: u32, epi_sent: u32)
+    jb_u8(jb, 0x49); jb_u8(jb, 0x8B); jb_u8(jb, 0x85); jb_u32(jb, 232)         // mov rax, [r13 + 232] (small_bins)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x85); jb_u8(jb, 0xC0)
+    emit_guard_deopt(jb, 0x75, body_pc, epi_sent)
+    jb_u8(jb, 0x48); jb_u8(jb, 0x8B); jb_u8(jb, 0x80); jb_u32(jb, ext_off)     // mov rax, [rax + ext_off]
+    jb_u8(jb, 0x48); jb_u8(jb, 0x85); jb_u8(jb, 0xC0)
+    emit_guard_deopt(jb, 0x75, body_pc, epi_sent)
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x89); jb_u8(jb, 0x65); jb_u8(jb, 120)          // mov [r13 + 120], r12 (vm.fuel)
+    if jb.is_win64 ~= 0 then
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xE9)                      // mov rcx, r13
+        jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xDA)                      // mov rdx, rbx
+        jb_u8(jb, 0x4D); jb_u8(jb, 0x89); jb_u8(jb, 0xF0)                      // mov r8, r14
+        jb_u8(jb, 0x41); jb_u8(jb, 0xB9); jb_u32(jb, packed)                   // mov r9d, packed
+        jb_u8(jb, 0x41); jb_u8(jb, 0x53)                                       // push r11
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 40)       // sub rsp, 40
+        jb_u8(jb, 0xFF); jb_u8(jb, 0xD0)                                       // call rax
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 40)       // add rsp, 40
+        jb_u8(jb, 0x41); jb_u8(jb, 0x5B)                                       // pop r11
+    else
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xEF)                      // mov rdi, r13
+        jb_u8(jb, 0x48); jb_u8(jb, 0x89); jb_u8(jb, 0xDE)                      // mov rsi, rbx
+        jb_u8(jb, 0x4C); jb_u8(jb, 0x89); jb_u8(jb, 0xF2)                      // mov rdx, r14
+        jb_u8(jb, 0xB9); jb_u32(jb, packed)                                    // mov ecx, packed
+        jb_u8(jb, 0x41); jb_u8(jb, 0x53)                                       // push r11
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 8)        // sub rsp, 8
+        jb_u8(jb, 0xFF); jb_u8(jb, 0xD0)                                       // call rax
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 8)        // add rsp, 8
+        jb_u8(jb, 0x41); jb_u8(jb, 0x5B)                                       // pop r11
+    end
+    jb_u8(jb, 0x4D); jb_u8(jb, 0x8B); jb_u8(jb, 0x65); jb_u8(jb, 120)          // mov r12, [r13 + 120]
+    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xF8); jb_u8(jb, 1)            // cmp rax, 1
+end
+
 function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_pc: u32, loop_pc: u32)
     local epi_sent: u32 = p.imm.code_len
     local fuel_sent: u32 = p.imm.code_len + 1
@@ -1458,6 +1493,23 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
 
     // Preheader at pc_off[body_pc] (handles both FOR_PREP fallthrough & OSR entry_pc == body_pc)
     pc_off[body_pc as u64] = jb.len
+    local j_mm_after: u32 = 0
+    if loop_pc == (body_pc + 1) then
+        local bi: u32 = p.imm.code[body_pc as u64]
+        local bop: u32 = bi & 0xFF
+        local ba: u32 = (bi >> 8) & 0xFF
+        local bb: u32 = (bi >> 16) & 0xFF
+        local bc: u32 = (bi >> 24) & 0xFF
+        if (bop == OP_ADD or bop == OP_SUB or bop == OP_MUL) and ba == bb and ba < for_base and bc ~= ba and (bc < for_base or bc > var_reg) then
+            emit_cmp_tag_rbx(jb, (ba * 16) as i32, KVAL_TABLE as u8)
+            local j_not_mm: u32 = emit_jcc_placeholder(jb, 0x85)
+            local pk: u32 = ba | (bc << 8) | (for_base << 16) | (bop << 24)
+            emit_x64_call_ext_helper(jb, 432, pk, body_pc, epi_sent)
+            emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+            j_mm_after = emit_jmp_placeholder(jb)
+            jb_patch_rel32(jb, j_not_mm, jb.len)
+        end
+    end
     local fda: i32 = (for_base * 16) as i32
     emit_cmp_tag_rbx(jb, fda, KVAL_INT as u8)
     emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
@@ -1851,6 +1903,9 @@ function jit_emit_pinned_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_p
 
     if bail_cnt > 0 then
         jb_patch_rel32(jb, j_after, jb.len)
+    end
+    if j_mm_after ~= 0 then
+        jb_patch_rel32(jb, j_mm_after, jb.len)
     end
 end
 
@@ -4885,6 +4940,57 @@ function jit_emit_pinned_tbl_mut_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32
     end
 end
 
+// Detect counted coroutine ping-pong loop:
+// GET_GLOBAL gr,"coroutine"; GET_FIELD gr,gr,"resume"; MOVE gr+1,co_r; MOVE gr+2,var_reg; CALL gr,3,3; ADD acc_r,acc_r,gr+1
+function jit_detect_pinned_coro_loop(p: *core.KProto, body_pc: u32, loop_pc: u32, for_base: u32): bool
+    local var_reg: u32 = for_base + 3
+    if (loop_pc - body_pc) ~= 6 then return false end
+    local i0: u32 = p.imm.code[body_pc as u64]
+    local i1: u32 = p.imm.code[(body_pc + 1) as u64]
+    local i2: u32 = p.imm.code[(body_pc + 2) as u64]
+    local i3: u32 = p.imm.code[(body_pc + 3) as u64]
+    local i4: u32 = p.imm.code[(body_pc + 4) as u64]
+    local i5: u32 = p.imm.code[(body_pc + 5) as u64]
+    if (i0 & 0xFF) ~= OP_GET_GLOBAL or (i1 & 0xFF) ~= OP_GET_FIELD or (i2 & 0xFF) ~= OP_MOVE or
+       (i3 & 0xFF) ~= OP_MOVE or (i4 & 0xFF) ~= OP_CALL or (i5 & 0xFF) ~= OP_ADD then return false end
+    local gr: u32 = (i0 >> 8) & 0xFF
+    local gci: u32 = (i0 >> 16) & 0xFFFF
+    local fci: u32 = (i1 >> 24) & 0xFF
+    if gr <= var_reg or gci >= p.imm.const_len or fci >= p.imm.const_len then return false end
+    if p.consts[gci as u64].tag ~= KVAL_STR or p.consts[fci as u64].tag ~= KVAL_STR then return false end
+    local gks: *core.KStr = p.consts[gci as u64].data as *core.KStr
+    local fks: *core.KStr = p.consts[fci as u64].data as *core.KStr
+    if (gks as u64) == 0 or (fks as u64) == 0 or gks.len ~= 9 or fks.len ~= 6 then return false end
+    local gp: *const u8 = gks.ptr
+    local fp: *const u8 = fks.ptr
+    if gp[0] ~= 99 or gp[1] ~= 111 or gp[2] ~= 114 or gp[3] ~= 111 or gp[4] ~= 117 or
+       gp[5] ~= 116 or gp[6] ~= 105 or gp[7] ~= 110 or gp[8] ~= 101 then return false end // "coroutine"
+    if fp[0] ~= 114 or fp[1] ~= 101 or fp[2] ~= 115 or fp[3] ~= 117 or fp[4] ~= 109 or fp[5] ~= 101 then return false end // "resume"
+    if ((i1 >> 8) & 0xFF) ~= gr or ((i1 >> 16) & 0xFF) ~= gr then return false end
+    local co_r: u32 = (i2 >> 16) & 0xFF
+    if ((i2 >> 8) & 0xFF) ~= (gr + 1) or co_r >= for_base then return false end
+    if ((i3 >> 8) & 0xFF) ~= (gr + 2) or ((i3 >> 16) & 0xFF) ~= var_reg then return false end
+    if ((i4 >> 8) & 0xFF) ~= gr or ((i4 >> 16) & 0xFF) ~= 3 or ((i4 >> 24) & 0xFF) ~= 3 then return false end
+    local acc_r: u32 = (i5 >> 8) & 0xFF
+    if ((i5 >> 16) & 0xFF) ~= acc_r or ((i5 >> 24) & 0xFF) ~= (gr + 1) or acc_r >= for_base or acc_r == co_r then return false end
+    return true
+end
+
+function jit_emit_pinned_coro_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, body_pc: u32, loop_pc: u32)
+    local epi_sent: u32 = p.imm.code_len
+    local linstr: u32 = p.imm.code[loop_pc as u64]
+    local for_base: u32 = (linstr >> 8) & 0xFF
+    local i2: u32 = p.imm.code[(body_pc + 2) as u64]
+    local i5: u32 = p.imm.code[(body_pc + 5) as u64]
+    local co_r: u32 = (i2 >> 16) & 0xFF
+    local acc_r: u32 = (i5 >> 8) & 0xFF
+    pc_off[body_pc as u64] = jb.len
+    for kpc in ((body_pc + 1) as u64) ..< ((loop_pc + 1) as u64) do pc_off[kpc] = jb.len end
+    local pk: u32 = co_r | (acc_r << 8) | (for_base << 16)
+    emit_x64_call_ext_helper(jb, 440, pk, body_pc, epi_sent)
+    emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
+end
+
 // Shared per-proto cross-proto JIT-to-JIT call stub:
 //   Inputs: rax = ccl (*KClosure), r10d = a, r8d = nargs, edx = pc + 1; rsp % 16 == 8.
 //   Returns: rax = 0 (OK), 1 (OSR deopt at pc), -1 (fuel exhausted), -2 (callee deopt).
@@ -5600,7 +5706,7 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
         // ---- Pinned Inner Counted Integer / Float / TFOR_CALL / Call Loop Fast Path ----
         if pin_loop_end[pci] ~= 0 then
             local raw_end: u32 = pin_loop_end[pci]
-            local loop_pc: u32 = raw_end & 0x0FFFFFFF
+            local loop_pc: u32 = raw_end & 0x07FFFFFF
             if (raw_end & 0x80000000) ~= 0 then
                 jit_emit_pinned_flt_loop(&jb, p, pc_off, pc, loop_pc)
             elseif (raw_end & 0x40000000) ~= 0 then
@@ -5609,6 +5715,8 @@ export function jit_compile_proto_abi(vm: *core.VmState, p: *core.KProto, is_win
                 jit_emit_pinned_call_loop(&jb, p, pc_off, pc, loop_pc)
             elseif (raw_end & 0x10000000) ~= 0 then
                 jit_emit_pinned_tbl_mut_loop(&jb, p, pc_off, pc, loop_pc)
+            elseif (raw_end & 0x08000000) ~= 0 then
+                jit_emit_pinned_coro_loop(&jb, p, pc_off, pc, loop_pc)
             else
                 jit_emit_pinned_loop(&jb, p, pc_off, pc, loop_pc)
             end

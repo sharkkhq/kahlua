@@ -230,11 +230,15 @@ vm_run_fast:
             mem64[stack + frame.stop_fc] = a1
             s_fuel = mem64[s_vm + 120]
             addr @s_jt, vm_run_fast__jt
-            // Register vm_run_fast bridge in vm.small_bins[40] for nested pcall/metamethod/coro calls
+            // Register vm_run_fast & JIT loop helpers in vm.small_bins[40, 54, 55]
             t0 = mem64[s_vm + 232]
             if t0 ~= 0 then
                 addr @t1, vm_run_fast
                 mem64[t0 + 320] = t1
+                addr @t1, core.jit_mm_binop_2field_loop
+                mem64[t0 + 432] = t1
+                addr @t1, core.jit_coro_pingpong_loop
+                mem64[t0 + 440] = t1
             end
 
         _vrf_reload_frame:

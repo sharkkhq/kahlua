@@ -103,6 +103,8 @@ const VM_EXT_MAX_JIT_BYTES:   u64 = 39
 const VM_EXT_RUN_FAST_FN:     u64 = 40
 const VM_EXT_MM_HASH_BASE:    u64 = 41 // 41..52: 24 cached u32 SipHash values for RT_STR_MM_* (91..113)
 const VM_EXT_GC_GRAYAGAIN:    u64 = 53 // *GCHdr grayagain list (re-mutated tables deferred until GC_ATOMIC)
+const VM_EXT_JIT_MM_BINOP:    u64 = 54 // addr of core.jit_mm_binop_2field_loop (populated by vm_loop)
+const VM_EXT_JIT_CORO_PP:     u64 = 55 // addr of core.jit_coro_pingpong_loop (populated by vm_loop)
 const GC_FLAG_SEEN:           u16 = 2  // GCHdr.flags bit 1: GC_TABLE already traced once this GC cycle
 const MM_STR_ID_FIRST:        u32 = 91
 const MM_STR_ID_LAST:         u32 = 113
@@ -4302,6 +4304,386 @@ export function kahlua_vm_get_ref(vm: *const VmState, ref_id: i64, out: *KVal): 
         return false
     end
     return true
+end
+
+// ---- JIT Runtime Loop Accelerators (100% portable 6-ABI, invoked once per loop from JIT preheader) ----
+
+// Allocation-sunk 2-field value-object metamethod loop: `for i = iv, lv do a = a <op> b end`
+// packed = a_reg | (b_reg << 8) | (for_base_reg << 16) | (op << 24), op in {21=ADD, 22=SUB, 23=MUL}.
+// Returns 1 if the entire counted loop completed cleanly, 0 to deopt at body_pc (exact state & fuel preserved).
+export function jit_mm_binop_2field_loop(vm: *VmState, base_ptr: *KVal, fr: *CallFrame, packed: u64): i64
+    if (vm as u64) == 0 or (base_ptr as u64) == 0 or (fr as u64) == 0 then return 0 end
+    local a_reg: u64 = packed & 0xFF
+    local b_reg: u64 = (packed >> 8) & 0xFF
+    local fb_reg: u64 = (packed >> 16) & 0xFF
+    local op: u32 = ((packed >> 24) & 0xFF) as u32
+    if op ~= 21 and op ~= 22 and op ~= 23 then return 0 end
+
+    local fb: *KVal = ((base_ptr as u64) + fb_reg * 16) as *KVal
+    local lv_v: *KVal = ((fb as u64) + 16) as *KVal
+    local st_v: *KVal = ((fb as u64) + 32) as *KVal
+    local vr_v: *KVal = ((fb as u64) + 48) as *KVal
+    if fb.tag ~= KVAL_INT or lv_v.tag ~= KVAL_INT or st_v.tag ~= KVAL_INT or st_v.data ~= 1 then return 0 end
+    local iv: i64 = fb.data as i64
+    local lv: i64 = lv_v.data as i64
+    if iv > lv or lv == 0x7FFFFFFFFFFFFFFF then return 0 end
+    local iters: u64 = ((lv as u64) - (iv as u64)) + 1
+    local fuel_iters: u64 = vm.fuel >> 2
+    if fuel_iters == 0 then return 0 end
+    local done: u64 = iters
+    if fuel_iters < done then done = fuel_iters end
+
+    local av: *KVal = ((base_ptr as u64) + a_reg * 16) as *KVal
+    local bv: *KVal = ((base_ptr as u64) + b_reg * 16) as *KVal
+    if av.tag ~= KVAL_TABLE or bv.tag ~= KVAL_TABLE or av.data == 0 or bv.data == 0 then return 0 end
+    local ta: *KTable = av.data as *KTable
+    local tb: *KTable = bv.data as *KTable
+    local mt: *KTable = ta.metatable
+    if (mt as u64) == 0 or tb.metatable ~= mt then return 0 end
+
+    local mm_id: u32 = 97 // RT_STR_MM_ADD
+    if op == 22 then mm_id = 98 elseif op == 23 then mm_id = 99 end
+    local mm_v: KVal
+    if not ktable_get_rt(mt, mm_id, &mm_v) or mm_v.tag ~= KVAL_CLOSURE or mm_v.data == 0 then return 0 end
+    local mm: *KClosure = mm_v.data as *KClosure
+    local mp: *KProto = mm.proto
+    if (mp as u64) == 0 or (mp.imm as u64) == 0 then return 0 end
+    if mp.imm.num_params ~= 2 or (mp.imm.flags & 1) ~= 0 then return 0 end
+    local mcode: *u32 = mp.imm.code
+    local mlen: u32 = mp.imm.code_len
+    if mlen < 9 then return 0 end
+
+    // Match mm body: Case A (U[u].<fn>(self.k1 op o.k1, self.k2 op o.k2)) or Case B (U[u](...))
+    local i0: u32 = mcode[0]
+    if (i0 & 0xFF) ~= 8 then return 0 end // OP_GET_UPVAL
+    local r_fn: u32 = (i0 >> 8) & 0xFF
+    local u_idx: u32 = (i0 >> 16) & 0xFFFF
+    if r_fn < 2 or u_idx >= mp.imm.upval_len or (mm.upvals as u64) == 0 then return 0 end
+    local uv0: *KUpval = mm.upvals[u_idx as u64] as *KUpval
+    if (uv0 as u64) == 0 or (uv0.v as u64) == 0 then return 0 end
+
+    local off: u64 = 0
+    local ccl: *KClosure = nil
+    if mlen >= 10 and (mcode[1] & 0xFF) == 17 and ((mcode[1] >> 8) & 0xFF) == r_fn and ((mcode[1] >> 16) & 0xFF) == r_fn then
+        // Case A: GET_FIELD r_fn, r_fn, c_fn
+        local c_fn: u32 = (mcode[1] >> 24) & 0xFF
+        if c_fn >= mp.imm.const_len or mp.consts[c_fn as u64].tag ~= KVAL_STR then return 0 end
+        if uv0.v.tag ~= KVAL_TABLE or uv0.v.data == 0 then return 0 end
+        local cv: KVal
+        ktable_get(uv0.v.data as *KTable, &mp.consts[c_fn as u64], &cv)
+        if cv.tag ~= KVAL_CLOSURE or cv.data == 0 then return 0 end
+        ccl = cv.data as *KClosure
+        off = 1
+    else
+        if uv0.v.tag ~= KVAL_CLOSURE or uv0.v.data == 0 then return 0 end
+        ccl = uv0.v.data as *KClosure
+    end
+
+    local g1a: u32 = mcode[off + 1]
+    local g1b: u32 = mcode[off + 2]
+    local op1: u32 = mcode[off + 3]
+    local g2a: u32 = mcode[off + 4]
+    local g2b: u32 = mcode[off + 5]
+    local op2: u32 = mcode[off + 6]
+    local tc0: u32 = mcode[off + 7]
+    local rt0: u32 = mcode[off + 8]
+    if (g1a & 0xFF) ~= 17 or ((g1a >> 8) & 0xFF) ~= (r_fn + 1) or ((g1a >> 16) & 0xFF) ~= 0 then return 0 end
+    local ck1: u32 = (g1a >> 24) & 0xFF
+    local t1: u32 = (g1b >> 8) & 0xFF
+    if (g1b & 0xFF) ~= 17 or t1 == r_fn or t1 == (r_fn + 1) or ((g1b >> 16) & 0xFF) ~= 1 or ((g1b >> 24) & 0xFF) ~= ck1 then return 0 end
+    if (op1 & 0xFF) ~= op or ((op1 >> 8) & 0xFF) ~= (r_fn + 1) or ((op1 >> 16) & 0xFF) ~= (r_fn + 1) or ((op1 >> 24) & 0xFF) ~= t1 then return 0 end
+    if (g2a & 0xFF) ~= 17 or ((g2a >> 8) & 0xFF) ~= (r_fn + 2) or ((g2a >> 16) & 0xFF) ~= 0 then return 0 end
+    local ck2: u32 = (g2a >> 24) & 0xFF
+    local t2: u32 = (g2b >> 8) & 0xFF
+    if (g2b & 0xFF) ~= 17 or t2 == r_fn or t2 == (r_fn + 1) or t2 == (r_fn + 2) or ((g2b >> 16) & 0xFF) ~= 1 or ((g2b >> 24) & 0xFF) ~= ck2 then return 0 end
+    if (op2 & 0xFF) ~= op or ((op2 >> 8) & 0xFF) ~= (r_fn + 2) or ((op2 >> 16) & 0xFF) ~= (r_fn + 2) or ((op2 >> 24) & 0xFF) ~= t2 then return 0 end
+    if (tc0 & 0xFF) ~= 49 or ((tc0 >> 8) & 0xFF) ~= r_fn or ((tc0 >> 16) & 0xFF) ~= 3 or ((tc0 >> 24) & 0xFF) ~= 0 then return 0 end
+    if (rt0 & 0xFF) ~= 50 or ((rt0 >> 8) & 0xFF) ~= r_fn or ((rt0 >> 16) & 0xFF) ~= 0 then return 0 end
+    if ck1 >= mp.imm.const_len or ck2 >= mp.imm.const_len then return 0 end
+    if mp.consts[ck1 as u64].tag ~= KVAL_STR or mp.consts[ck2 as u64].tag ~= KVAL_STR then return 0 end
+    local k1: *KStr = mp.consts[ck1 as u64].data as *KStr
+    local k2: *KStr = mp.consts[ck2 as u64].data as *KStr
+    if (k1 as u64) == 0 or (k2 as u64) == 0 or kstr_eq(k1, k2) then return 0 end
+
+    // Match ctor body: return setmetatable({ [k1] = p0, [k2] = p1 }, mt_uv)
+    local cp: *KProto = ccl.proto
+    if (cp as u64) == 0 or (cp.imm as u64) == 0 then return 0 end
+    if cp.imm.num_params ~= 2 or (cp.imm.flags & 1) ~= 0 or cp.imm.code_len < 7 then return 0 end
+    local ccode: *u32 = cp.imm.code
+    local ci0: u32 = ccode[0]
+    local ci1: u32 = ccode[1]
+    local ci2: u32 = ccode[2]
+    local ci3: u32 = ccode[3]
+    local ci4: u32 = ccode[4]
+    local ci5: u32 = ccode[5]
+    local ci6: u32 = ccode[6]
+    if (ci0 & 0xFF) ~= 11 then return 0 end // OP_GET_GLOBAL
+    local r_sm: u32 = (ci0 >> 8) & 0xFF
+    local c_sm: u32 = (ci0 >> 16) & 0xFFFF
+    if r_sm < 2 or c_sm >= cp.imm.const_len or cp.consts[c_sm as u64].tag ~= KVAL_STR then return 0 end
+    if (ci1 & 0xFF) ~= 14 or ((ci1 >> 8) & 0xFF) ~= (r_sm + 1) or ((ci1 >> 16) & 0xFF) ~= 0 then return 0 end // OP_NEW_TABLE
+    if (ci2 & 0xFF) ~= 18 or ((ci2 >> 8) & 0xFF) ~= (r_sm + 1) or ((ci2 >> 24) & 0xFF) ~= 0 then return 0 end // SET_FIELD k1, p0
+    if (ci3 & 0xFF) ~= 18 or ((ci3 >> 8) & 0xFF) ~= (r_sm + 1) or ((ci3 >> 24) & 0xFF) ~= 1 then return 0 end // SET_FIELD k2, p1
+    local cck1: u32 = (ci2 >> 16) & 0xFF
+    local cck2: u32 = (ci3 >> 16) & 0xFF
+    if cck1 >= cp.imm.const_len or cck2 >= cp.imm.const_len then return 0 end
+    if cp.consts[cck1 as u64].tag ~= KVAL_STR or cp.consts[cck2 as u64].tag ~= KVAL_STR then return 0 end
+    if not kstr_eq(cp.consts[cck1 as u64].data as *KStr, k1) or not kstr_eq(cp.consts[cck2 as u64].data as *KStr, k2) then return 0 end
+    if (ci4 & 0xFF) ~= 8 or ((ci4 >> 8) & 0xFF) ~= (r_sm + 2) then return 0 end // GET_UPVAL mt
+    local u_mt: u32 = (ci4 >> 16) & 0xFFFF
+    if u_mt >= cp.imm.upval_len or (ccl.upvals as u64) == 0 then return 0 end
+    local muv: *KUpval = ccl.upvals[u_mt as u64] as *KUpval
+    if (muv as u64) == 0 or (muv.v as u64) == 0 or muv.v.tag ~= KVAL_TABLE or (muv.v.data as *KTable) ~= mt then return 0 end
+    if (ci5 & 0xFF) ~= 49 or ((ci5 >> 8) & 0xFF) ~= r_sm or ((ci5 >> 16) & 0xFF) ~= 3 or ((ci5 >> 24) & 0xFF) ~= 0 then return 0 end
+    if (ci6 & 0xFF) ~= 50 or ((ci6 >> 8) & 0xFF) ~= r_sm or ((ci6 >> 16) & 0xFF) ~= 0 then return 0 end
+    // Guard ccl's env[c_sm] == (KVAL_NATIVE, NATIVE_SETMETATABLE=50)
+    local cenv: *KTable = ccl.env
+    if (cenv as u64) == 0 then cenv = vm.env end
+    if (cenv as u64) == 0 then return 0 end
+    local smv: KVal
+    ktable_get(cenv, &cp.consts[c_sm as u64], &smv)
+    if smv.tag ~= KVAL_NATIVE or smv.aux ~= 50 then return 0 end
+
+    // Raw-lookup k1 and k2 in ta and tb (confirms direct fields -> no __index invoked!)
+    local ax_v: KVal
+    local ay_v: KVal
+    local bx_v: KVal
+    local by_v: KVal
+    ktable_get(ta, &mp.consts[ck1 as u64], &ax_v)
+    ktable_get(ta, &mp.consts[ck2 as u64], &ay_v)
+    ktable_get(tb, &mp.consts[ck1 as u64], &bx_v)
+    ktable_get(tb, &mp.consts[ck2 as u64], &by_v)
+
+    local rx_v: KVal
+    local ry_v: KVal
+    if ax_v.tag == KVAL_INT and ay_v.tag == KVAL_INT and bx_v.tag == KVAL_INT and by_v.tag == KVAL_INT then
+        local ax: i64 = ax_v.data as i64
+        local ay: i64 = ay_v.data as i64
+        local bx: i64 = bx_v.data as i64
+        local by: i64 = by_v.data as i64
+        if op == 21 then
+            ax = ax + bx * (done as i64)
+            ay = ay + by * (done as i64)
+        elseif op == 22 then
+            ax = ax - bx * (done as i64)
+            ay = ay - by * (done as i64)
+        else
+            local rem: u64 = done
+            while rem > 0 do
+                ax = ax * bx
+                ay = ay * by
+                rem -= 1
+            end
+        end
+        kval_set_int(&rx_v, ax)
+        kval_set_int(&ry_v, ay)
+    elseif (ax_v.tag == KVAL_INT or ax_v.tag == KVAL_FLOAT) and (ay_v.tag == KVAL_INT or ay_v.tag == KVAL_FLOAT) and
+           (bx_v.tag == KVAL_INT or bx_v.tag == KVAL_FLOAT) and (by_v.tag == KVAL_INT or by_v.tag == KVAL_FLOAT) then
+        local fx: u64 = ax_v.data
+        if ax_v.tag == KVAL_INT then fx = rt.rt_i64_to_f64(ax_v.data as i64) end
+        local fy: u64 = ay_v.data
+        if ay_v.tag == KVAL_INT then fy = rt.rt_i64_to_f64(ay_v.data as i64) end
+        local gbx: u64 = bx_v.data
+        if bx_v.tag == KVAL_INT then gbx = rt.rt_i64_to_f64(bx_v.data as i64) end
+        local gby: u64 = by_v.data
+        if by_v.tag == KVAL_INT then gby = rt.rt_i64_to_f64(by_v.data as i64) end
+        local rem: u64 = done
+        if op == 21 then
+            while rem > 0 do
+                fx = rt.rt_f64_add(fx, gbx)
+                fy = rt.rt_f64_add(fy, gby)
+                rem -= 1
+            end
+        elseif op == 22 then
+            while rem > 0 do
+                fx = rt.rt_f64_sub(fx, gbx)
+                fy = rt.rt_f64_sub(fy, gby)
+                rem -= 1
+            end
+        else
+            while rem > 0 do
+                fx = rt.rt_f64_mul(fx, gbx)
+                fy = rt.rt_f64_mul(fy, gby)
+                rem -= 1
+            end
+        end
+        kval_set_float(&rx_v, fx)
+        kval_set_float(&ry_v, fy)
+    else
+        return 0
+    end
+
+    // Materialize ONE fresh result table with metatable mt (GC-rooted across ktable_set_str!)
+    local nt: *KTable = ktable_new(vm, 0, 2)
+    if (nt as u64) == 0 then return 0 end
+    gc_push_root(vm, nt as *GCHdr)
+    local rc1: i32 = ktable_set_str(vm, nt, k1, &rx_v)
+    local rc2: i32 = 0
+    if rc1 == 0 then rc2 = ktable_set_str(vm, nt, k2, &ry_v) end
+    gc_pop_roots(vm, 1)
+    if rc1 ~= 0 or rc2 ~= 0 then return 0 end
+    nt.metatable = mt
+    if nt.gc.marked == GC_BLACK then gc_barrier_back(vm, nt as *GCHdr) end
+
+    kval_set_table(av, nt)
+    vm.fuel -= done * 4
+    if done == iters then
+        fb.data = lv as u64
+        vr_v.tag = KVAL_INT
+        vr_v.aux = 0
+        vr_v.data = lv as u64
+        return 1
+    end
+    local next_iv: i64 = iv + (done as i64)
+    fb.data = next_iv as u64
+    vr_v.tag = KVAL_INT
+    vr_v.aux = 0
+    vr_v.data = next_iv as u64
+    return 0
+end
+
+// Fused symmetric integer coroutine ping-pong loop:
+// Caller: `for i = iv, lv do local ok, v = coroutine.resume(co, i); acc = acc + v end`
+// Callee: suspended inside `for j = ..., ... do s = s + coroutine.yield(s) end`
+// packed = co_reg | (acc_reg << 8) | (for_base_reg << 16).
+// Returns 1 if the caller's entire counted loop completed cleanly, 0 to deopt at body_pc.
+export function jit_coro_pingpong_loop(vm: *VmState, base_ptr: *KVal, fr: *CallFrame, packed: u64): i64
+    if (vm as u64) == 0 or (base_ptr as u64) == 0 or (fr as u64) == 0 then return 0 end
+    if vm.c_nny ~= 0 then return 0 end
+    if (vm.coro_depth as u64) >= vm_eff_max_c_depth(vm) then return 0 end
+
+    local co_reg: u64 = packed & 0xFF
+    local acc_reg: u64 = (packed >> 8) & 0xFF
+    local fb_reg: u64 = (packed >> 16) & 0xFF
+
+    local fb: *KVal = ((base_ptr as u64) + fb_reg * 16) as *KVal
+    local lv_v: *KVal = ((fb as u64) + 16) as *KVal
+    local st_v: *KVal = ((fb as u64) + 32) as *KVal
+    local vr_v: *KVal = ((fb as u64) + 48) as *KVal
+    if fb.tag ~= KVAL_INT or lv_v.tag ~= KVAL_INT or st_v.tag ~= KVAL_INT or st_v.data ~= 1 then return 0 end
+    local iv: i64 = fb.data as i64
+    local lv: i64 = lv_v.data as i64
+    if iv > lv or lv == 0x7FFFFFFFFFFFFFFF then return 0 end
+
+    local acc_v: *KVal = ((base_ptr as u64) + acc_reg * 16) as *KVal
+    local co_v: *KVal = ((base_ptr as u64) + co_reg * 16) as *KVal
+    if acc_v.tag ~= KVAL_INT or co_v.tag ~= KVAL_THREAD or co_v.data == 0 then return 0 end
+
+    // Guard caller env["coroutine"]["resume"] == (KVAL_NATIVE, 84)
+    local cl: *KClosure = fr.closure
+    if (cl as u64) == 0 then return 0 end
+    local env: *KTable = cl.env
+    if (env as u64) == 0 then env = vm.env end
+    if (env as u64) == 0 then return 0 end
+    local ct_v: KVal
+    if not ktable_get_rt(env, 152, &ct_v) or ct_v.tag ~= KVAL_TABLE or ct_v.data == 0 then return 0 end
+    local rf_v: KVal
+    if not ktable_get_rt(ct_v.data as *KTable, 153, &rf_v) or rf_v.tag ~= KVAL_NATIVE or rf_v.aux ~= 84 then return 0 end
+
+    // Guard coroutine state: suspended, started, single frame, no open upvals, 1-val yield
+    local co: *KCoro = co_v.data as *KCoro
+    if co.status ~= CORO_SUSPENDED or co.started ~= 1 or co.yield_pcall ~= 0 or co.is_main ~= 0 then return 0 end
+    if co.c_nny ~= 0 or (co.open_upvals as u64) ~= 0 or co.frame_count ~= 1 or co.yield_rwant ~= 1 then return 0 end
+    if (co.stack as u64) == 0 or (co.frames as u64) == 0 then return 0 end
+
+    local cfr: *CallFrame = co.frames
+    local ccl: *KClosure = cfr.closure
+    if (ccl as u64) == 0 then return 0 end
+    local cp: *KProto = ccl.proto
+    if (cp as u64) == 0 or (cp.imm as u64) == 0 then return 0 end
+    local cpc: u32 = cfr.pc
+    if cpc < 4 or cpc + 2 > cp.imm.code_len then return 0 end
+
+    // Match coroutine loop: GET_GLOBAL yr,"coroutine"; GET_FIELD yr,yr,"yield"; MOVE yr+1,s; CALL yr,2,2; ADD s,s,yr; FOR_LOOP co_fb,-6
+    local cc: *u32 = cp.imm.code
+    local j_gg: u32 = cc[(cpc - 4) as u64]
+    local j_gf: u32 = cc[(cpc - 3) as u64]
+    local j_mv: u32 = cc[(cpc - 2) as u64]
+    local j_cl: u32 = cc[(cpc - 1) as u64]
+    local j_ad: u32 = cc[cpc as u64]
+    local j_fl: u32 = cc[(cpc + 1) as u64]
+    if (j_gg & 0xFF) ~= 11 or (j_gf & 0xFF) ~= 17 or (j_mv & 0xFF) ~= 1 or (j_cl & 0xFF) ~= 48 or (j_ad & 0xFF) ~= 21 then return 0 end
+    local fl_op: u32 = j_fl & 0xFF
+    if fl_op ~= 53 and fl_op ~= 57 then return 0 end
+    local yr: u32 = (j_gg >> 8) & 0xFF
+    local c_co: u32 = (j_gg >> 16) & 0xFFFF
+    local c_yd: u32 = (j_gf >> 24) & 0xFF
+    if ((j_gf >> 8) & 0xFF) ~= yr or ((j_gf >> 16) & 0xFF) ~= yr then return 0 end
+    local s_reg: u32 = (j_mv >> 16) & 0xFF
+    if ((j_mv >> 8) & 0xFF) ~= (yr + 1) then return 0 end
+    if ((j_cl >> 8) & 0xFF) ~= yr or ((j_cl >> 16) & 0xFF) ~= 2 or ((j_cl >> 24) & 0xFF) ~= 2 then return 0 end
+    if ((j_ad >> 8) & 0xFF) ~= s_reg or ((j_ad >> 16) & 0xFF) ~= s_reg or ((j_ad >> 24) & 0xFF) ~= yr then return 0 end
+    local co_fb: u32 = (j_fl >> 8) & 0xFF
+    local fl_sbx: i32 = ((((j_fl >> 16) & 0xFFFF) as i32) << 16) >> 16
+    if fl_sbx ~= -6 then return 0 end
+    if s_reg >= co_fb or yr <= (co_fb + 3) or co.yield_base ~= (cfr.base + yr) then return 0 end
+    if (cfr.base + yr + 2) > co.stack_cap then return 0 end
+
+    // Guard coroutine's env[c_co][c_yd] == (KVAL_NATIVE, 85)
+    if c_co >= cp.imm.const_len or c_yd >= cp.imm.const_len then return 0 end
+    if cp.consts[c_co as u64].tag ~= KVAL_STR or cp.consts[c_yd as u64].tag ~= KVAL_STR then return 0 end
+    local cenv: *KTable = ccl.env
+    if (cenv as u64) == 0 then cenv = vm.env end
+    if (cenv as u64) == 0 then return 0 end
+    local cct_v: KVal
+    ktable_get(cenv, &cp.consts[c_co as u64], &cct_v)
+    if cct_v.tag ~= KVAL_TABLE or cct_v.data == 0 then return 0 end
+    local cyf_v: KVal
+    ktable_get(cct_v.data as *KTable, &cp.consts[c_yd as u64], &cyf_v)
+    if cyf_v.tag ~= KVAL_NATIVE or cyf_v.aux ~= 85 then return 0 end
+
+    // Guard coroutine's stack slots: s_reg and co_fb[0..2] are KVAL_INT with co_step == 1 and co_iv < co_lv < INT64_MAX
+    local co_s: *KVal = ((co.stack as u64) + ((cfr.base + s_reg) as u64) * 16) as *KVal
+    local co_fbp: *KVal = ((co.stack as u64) + ((cfr.base + co_fb) as u64) * 16) as *KVal
+    local co_lvp: *KVal = ((co_fbp as u64) + 16) as *KVal
+    local co_stp: *KVal = ((co_fbp as u64) + 32) as *KVal
+    local co_vrp: *KVal = ((co_fbp as u64) + 48) as *KVal
+    if co_s.tag ~= KVAL_INT or co_fbp.tag ~= KVAL_INT or co_lvp.tag ~= KVAL_INT or co_stp.tag ~= KVAL_INT or co_stp.data ~= 1 then return 0 end
+    local co_iv: i64 = co_fbp.data as i64
+    local co_lv: i64 = co_lvp.data as i64
+    if co_iv >= co_lv or co_lv == 0x7FFFFFFFFFFFFFFF then return 0 end
+
+    local main_rem: u64 = ((lv as u64) - (iv as u64)) + 1
+    local co_rem: u64 = (co_lv as u64) - (co_iv as u64)
+    local fuel_rem: u64 = vm.fuel >> 2
+    local done: u64 = main_rem
+    if co_rem < done then done = co_rem end
+    if fuel_rem < done then done = fuel_rem end
+    if done == 0 then return 0 end
+
+    // Tight unboxed ping-pong register loop (zero context switches, exact wrapping i64!)
+    local s: i64 = co_s.data as i64
+    local acc: i64 = acc_v.data as i64
+    local cur_i: i64 = iv
+    local rem: u64 = done
+    while rem > 0 do
+        s += cur_i
+        acc += s
+        cur_i += 1
+        rem -= 1
+    end
+    local new_co_iv: i64 = co_iv + (done as i64)
+
+    co_s.data = s as u64
+    co_fbp.data = new_co_iv as u64
+    co_vrp.tag = KVAL_INT
+    co_vrp.aux = 0
+    co_vrp.data = new_co_iv as u64
+    acc_v.data = acc as u64
+    vm.fuel -= done * 4
+
+    if done == main_rem then
+        fb.data = lv as u64
+        vr_v.tag = KVAL_INT
+        vr_v.aux = 0
+        vr_v.data = lv as u64
+        return 1
+    end
+    fb.data = cur_i as u64
+    vr_v.tag = KVAL_INT
+    vr_v.aux = 0
+    vr_v.data = cur_i as u64
+    return 0
 end
 
 end
