@@ -550,7 +550,8 @@ function flt_move_feeds_sqrt(code: *const u32, kpc: u64, lpc: u64, ca: u32): boo
         local b: u32 = (ins >> 16) & 0xFF
         local cc: u32 = (ins >> 24) & 0xFF
         if op == OP_CALL then
-            return a == ca and b == 2 and cc == 2
+            if a == ca then return b == 2 and cc == 2 end
+            if (a + 1) == ca then return false end
         elseif op == OP_ADD or op == OP_SUB or op == OP_MUL or op == OP_DIV then
             if a == ca or b == ca or cc == ca then return false end
         elseif op == OP_MOVE or op == OP_UNM then
@@ -563,6 +564,40 @@ function flt_move_feeds_sqrt(code: *const u32, kpc: u64, lpc: u64, ca: u32): boo
         j += 1
     end
     return false
+end
+
+// Infer expected math native ID (40=abs, 43=floor, 48=sqrt, 56=sin, 57=cos) for fn_reg from preceding GET_FIELD.
+// Defaults to NATIVE_MATH_SQRT (48) so parameter-passed sqrt keeps working; preheader ALWAYS guards exact aux!
+function flt_guess_nat_id(p: *core.KProto, body_pc: u32, fn_reg: u32): u32
+    local scan: i32 = (body_pc as i32) - 1
+    while scan >= 0 do
+        local ins: u32 = p.imm.code[scan as u64]
+        local op: u32 = ins & 0xFF
+        local a: u32 = (ins >> 8) & 0xFF
+        if op == OP_GET_FIELD and a == fn_reg then
+            local ci: u32 = (ins >> 24) & 0xFF
+            if ci < p.imm.const_len and p.consts[ci as u64].tag == KVAL_STR then
+                local ks: *core.KStr = p.consts[ci as u64].data as *core.KStr
+                if (ks as u64) ~= 0 then
+                    local sp: *const u8 = ks.ptr
+                    if ks.len == 3 then
+                        if sp[0] == 97 and sp[1] == 98 and sp[2] == 115 then return NATIVE_MATH_ABS end       // "abs"
+                        if sp[0] == 115 and sp[1] == 105 and sp[2] == 110 then return NATIVE_MATH_SIN end     // "sin"
+                        if sp[0] == 99 and sp[1] == 111 and sp[2] == 115 then return NATIVE_MATH_COS end      // "cos"
+                    elseif ks.len == 4 then
+                        if sp[0] == 115 and sp[1] == 113 and sp[2] == 114 and sp[3] == 116 then return NATIVE_MATH_SQRT end // "sqrt"
+                    elseif ks.len == 5 then
+                        if sp[0] == 102 and sp[1] == 108 and sp[2] == 111 and sp[3] == 111 and sp[4] == 114 then return NATIVE_MATH_FLOOR end // "floor"
+                    end
+                end
+            end
+            break
+        elseif op == OP_MOVE and a == fn_reg then
+            fn_reg = (ins >> 16) & 0xFF
+        end
+        scan -= 1
+    end
+    return NATIVE_MATH_SQRT
 end
 
 function pin_find_or_add_n(regs: *u32, cnt: *u32, r: u32, max_n: u32): u32
@@ -900,8 +935,9 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                 if (ka >= for_base and ka <= var_reg) or (kb >= for_base and kb < var_reg) then
                                     fok = false
                                 elseif kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, lpc, ka) then
-                                    if pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4) >= 4 then fok = false end
-                                    holds_sqrt[ka as u64] = 1
+                                    local fslot: u32 = pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4)
+                                    if fslot >= 4 then fok = false
+                                    else holds_sqrt[ka as u64] = (fslot + 1) as u8 end
                                 else
                                     holds_sqrt[ka as u64] = 0
                                     if kb == var_reg then
@@ -930,7 +966,11 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                 elseif holds_sqrt[ka as u64] == 0 then
                                     fok = false
                                 else
+                                    local fslot_i: u32 = (holds_sqrt[ka as u64] as u32) - 1
+                                    local fn_nat_id: u32 = flt_guess_nat_id(p, body_pc, fn_regs[fslot_i as u64])
                                     holds_sqrt[ka as u64] = 0
+                                    // math.floor returns KVAL_INT in Lua 5.5 -> only allow into dead loop-local temp (> var_reg)!
+                                    if fn_nat_id == NATIVE_MATH_FLOOR and ka <= var_reg then fok = false end
                                     sqrt_calls += 1
                                     if sqrt_calls > 120 then fok = false end
                                     has_flt_prod = true
@@ -1888,7 +1928,7 @@ function flt_x64_src(jb: *JitBuf, regs: *u32, cnt: u32, var_reg: u32, r: u32, ds
         if regs[idx as u64] == r then break end
         idx += 1
     end
-    if idx < max_xmm then
+    if cnt > 0 and idx < max_xmm then
         return idx + 2
     end
     emit_movsd_mem(jb, 0x10, dst_xmm, 3, (r * 16 + 8) as i32)
@@ -1903,7 +1943,7 @@ function flt_x64_store(jb: *JitBuf, regs: *u32, cnt: u32, r: u32, src_xmm: u32)
         if regs[idx as u64] == r then break end
         idx += 1
     end
-    if idx < max_xmm then
+    if cnt > 0 and idx < max_xmm then
         local dst_xmm: u32 = idx + 2
         emit_movapd_rr(jb, dst_xmm, src_xmm)
     else
@@ -2025,14 +2065,22 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     if has_close then
         emit_guard_no_open_uv(jb, (min_close_bx * 16) as i32, body_pc, epi_sent)
     end
-    // Guard every sqrt fn_reg ONCE: tag == KVAL_NATIVE && aux == NATIVE_MATH_SQRT (48)
+    // Guard every math fn_reg ONCE against its expected native ID (40=abs, 43=floor, 48=sqrt, 56=sin, 57=cos)
+    local fn_nats: [4]u32
+    local has_trig: bool = false
     for fi in 0 ..< (fn_cnt as u64) do
+        local nid: u32 = flt_guess_nat_id(p, body_pc, fn_regs[fi])
+        fn_nats[fi] = nid
+        if nid == NATIVE_MATH_SIN or nid == NATIVE_MATH_COS then has_trig = true end
         local fdisp: i32 = (fn_regs[fi] * 16) as i32
         emit_cmp_tag_rbx(jb, fdisp, KVAL_NATIVE as u8)
         emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
-        jb_u8(jb, 0x83); emit_modrm_rbx(jb, 7, fdisp + 4); jb_u8(jb, NATIVE_MATH_SQRT as u8)
+        jb_u8(jb, 0x83); emit_modrm_rbx(jb, 7, fdisp + 4); jb_u8(jb, nid as u8)
         emit_guard_deopt(jb, 0x74, body_pc, epi_sent)
     end
+    // When loop calls rt_f64_sin/cos (which clobber volatile XMM regs), keep floats in [rbx + r*16 + 8] (zero spill/reload!)
+    local eff_fcnt: u32 = flt_cnt
+    if has_trig then max_xmm = 0; eff_fcnt = 0 end
     // Load live-in floats (strict KVAL_FLOAT when must_flt[k]==1 or Win64 overflow; else accept KVAL_INT -> cvtsi2sd)
     for k in 0 ..< (flt_cnt as u64) do
         if flt_live_in[k] ~= 0 then
@@ -2063,10 +2111,17 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     jb_u8(jb, 0x49); jb_u8(jb, 0x83); jb_u8(jb, 0xFC); jb_u8(jb, fuel_per_iter as u8) // cmp r12, fuel_per_iter
     emit_guard_deopt(jb, 0x73, body_pc, epi_sent)                                     // jae ok
     jb_u8(jb, 0x49); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, fuel_per_iter as u8) // sub r12, fuel_per_iter
+    if has_trig then
+        // Preserve r11 (native_depth) ONCE across the entire loop (rt_f64_sin/cos clobber r11!)
+        jb_u8(jb, 0x41); jb_u8(jb, 0x53)                                              // push r11
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 8)               // sub rsp, 8 (rsp % 16 == 0)
+    end
     emit_ld_r_rbx(jb, 8, fda + 8)  // r8 = iv
     emit_ld_r_rbx(jb, 9, fda + 24) // r9 = lv
 
-    // ==== INNER FLOAT LOOP TOP (0 tag checks, 0 stack spills!) ====
+    // ==== INNER FLOAT LOOP TOP (0 tag checks, 0 nat1_stub calls!) ====
+    local call_fn_slot: [256]u8
+    for zc in 0 ..< 256 do call_fn_slot[zc] = 0 end
     local loop_top_off: u32 = jb.len
     for kpc in (body_pc as u64) ..< (loop_pc as u64) do
         if kpc > (body_pc as u64) then pc_off[kpc] = jb.len end
@@ -2087,13 +2142,16 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
                 emit_movsd_mem(jb, 0x11, 0, 3, (ka * 16 + 8) as i32)
             end
         elseif kop == OP_MOVE then
-            if not (kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, loop_pc as u64, ka)) then
-                local sx: u32 = flt_x64_src(jb, &flt_regs[0], flt_cnt, var_reg, kb, 0)
-                flt_x64_store(jb, &flt_regs[0], flt_cnt, ka, sx)
+            if kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, loop_pc as u64, ka) then
+                local fs: u32 = pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4)
+                call_fn_slot[ka as u64] = fs as u8
+            else
+                local sx: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, kb, 0)
+                flt_x64_store(jb, &flt_regs[0], eff_fcnt, ka, sx)
             end
         elseif kop == OP_ADD or kop == OP_SUB or kop == OP_MUL or kop == OP_DIV then
-            local sb: u32 = flt_x64_src(jb, &flt_regs[0], flt_cnt, var_reg, kb, 0)
-            local sc: u32 = flt_x64_src(jb, &flt_regs[0], flt_cnt, var_reg, kc, 1)
+            local sb: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, kb, 0)
+            local sc: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, kc, 1)
             local sse_op: u8 = 0x58
             if kop == OP_SUB then sse_op = 0x5C
             elseif kop == OP_MUL then sse_op = 0x59
@@ -2106,25 +2164,89 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
             else
                 emit_movapd_rr(jb, 0, sb)
                 emit_sse2_rr(jb, sse_op, 0, sc)
-                flt_x64_store(jb, &flt_regs[0], flt_cnt, ka, 0)
+                flt_x64_store(jb, &flt_regs[0], eff_fcnt, ka, 0)
             end
         elseif kop == OP_UNM then
-            local sb: u32 = flt_x64_src(jb, &flt_regs[0], flt_cnt, var_reg, kb, 0)
+            local sb: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, kb, 0)
             jb_u8(jb, 0x66); jb_u8(jb, (0x48 | (((sb >> 3) & 1) << 2)) as u8); jb_u8(jb, 0x0F); jb_u8(jb, 0x7E); jb_u8(jb, (0xC0 | ((sb & 7) << 3)) as u8) // movq rax, sb
             jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0xBA); jb_u8(jb, 0xF8); jb_u8(jb, 63) // btc rax, 63
             jb_u8(jb, 0x66); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x6E); jb_u8(jb, 0xC0) // movq xmm0, rax
-            flt_x64_store(jb, &flt_regs[0], flt_cnt, ka, 0)
+            flt_x64_store(jb, &flt_regs[0], eff_fcnt, ka, 0)
         elseif kop == OP_CALL then
-            local sa_src: u32 = flt_x64_src(jb, &flt_regs[0], flt_cnt, var_reg, ka + 1, 0)
+            local c_nid: u32 = fn_nats[call_fn_slot[ka as u64] as u64]
             local dst_slot: u32 = 0
             while dst_slot < flt_cnt and flt_regs[dst_slot as u64] ~= ka do dst_slot += 1 end
-            if dst_slot < max_xmm then
-                emit_movapd_rr(jb, dst_slot + 2, sa_src)
-                emit_sse2_rr(jb, 0x51, dst_slot + 2, dst_slot + 2) // sqrtsd dst, dst (no false dep!)
+            if c_nid == NATIVE_MATH_SQRT then
+                local sa_src: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, ka + 1, 0)
+                if dst_slot < max_xmm then
+                    emit_movapd_rr(jb, dst_slot + 2, sa_src)
+                    emit_sse2_rr(jb, 0x51, dst_slot + 2, dst_slot + 2)
+                else
+                    emit_movapd_rr(jb, 0, sa_src)
+                    emit_sse2_rr(jb, 0x51, 0, 0)
+                    emit_movsd_mem(jb, 0x11, 0, 3, (ka * 16 + 8) as i32)
+                end
+            elseif c_nid == NATIVE_MATH_ABS then
+                if max_xmm == 0 and (ka + 1) ~= var_reg then
+                    emit_ld_rax_rbx(jb, ((ka + 1) * 16 + 8) as i32)
+                    jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0xBA); jb_u8(jb, 0xF0); jb_u8(jb, 63) // btr rax, 63
+                    emit_st_rbx_rax(jb, (ka * 16 + 8) as i32)
+                else
+                    local sa_src: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, ka + 1, 0)
+                    jb_u8(jb, 0x66); jb_u8(jb, (0x48 | (((sa_src >> 3) & 1) << 2)) as u8); jb_u8(jb, 0x0F); jb_u8(jb, 0x7E); jb_u8(jb, (0xC0 | ((sa_src & 7) << 3)) as u8)
+                    jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0xBA); jb_u8(jb, 0xF0); jb_u8(jb, 63)
+                    jb_u8(jb, 0x66); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x6E); jb_u8(jb, 0xC0)
+                    flt_x64_store(jb, &flt_regs[0], eff_fcnt, ka, 0)
+                end
+            elseif c_nid == NATIVE_MATH_FLOOR then
+                local sa_src: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, ka + 1, 0)
+                if sa_src ~= 0 then emit_movapd_rr(jb, 0, sa_src) end
+                jb_u8(jb, 0xF2); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x2C); jb_u8(jb, 0xC0) // cvttsd2si rax, xmm0
+                jb_u8(jb, 0x48); jb_u8(jb, 0xB9); jb_u64(jb, 0x8000000000000000)                   // movabs rcx, INT64_MIN
+                jb_u8(jb, 0x48); jb_u8(jb, 0x39); jb_u8(jb, 0xC8)                                  // cmp rax, rcx
+                local j_flr_big: u32 = emit_jcc_placeholder(jb, 0x84)                              // je .done (keep xmm0)
+                jb_u8(jb, 0xF2); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A); jb_u8(jb, 0xC8) // cvtsi2sd xmm1, rax
+                jb_u8(jb, 0x66); jb_u8(jb, 0x0F); jb_u8(jb, 0x2E); jb_u8(jb, 0xC8)                 // ucomisd xmm1, xmm0
+                jb_u8(jb, 0x76); jb_u8(jb, 0x09)                                                   // jbe +9 (.use_xmm1)
+                jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xE8); jb_u8(jb, 0x01)                 // sub rax, 1 (4 B)
+                jb_u8(jb, 0xF2); jb_u8(jb, 0x48); jb_u8(jb, 0x0F); jb_u8(jb, 0x2A); jb_u8(jb, 0xC8) // cvtsi2sd xmm1, rax (5 B)
+                emit_movapd_rr(jb, 0, 1)
+                jb_patch_rel32(jb, j_flr_big, jb.len)
+                if dst_slot < max_xmm then
+                    flt_x64_store(jb, &flt_regs[0], eff_fcnt, ka, 0)
+                else
+                    emit_movsd_mem(jb, 0x11, 0, 3, (ka * 16 + 8) as i32)
+                end
             else
-                emit_movapd_rr(jb, 0, sa_src)
-                emit_sse2_rr(jb, 0x51, 0, 0)
-                emit_movsd_mem(jb, 0x11, 0, 3, (ka * 16 + 8) as i32)
+                if max_xmm == 0 and (ka + 1) ~= var_reg then
+                    if jb.is_win64 ~= 0 then
+                        emit_ld_rcx_rbx(jb, ((ka + 1) * 16 + 8) as i32)
+                    else
+                        emit_ld_r_rbx(jb, 7, ((ka + 1) * 16 + 8) as i32)
+                    end
+                else
+                    local sa_src: u32 = flt_x64_src(jb, &flt_regs[0], eff_fcnt, var_reg, ka + 1, 0)
+                    if jb.is_win64 ~= 0 then
+                        jb_u8(jb, 0x66); jb_u8(jb, (0x48 | (((sa_src >> 3) & 1) << 2)) as u8); jb_u8(jb, 0x0F); jb_u8(jb, 0x7E); jb_u8(jb, (0xC1 | ((sa_src & 7) << 3)) as u8)
+                    else
+                        jb_u8(jb, 0x66); jb_u8(jb, (0x48 | (((sa_src >> 3) & 1) << 2)) as u8); jb_u8(jb, 0x0F); jb_u8(jb, 0x7E); jb_u8(jb, (0xC7 | ((sa_src & 7) << 3)) as u8)
+                    end
+                end
+                local tfn: u64 = rt.rt_sin_addr()
+                if c_nid == NATIVE_MATH_COS then tfn = rt.rt_cos_addr() end
+                jb_u8(jb, 0x48); jb_u8(jb, 0xB8); jb_u64(jb, tfn)                                  // movabs rax, fn
+                jb_u8(jb, 0x41); jb_u8(jb, 0x50)                                                   // push r8
+                jb_u8(jb, 0x41); jb_u8(jb, 0x51)                                                   // push r9 (rsp % 16 == 0!)
+                if jb.is_win64 ~= 0 then
+                    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xEC); jb_u8(jb, 32)
+                    jb_u8(jb, 0xFF); jb_u8(jb, 0xD0)
+                    jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 32)
+                else
+                    jb_u8(jb, 0xFF); jb_u8(jb, 0xD0)                                               // call rax
+                end
+                jb_u8(jb, 0x41); jb_u8(jb, 0x59)                                                   // pop r9
+                jb_u8(jb, 0x41); jb_u8(jb, 0x58)                                                   // pop r8
+                emit_st_rbx_rax(jb, (ka * 16 + 8) as i32)
             end
         end
     end
@@ -2142,6 +2264,10 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
 
     // .spill_done: loop completed cleanly
     jb_patch_rel32(jb, j_done, jb.len)
+    if has_trig then
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 8)
+        jb_u8(jb, 0x41); jb_u8(jb, 0x5B) // pop r11
+    end
     emit_st_rbx_r(jb, fda + 8, 8)
     emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
     emit_st_rbx_r(jb, fda + 56, 8)
@@ -2158,6 +2284,10 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
 
     // .spill_deopt_body: remaining fuel < fuel_per_iter -> spill & OSR-deopt at body_pc for exact cutoff!
     jb_patch_rel32(jb, j_fuel_deopt, jb.len)
+    if has_trig then
+        jb_u8(jb, 0x48); jb_u8(jb, 0x83); jb_u8(jb, 0xC4); jb_u8(jb, 8)
+        jb_u8(jb, 0x41); jb_u8(jb, 0x5B) // pop r11
+    end
     emit_st_rbx_r(jb, fda + 8, 8)
     emit_st_rbx_imm(jb, fda + 48, KVAL_INT as i32)
     emit_st_rbx_r(jb, fda + 56, 8)

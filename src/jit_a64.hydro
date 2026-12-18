@@ -584,7 +584,8 @@ function flt_move_feeds_sqrt(code: *const u32, kpc: u64, lpc: u64, ca: u32): boo
         local b: u32 = (ins >> 16) & 0xFF
         local cc: u32 = (ins >> 24) & 0xFF
         if op == OP_CALL then
-            return a == ca and b == 2 and cc == 2
+            if a == ca then return b == 2 and cc == 2 end
+            if (a + 1) == ca then return false end
         elseif op == OP_ADD or op == OP_SUB or op == OP_MUL or op == OP_DIV then
             if a == ca or b == ca or cc == ca then return false end
         elseif op == OP_MOVE or op == OP_UNM then
@@ -597,6 +598,38 @@ function flt_move_feeds_sqrt(code: *const u32, kpc: u64, lpc: u64, ca: u32): boo
         j += 1
     end
     return false
+end
+
+function flt_guess_nat_id(p: *core.KProto, body_pc: u32, fn_reg: u32): u32
+    local scan: i32 = (body_pc as i32) - 1
+    while scan >= 0 do
+        local ins: u32 = p.imm.code[scan as u64]
+        local op: u32 = ins & 0xFF
+        local a: u32 = (ins >> 8) & 0xFF
+        if op == OP_GET_FIELD and a == fn_reg then
+            local ci: u32 = (ins >> 24) & 0xFF
+            if ci < p.imm.const_len and p.consts[ci as u64].tag == KVAL_STR then
+                local ks: *core.KStr = p.consts[ci as u64].data as *core.KStr
+                if (ks as u64) ~= 0 then
+                    local sp: *const u8 = ks.ptr
+                    if ks.len == 3 then
+                        if sp[0] == 97 and sp[1] == 98 and sp[2] == 115 then return NATIVE_MATH_ABS end
+                        if sp[0] == 115 and sp[1] == 105 and sp[2] == 110 then return NATIVE_MATH_SIN end
+                        if sp[0] == 99 and sp[1] == 111 and sp[2] == 115 then return NATIVE_MATH_COS end
+                    elseif ks.len == 4 then
+                        if sp[0] == 115 and sp[1] == 113 and sp[2] == 114 and sp[3] == 116 then return NATIVE_MATH_SQRT end
+                    elseif ks.len == 5 then
+                        if sp[0] == 102 and sp[1] == 108 and sp[2] == 111 and sp[3] == 111 and sp[4] == 114 then return NATIVE_MATH_FLOOR end
+                    end
+                end
+            end
+            break
+        elseif op == OP_MOVE and a == fn_reg then
+            fn_reg = (ins >> 16) & 0xFF
+        end
+        scan -= 1
+    end
+    return NATIVE_MATH_SQRT
 end
 
 function pin_find_or_add_n(regs: *u32, cnt: *u32, r: u32, max_n: u32): u32
@@ -924,8 +957,9 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                 if (ka >= for_base and ka <= var_reg) or (kb >= for_base and kb < var_reg) then
                                     fok = false
                                 elseif kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, lpc, ka) then
-                                    if pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4) >= 4 then fok = false end
-                                    holds_sqrt[ka as u64] = 1
+                                    local fslot: u32 = pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4)
+                                    if fslot >= 4 then fok = false
+                                    else holds_sqrt[ka as u64] = (fslot + 1) as u8 end
                                 else
                                     holds_sqrt[ka as u64] = 0
                                     if kb == var_reg then
@@ -953,7 +987,10 @@ function jit_detect_pinned_loops(p: *core.KProto, is_target: *u8, pin_loop_end: 
                                 elseif holds_sqrt[ka as u64] == 0 then
                                     fok = false
                                 else
+                                    local fslot_i: u32 = (holds_sqrt[ka as u64] as u32) - 1
+                                    local fn_nat_id: u32 = flt_guess_nat_id(p, body_pc, fn_regs[fslot_i as u64])
                                     holds_sqrt[ka as u64] = 0
+                                    if fn_nat_id == NATIVE_MATH_FLOOR and ka <= var_reg then fok = false end
                                     sqrt_calls += 1
                                     if sqrt_calls > 120 then fok = false end
                                     has_flt_prod = true
@@ -1888,11 +1925,14 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     if has_close then
         emit_guard_no_open_uv(jb, min_close_bx * 16, body_pc, epi_sent)
     end
+    local fn_nats: [4]u32
     for fi in 0 ..< (fn_cnt as u64) do
+        local nid: u32 = flt_guess_nat_id(p, body_pc, fn_regs[fi])
+        fn_nats[fi] = nid
         local fdisp: u32 = fn_regs[fi] * 16
         emit_guard_tag(jb, fdisp, KVAL_NATIVE, body_pc, epi_sent)
         emit_ldr_w(jb, 9, 20, fdisp + 4)
-        emit_cmp_w_imm(jb, 9, NATIVE_MATH_SQRT)
+        emit_cmp_w_imm(jb, 9, nid)
         emit_guard_deopt(jb, CC_EQ, body_pc, epi_sent)
     end
     // Load live-in floats into d(16 + k) (strict KVAL_FLOAT when must_flt[k]==1; else accept KVAL_INT -> scvtf!)
@@ -1926,6 +1966,8 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
     emit_ldr_x(jb, 10, 20, fda + 24) // x10 = lv
 
     // ==== INNER FLOAT LOOP TOP ====
+    local call_fn_slot: [256]u8
+    for zc in 0 ..< 256 do call_fn_slot[zc] = 0 end
     local loop_top_off: u32 = jb.len
     for kpc in (body_pc as u64) ..< (loop_pc as u64) do
         if kpc > (body_pc as u64) then pc_off[kpc] = jb.len end
@@ -1939,7 +1981,10 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
             local da: u32 = flt_a64_dreg(&flt_regs[0], flt_cnt, ka)
             emit_ldr_d(jb, da, 23, kbx * 16 + 8) // ldr da, [x23, #kbx*16 + 8]
         elseif kop == OP_MOVE then
-            if not (kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, loop_pc as u64, ka)) then
+            if kb ~= var_reg and flt_move_feeds_sqrt(p.imm.code, kpc, loop_pc as u64, ka) then
+                local fs: u32 = pin_find_or_add_n(&fn_regs[0], &fn_cnt, kb, 4)
+                call_fn_slot[ka as u64] = fs as u8
+            else
                 local da: u32 = flt_a64_dreg(&flt_regs[0], flt_cnt, ka)
                 if kb == var_reg then
                     jb_u32(jb, 0x9E620000 | (9 << 5) | (da & 31))
@@ -1962,9 +2007,39 @@ function jit_emit_pinned_flt_loop(jb: *JitBuf, p: *core.KProto, pc_off: *u32, bo
             local db: u32 = flt_a64_dreg(&flt_regs[0], flt_cnt, kb)
             jb_u32(jb, 0x1E614000 | ((db & 31) << 5) | (da & 31)) // fneg da, db
         elseif kop == OP_CALL then
+            local c_nid: u32 = fn_nats[call_fn_slot[ka as u64] as u64]
             local da: u32 = flt_a64_dreg(&flt_regs[0], flt_cnt, ka)
             local darg: u32 = flt_a64_src(jb, &flt_regs[0], flt_cnt, var_reg, ka + 1, 0)
-            jb_u32(jb, 0x1E61C000 | ((darg & 31) << 5) | (da & 31)) // fsqrt da, darg
+            if c_nid == NATIVE_MATH_SQRT then
+                jb_u32(jb, 0x1E61C000 | ((darg & 31) << 5) | (da & 31)) // fsqrt da, darg
+            elseif c_nid == NATIVE_MATH_ABS then
+                jb_u32(jb, 0x1E60C000 | ((darg & 31) << 5) | (da & 31)) // fabs da, darg
+            elseif c_nid == NATIVE_MATH_FLOOR then
+                jb_u32(jb, 0x1E654000 | ((darg & 31) << 5) | (da & 31)) // frintm da, darg
+            else
+                // NATIVE_MATH_SIN (56) or NATIVE_MATH_COS (57): save x9, x10 + live d16..d(16+flt_cnt-1), blr rt_f64_sin/cos
+                local save_sz: u32 = ((16 + flt_cnt * 8 + 15) & 0xFFFFFFF0)
+                emit_sub_x_u32(jb, 31, 31, save_sz)
+                emit_str_x(jb, 9, 31, 0)
+                emit_str_x(jb, 10, 31, 8)
+                for sk in 0 ..< (flt_cnt as u64) do
+                    local sd: u32 = 16 + (sk as u32)
+                    if sd ~= da then emit_str_d(jb, sd, 31, 16 + (sk as u32) * 8) end
+                end
+                jb_u32(jb, 0x9E660000 | ((darg & 31) << 5) | 0) // fmov x0, darg
+                local tfn: u64 = rt.rt_sin_addr()
+                if c_nid == NATIVE_MATH_COS then tfn = rt.rt_cos_addr() end
+                emit_mov_i64(jb, 16, tfn as i64)
+                jb_u32(jb, 0xD63F0200) // blr x16
+                jb_u32(jb, 0x9E670000 | (0 << 5) | (da & 31)) // fmov da, x0
+                for sk in 0 ..< (flt_cnt as u64) do
+                    local sd: u32 = 16 + (sk as u32)
+                    if sd ~= da then emit_ldr_d(jb, sd, 31, 16 + (sk as u32) * 8) end
+                end
+                emit_ldr_x(jb, 9, 31, 0)
+                emit_ldr_x(jb, 10, 31, 8)
+                emit_add_x_u32(jb, 31, 31, save_sz)
+            end
         end
     end
 
