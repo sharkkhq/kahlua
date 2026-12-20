@@ -50,9 +50,9 @@
 // hydro: function rt_host_call(fn_ptr: u64, vm: *u8, native_id: u32, nargs: u32): i64
 // hydro: function rt_call_u64_u64(fn_ptr: u64, a: u64, b: u64): u64
 
-import "std/simd/mem.asm" as smem
-import "std/simd/scan.asm" as sscan
-import "std/math_f64_bits.asm" as mf64
+import "std/mem_simd.asm" as smem
+import "std/scan.asm" as sscan
+import "std/math/f64_bits.asm" as mf64
 import "std/parse.asm" as sparse
 import "std/alloc/seg.asm" as seg
 

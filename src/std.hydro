@@ -4992,7 +4992,7 @@ export function std_f64_pow(a: u64, b: u64): u64
         return sq
     end
 
-    // General case: exp(b * ln(|a|)) via Sapphire std/math_f64_bits.asm
+    // General case: exp(b * ln(|a|)) via Sapphire std/math/f64_bits.asm
     local res: u64 = rt.rt_f64_exp(rt.rt_f64_mul(b, rt.rt_f64_log(abs_a)))
     if a_neg and b_is_odd then
         res = res ^ F64_SIGN_MASK
