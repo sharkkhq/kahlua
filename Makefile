@@ -1,7 +1,7 @@
 # Kahlua — Freestanding Lua 5.5 VM in Hydro & Portable Sapphire Assembly
 
-SAPPHIRE  ?= $(HOME)/Projects/sapphire/sapphire
-HYDRO     ?= $(HOME)/Projects/sapphire/hydro
+SAPPHIRE  ?= $(HOME)/Sharkk/sapphire/sapphire
+HYDRO     ?= $(HOME)/Sharkk/sapphire/hydro
 BUILD_DIR ?= build
 
 QEMU_A64  ?= qemu-aarch64

@@ -175,9 +175,9 @@ function jb_ensure(j: *JitBuf, extra: u32): bool
     return true
 end
 
-function jb_u32(j: *JitBuf, v: u32)
+noinline function jb_u32(j: *JitBuf, v: u32)
     if j.oom ~= 0 then return end
-    while j.len + 4 > j.cap do
+    if j.len + 4 > j.cap then
         if not jb_ensure(j, 4) then return end
     end
     local pu: *u32 = ((j.buf as u64) + (j.len as u64)) as *u32

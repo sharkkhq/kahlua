@@ -55,6 +55,7 @@ import "std/scan.asm" as sscan
 import "std/math/f64_bits.asm" as mf64
 import "std/parse.asm" as sparse
 import "std/alloc/seg.asm" as seg
+import "std/hash/siphash.asm" as siphash
 
 if_arch x86
     bits 64
@@ -241,7 +242,7 @@ end
 contract rt_memcmp
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_memeq
@@ -1572,330 +1573,22 @@ region text
     align 4
     rt_find_mem:
         do
-            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-            let s_hay @ abi.s0, s_hlen @ abi.s1
-            frame save abi.lr, abi.s0, abi.s1, locals(nd: u8[24]), align 16
-                s_hay := a0
-                s_hlen := a1
-                addr_stack @a0, frame.nd
-                a1 := a2
-                a2 := a3
-                invoke sscan.mem_needle_init
-                a0 := s_hay
-                a1 := s_hlen
-                addr_stack @a2, frame.nd
-                invoke sscan.find_mem
-            end
-            ret
+            tail_invoke sscan.find_mem_raw
         end
 
-    // Leaf 6-ABI SipHash-1-3: rt_siphash13_64(k0, k1, ptr, len: u32) -> u64
-    // 0-stack leaf on SysV/Darwin/ARM64; 1 saved reg (rbx) on Win64 x64.
-    // Guard-page & NULL(len==0) safe; precomputes (orig_len & 0xFF) << 56 before block loop.
-    align 16
+    // Zero-stack 6-ABI SipHash-1-3 via std/hash/siphash.asm (zero-extend u32 len -> usize)
+    align 4
     rt_siphash13_64:
-        if_abi win64_x64
-            push rbx
-            mov r10, 0x736f6d6570736575
-            xor r10, rcx                // v0
-            mov r11, 0x646f72616e646f6d
-            xor r11, rdx                // v1
-            mov rax, 0x6c7967656e657261
-            xor rcx, rax                // v2
-            mov rax, 0x7465646279746573
-            xor rdx, rax                // v3
-            mov r9d, r9d                // zero-extend u32 len
-            mov rbx, r9
-            shl rbx, 56                 // b = (orig_len & 0xFF) << 56
-        .sh_blk_w64:
-            cmp r9, 8
-            jb .sh_tail_w64
-            mov rax, qword [r8]
-            add r8, 8
-            sub r9, 8
-            xor rdx, rax
-            add r10, r11
-            rol r11, 13
-            xor r11, r10
-            rol r10, 32
-            add rcx, rdx
-            rol rdx, 16
-            xor rdx, rcx
-            add r10, rdx
-            rol rdx, 21
-            xor rdx, r10
-            add rcx, r11
-            rol r11, 17
-            xor r11, rcx
-            rol rcx, 32
-            xor r10, rax
-            jmp .sh_blk_w64
-        .sh_tail_w64:
-            xor eax, eax
-        .sh_tloop_w64:
-            sub r9, 1
-            jb .sh_tdone_w64
-            shl rax, 8
-            mov al, byte [r8 + r9]
-            jmp .sh_tloop_w64
-        .sh_tdone_w64:
-            or rbx, rax
-            xor rdx, rbx
-            add r10, r11
-            rol r11, 13
-            xor r11, r10
-            rol r10, 32
-            add rcx, rdx
-            rol rdx, 16
-            xor rdx, rcx
-            add r10, rdx
-            rol rdx, 21
-            xor rdx, r10
-            add rcx, r11
-            rol r11, 17
-            xor r11, rcx
-            rol rcx, 32
-            xor r10, rbx
-            xor rcx, 0xFF
-            mov r9d, 3
-        .sh_fin_w64:
-            add r10, r11
-            rol r11, 13
-            xor r11, r10
-            rol r10, 32
-            add rcx, rdx
-            rol rdx, 16
-            xor rdx, rcx
-            add r10, rdx
-            rol rdx, 21
-            xor rdx, r10
-            add rcx, r11
-            rol r11, 17
-            xor r11, rcx
-            rol rcx, 32
-            sub r9d, 1
-            jnz .sh_fin_w64
-            mov rax, r10
-            xor rax, r11
-            xor rax, rcx
-            xor rax, rdx
-            pop rbx
-            ret
-        elseif_arch x86
-            mov r8, 0x736f6d6570736575
-            xor r8, rdi                 // v0
-            mov r9, 0x646f72616e646f6d
-            xor r9, rsi                 // v1
-            mov r10, 0x6c7967656e657261
-            xor r10, rdi                // v2
-            mov r11, 0x7465646279746573
-            xor r11, rsi                // v3
-            mov ecx, ecx                // zero-extend u32 len
-            mov rdi, rcx
-            shl rdi, 56                 // b = (orig_len & 0xFF) << 56
-        .sh_blk_x64:
-            cmp rcx, 8
-            jb .sh_tail_x64
-            mov rax, qword [rdx]
-            add rdx, 8
-            sub rcx, 8
-            xor r11, rax
-            add r8, r9
-            rol r9, 13
-            xor r9, r8
-            rol r8, 32
-            add r10, r11
-            rol r11, 16
-            xor r11, r10
-            add r8, r11
-            rol r11, 21
-            xor r11, r8
-            add r10, r9
-            rol r9, 17
-            xor r9, r10
-            rol r10, 32
-            xor r8, rax
-            jmp .sh_blk_x64
-        .sh_tail_x64:
-            xor eax, eax
-        .sh_tloop_x64:
-            sub rcx, 1
-            jb .sh_tdone_x64
-            shl rax, 8
-            mov al, byte [rdx + rcx]
-            jmp .sh_tloop_x64
-        .sh_tdone_x64:
-            or rdi, rax
-            xor r11, rdi
-            add r8, r9
-            rol r9, 13
-            xor r9, r8
-            rol r8, 32
-            add r10, r11
-            rol r11, 16
-            xor r11, r10
-            add r8, r11
-            rol r11, 21
-            xor r11, r8
-            add r10, r9
-            rol r9, 17
-            xor r9, r10
-            rol r10, 32
-            xor r8, rdi
-            xor r10, 0xFF
-            mov esi, 3
-        .sh_fin_x64:
-            add r8, r9
-            rol r9, 13
-            xor r9, r8
-            rol r8, 32
-            add r10, r11
-            rol r11, 16
-            xor r11, r10
-            add r8, r11
-            rol r11, 21
-            xor r11, r8
-            add r10, r9
-            rol r9, 17
-            xor r9, r10
-            rol r10, 32
-            sub esi, 1
-            jnz .sh_fin_x64
-            mov rax, r8
-            xor rax, r9
-            xor rax, r10
-            xor rax, r11
-            ret
-        elseif_arch aarch64
-            movz x4, #0x6575
-            movk x4, #0x7073, lsl #16
-            movk x4, #0x6d65, lsl #32
-            movk x4, #0x736f, lsl #48
-            eor x4, x4, x0              // v0
-            movz x5, #0x6f6d
-            movk x5, #0x6e64, lsl #16
-            movk x5, #0x7261, lsl #32
-            movk x5, #0x646f, lsl #48
-            eor x5, x5, x1              // v1
-            movz x6, #0x7261
-            movk x6, #0x6e65, lsl #16
-            movk x6, #0x6765, lsl #32
-            movk x6, #0x6c79, lsl #48
-            eor x6, x6, x0              // v2
-            movz x7, #0x6573
-            movk x7, #0x7974, lsl #16
-            movk x7, #0x6462, lsl #32
-            movk x7, #0x7465, lsl #48
-            eor x7, x7, x1              // v3
-            mov w3, w3                  // zero-extend u32 len
-            lsl x9, x3, #56             // b = (orig_len & 0xFF) << 56
-        .sh_blk_a64:
-            cmp x3, #8
-            b.lo .sh_tail_a64
-            ldr x10, [x2], #8
-            sub x3, x3, #8
-            eor x7, x7, x10
-            add x4, x4, x5
-            ror x5, x5, #51
-            eor x5, x5, x4
-            ror x4, x4, #32
-            add x6, x6, x7
-            ror x7, x7, #48
-            eor x7, x7, x6
-            add x4, x4, x7
-            ror x7, x7, #43
-            eor x7, x7, x4
-            add x6, x6, x5
-            ror x5, x5, #47
-            eor x5, x5, x6
-            ror x6, x6, #32
-            eor x4, x4, x10
-            b .sh_blk_a64
-        .sh_tail_a64:
-            mov x10, #0
-        .sh_tloop_a64:
-            cbz x3, .sh_tdone_a64
-            sub x3, x3, #1
-            ldrb w11, [x2, x3]
-            lsl x10, x10, #8
-            orr x10, x10, x11
-            b .sh_tloop_a64
-        .sh_tdone_a64:
-            orr x9, x9, x10
-            eor x7, x7, x9
-            add x4, x4, x5
-            ror x5, x5, #51
-            eor x5, x5, x4
-            ror x4, x4, #32
-            add x6, x6, x7
-            ror x7, x7, #48
-            eor x7, x7, x6
-            add x4, x4, x7
-            ror x7, x7, #43
-            eor x7, x7, x4
-            add x6, x6, x5
-            ror x5, x5, #47
-            eor x5, x5, x6
-            ror x6, x6, #32
-            eor x4, x4, x9
-            eor x6, x6, #0xFF
-            mov w11, #3
-        .sh_fin_a64:
-            add x4, x4, x5
-            ror x5, x5, #51
-            eor x5, x5, x4
-            ror x4, x4, #32
-            add x6, x6, x7
-            ror x7, x7, #48
-            eor x7, x7, x6
-            add x4, x4, x7
-            ror x7, x7, #43
-            eor x7, x7, x4
-            add x6, x6, x5
-            ror x5, x5, #47
-            eor x5, x5, x6
-            ror x6, x6, #32
-            subs w11, w11, #1
-            b.ne .sh_fin_a64
-            eor x0, x4, x5
-            eor x0, x0, x6
-            eor x0, x0, x7
-            ret
+        do
+            let len @ abi.arg3
+            len:32 = len:32
+            tail_invoke siphash.siphash13_keyed
         end
 
     align 4
     rt_memcmp:
         do
-            let a @ abi.arg0, b @ abi.arg1, n @ abi.arg2, r0 @ abi.ret0, i @ abi.t0, x @ abi.t1, y @ abi.arg3
-            i = 0
-            while i <u n do
-                x := n
-                x -= i
-                if x <u 8 then
-                    break
-                end
-                x = mem64[a + i]
-                y = mem64[b + i]
-                if x ~= y then
-                    break
-                end
-                i += 8
-            end
-            while i <u n do
-                x = mem8[a + i]
-                y = mem8[b + i]
-                if x ~= y then
-                    if x <u y then
-                        r0 = -1
-                    else
-                        r0 = 1
-                    end
-                    ret
-                end
-                i += 1
-            end
-            r0 = 0
-            ret
+            tail_invoke smem.cmp
         end
 
     align 4
