@@ -1,5 +1,5 @@
 // kahlua/kahlua_rt.asm — Kahlua Dual-Arch Portable Runtime Bridge & Read-Only String Table
-// Zero-byte-on-import (`region rodata` + `region text`, compatible with both `--emit gex` and `--emit bin`).
+// Zero-byte-on-import (`region rodata` + `region text`, compatible with both `--emit exe` and `--emit bin`).
 // Portable i64/u64 div/mod, Lua 5.5 floor div/mod, IEEE-754 f64 SSE2/FP arithmetic,
 // memory primitives, and host native dispatch on both sysv_x64 and aapcs64.
 
@@ -50,12 +50,12 @@
 // hydro: function rt_host_call(fn_ptr: u64, vm: *u8, native_id: u32, nargs: u32): i64
 // hydro: function rt_call_u64_u64(fn_ptr: u64, a: u64, b: u64): u64
 
-import "std/mem_simd.asm" as smem
-import "std/scan.asm" as sscan
-import "std/math/f64_bits.asm" as mf64
-import "std/parse.asm" as sparse
-import "std/alloc/seg.asm" as seg
-import "std/hash/siphash.asm" as siphash
+import "std/mem_simd.hydro" as smem
+import "std/scan.hydro" as sscan
+import "std/math/f64_bits.hydro" as mf64
+import "std/parse.hydro" as sparse
+import "std/alloc/seg.hydro" as seg
+import "std/hash/siphash.hydro" as siphash
 
 if_arch x86
     bits 64
@@ -290,7 +290,7 @@ end
 contract rt_seg_alloc
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_seg_free
@@ -302,7 +302,7 @@ end
 contract rt_seg_realloc
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract rt_siphash13_64

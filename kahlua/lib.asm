@@ -97,12 +97,12 @@
 // hydro: function kahlua_resume_err(vm: *u8, yield_id: i64, err_val: *const u8, fuel: u64): i32
 // hydro: function kahlua_coro_resume(vm: *u8, coro_val: *const u8, args: *const u8, nargs: u32, fuel: u64): i32
 
-import "std/mem_simd.asm" as smem
-import "std/scan.asm" as sscan
-import "std/math/f64_bits.asm" as mf64
-import "std/parse.asm" as sparse
-import "std/alloc/seg.asm" as seg
-import "std/hash/siphash.asm" as siphash
+import "std/mem_simd.hydro" as smem
+import "std/scan.hydro" as sscan
+import "std/math/f64_bits.hydro" as mf64
+import "std/parse.hydro" as sparse
+import "std/alloc/seg.hydro" as seg
+import "std/hash/siphash.hydro" as siphash
 import "kahlua/rt.asm" as rt
 import "kahlua/core.asm" as core
 import "kahlua/std.asm" as std
