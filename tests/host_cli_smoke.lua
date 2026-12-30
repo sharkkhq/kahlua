@@ -26,7 +26,7 @@ assert(t2 >= t1, "monotonic_ns must be monotonic")
 local cwd = host.fs.getcwd()
 assert(type(cwd) == "string" and #cwd > 0, "getcwd failed")
 
-local base_dir = "/tmp/opencode/kahlua_host_smoke_" .. tostring(t1 % 1000000)
+local base_dir = "/tmp/kahlua_host_smoke_" .. tostring(t1)
 assert(host.fs.mkdir(base_dir) == true, "mkdir failed: " .. base_dir)
 assert(host.fs.exists(base_dir) == true, "exists(dir) failed")
 
@@ -127,7 +127,7 @@ assert(type(package) == "table", "package table missing")
 assert(type(package.searchers) == "table", "package.searchers missing")
 assert(type(package.searchers[2]) == "function", "package.searchers[2] missing")
 
-local req_dir = "/tmp/opencode/kahlua_host_smoke_req_" .. tostring(host.time.monotonic_ns() % 1000000)
+local req_dir = "/tmp/kahlua_host_smoke_req_" .. tostring(host.time.monotonic_ns())
 local req_sub = req_dir .. "/sub"
 assert(host.fs.mkdir(req_dir) == true, "mkdir req_dir failed: " .. req_dir)
 assert(host.fs.mkdir(req_sub) == true, "mkdir req_sub failed: " .. req_sub)

@@ -3683,7 +3683,8 @@ if_abi darwin
         emit mo_exe.fixups_jit(base=ehdr, data_seg=data_seg, linkedit_seg=linkedit_seg)
     linkedit_end:
 
-    region bss, address=linkedit_seg
+    // Leave the file-backed fixups clear; __bss still spans from linkedit_seg.
+    region bss, address=linkedit_end
         saved_envp:   reserve u8[8], align=8
         cli_vm:       reserve u8[kahlua.KAHLUA_VM_SIZE], align=16
         cli_heap:     reserve u8[HEAP_BYTES], align=16

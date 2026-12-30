@@ -1,3 +1,9 @@
-# Kahlua Sapphire package manifest
+[project]
+name = "kahlua"
+default = "kahlua_host"
+
+[bin.kahlua_host]
+entry = "cli/kahlua_host.asm"
+
 [packages]
 kahlua = "kahlua"

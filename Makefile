@@ -1,7 +1,9 @@
 # Kahlua — Freestanding Lua 5.5 VM in Hydro & Portable Sapphire Assembly
 
-SAPPHIRE  ?= $(HOME)/Sharkk/sapphire/sapphire
-HYDRO     ?= $(HOME)/Sharkk/sapphire/hydro
+# Keep Sapphire and Hydro together when using a local toolchain.
+LOCAL_SAPPHIRE := $(firstword $(wildcard ../sapphire/sapphire $(HOME)/Sharkk/sapphire/sapphire))
+SAPPHIRE  ?= $(or $(shell command -v sapphire),$(LOCAL_SAPPHIRE),sapphire)
+HYDRO     ?= $(if $(findstring /,$(SAPPHIRE)),$(dir $(SAPPHIRE)))hydro
 BUILD_DIR ?= build
 
 QEMU_A64  ?= qemu-aarch64
@@ -94,8 +96,9 @@ $(HOST_CLI_BIN): cli/kahlua_host.asm $(KAHLUA_COMMON_DEPS) kahlua/jit_x64.asm ka
 	$(CODESIGN)
 
 # Native non-Python data-driven test case runner (built for HOST_ABI)
+# Sapphire 2.0 pruning can misalign osproc.find_on_path on AArch64.
 $(BUILD_DIR)/run_cases: tests/run_cases.asm | $(BUILD_DIR)
-	$(SAPPHIRE) build --target $(HOST_ABI) -o $@ tests/run_cases.asm
+	$(SAPPHIRE) build --no-prune --target $(HOST_ABI) -o $@ tests/run_cases.asm
 	@chmod +x $@
 	$(CODESIGN)
 
@@ -147,7 +150,7 @@ test: test-host test-cases test-jit test-host-cli
 endif
 
 # Compile-time Tier 1 typing benchmark (RDTSC cycles/compile & cycles/byte)
-bench: | $(BUILD_DIR)
+bench: hydro | $(BUILD_DIR)
 	$(SAPPHIRE) build --target sysv_x64 -o $(BUILD_DIR)/kahlua_bench_comp tests/bench_comp.asm
 	@chmod +x $(BUILD_DIR)/kahlua_bench_comp
 	./$(BUILD_DIR)/kahlua_bench_comp
@@ -165,14 +168,14 @@ bench-compare: $(BUILD_DIR)/kahlua_bench_cli $(BUILD_DIR)/bench_measure
 	python3 bench/run_bench.py
 
 # Dual-arch (x86_64 + aarch64) freestanding EXE1 smoke builds
-exe: | $(BUILD_DIR)
+exe: hydro | $(BUILD_DIR)
 	$(SAPPHIRE) build --emit exe --target sysv_x64 --prune -o $(BUILD_DIR)/kahlua_smoke_x64.exe tests/exe_smoke.asm
 	$(SAPPHIRE) build --emit exe --target aapcs64  --prune -o $(BUILD_DIR)/kahlua_smoke_arm64.exe tests/exe_smoke.asm
 
 gex: exe
 
 # Static multi-OS/arch Sapphire contract verification (6-ABI runtime + 5-ABI full binaries)
-check:
+check: hydro
 	$(SAPPHIRE) check --check-unemitted --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts kahlua/rt.asm
 	$(SAPPHIRE) check --check-unemitted --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts kahlua/jit_rt.asm
 	$(SAPPHIRE) check --emit exe --prune --target sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts tests/exe_smoke.asm
